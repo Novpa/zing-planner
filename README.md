@@ -60,6 +60,14 @@ npm run worker -w @orbit/api                 # workers only (any number of insta
 In development every email is caught by **Mailpit** at http://localhost:8030, so nothing reaches real inboxes.
 Without `REDIS_URL` jobs fall back to in-process timers; without `SMTP_URL` emails are printed to the console.
 
+## Realtime
+
+The API serves Socket.IO on the same port (:4100). Browsers authenticate with the normal session cookie;
+messages are *sent* through the REST API and the socket only pushes updates (new messages, typing, presence,
+notifications, timer changes). With Redis configured, multiple API instances share rooms via the Redis adapter.
+In development the web app connects to `http://localhost:4100`; in production serve `/socket.io` from the app's
+domain or set `NEXT_PUBLIC_SOCKET_URL`.
+
 ## Tests
 
 ```bash
@@ -74,6 +82,6 @@ npm test   # API integration tests against the orbit_test database
 4. ✅ Time tracking: timer, time entries + Time page, calendar → log suggestions
 5. ✅ Reminders & notifications: bell + toasts, email (BullMQ + Mailpit), morning summary, settings
 6. ✅ Reports: KPIs, hours per day, by project, team utilization, estimates vs actual, CSV export
-7. Team live chat (channels, DMs, mentions — realtime via Socket.IO)
+7. ✅ Team live chat: channels, DMs, @mentions, task cards, unread, typing, presence (Socket.IO + Redis adapter)
 8. AI assistant chatbot (Gemini) over your tasks, calendar, and time
 9. Polish (⌘K, shortcuts), then Google/Apple calendar sync

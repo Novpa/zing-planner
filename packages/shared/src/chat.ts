@@ -1,0 +1,99 @@
+import { z } from "zod";
+import type { NotificationDTO } from "./notifications";
+
+export const MESSAGE_MAX_LENGTH = 4000;
+
+export const createChannelSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((s) => s.replace(/^#/, "").replace(/\s+/g, "-"))
+    .pipe(z.string().regex(/^[a-z0-9][a-z0-9-_]{0,39}$/, "Use letters, numbers, - or _ (max 40)")),
+  topic: z.string().trim().max(200).nullish(),
+});
+export type CreateChannelInput = z.input<typeof createChannelSchema>;
+
+export const openDmSchema = z.object({ userId: z.string().min(1) });
+
+export const sendMessageSchema = z.object({ body: z.string().trim().min(1).max(MESSAGE_MAX_LENGTH) });
+export type SendMessageInput = z.input<typeof sendMessageSchema>;
+
+export const listMessagesQuerySchema = z.object({
+  /** Message id to page backwards from (exclusive). */
+  before: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export interface ChannelDTO {
+  id: string;
+  type: "PUBLIC" | "DIRECT";
+  /** Public: the slug ("general"). Direct: the other person's name. */
+  name: string;
+  topic: string | null;
+  isDefault: boolean;
+  /** Direct channels: the other participant. */
+  otherUser: { id: string; name: string; avatarColor: string } | null;
+  memberCount: number;
+  joined: boolean;
+  unreadCount: number;
+  lastMessageAt: string;
+  lastReadAt: string | null;
+}
+
+export interface MessageDTO {
+  id: string;
+  channelId: string;
+  author: { id: string; name: string; avatarColor: string };
+  /** Empty when deleted. */
+  body: string;
+  mentions: string[];
+  editedAt: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+}
+
+// ---------- Mentions: @[Display Name](userId)
+
+const MENTION_RE = /@\[([^\]\n]{1,100})\]\(([a-z0-9]{8,40})\)/gi;
+
+/** Unique user ids mentioned in a message body. */
+export function extractMentionIds(body: string): string[] {
+  return [...new Set([...body.matchAll(MENTION_RE)].map((m) => m[2]))];
+}
+
+export type MessagePart = { type: "text"; text: string } | { type: "mention"; name: string; userId: string };
+
+/** Splits a body into text and mention parts for rendering. */
+export function parseMessageBody(body: string): MessagePart[] {
+  const parts: MessagePart[] = [];
+  let last = 0;
+  for (const m of body.matchAll(MENTION_RE)) {
+    if (m.index! > last) parts.push({ type: "text", text: body.slice(last, m.index) });
+    parts.push({ type: "mention", name: m[1], userId: m[2] });
+    last = m.index! + m[0].length;
+  }
+  if (last < body.length) parts.push({ type: "text", text: body.slice(last) });
+  return parts;
+}
+
+/** Body with mentions shown as plain "@Name" (for previews and notifications). */
+export const plainMessageText = (body: string) => body.replace(MENTION_RE, (_, name: string) => `@${name}`);
+
+// ---------- Realtime (Socket.IO) contract shared by server and client
+
+export interface ServerToClientEvents {
+  "message:new": (message: MessageDTO) => void;
+  "message:updated": (message: MessageDTO) => void;
+  "channel:updated": (payload: { channelId: string }) => void;
+  /** Another tab/device of the same user read a channel. */
+  "channel:read": (payload: { channelId: string; lastReadAt: string }) => void;
+  typing: (payload: { channelId: string; userId: string; name: string }) => void;
+  "presence:changed": (payload: { userId: string; online: boolean }) => void;
+  "notification:new": (notification: NotificationDTO) => void;
+  "timer:changed": () => void;
+}
+
+export interface ClientToServerEvents {
+  typing: (payload: { channelId: string }) => void;
+}

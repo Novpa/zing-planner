@@ -13,6 +13,7 @@ import { HttpError, notFound } from "../lib/http";
 import type { AccessClaims } from "../lib/tokens";
 import { minutesBetween, timeEntryInclude, toTimeEntryDTO } from "../mappers/time-entry.mapper";
 import * as tasksService from "./tasks.service";
+import { emitToUser } from "../lib/realtime";
 
 type ListQuery = z.output<typeof listTimeEntriesQuerySchema>;
 type CreateInput = z.output<typeof createTimeEntrySchema>;
@@ -43,6 +44,7 @@ export async function start(auth: AccessClaims, { taskId, note }: StartTimerInpu
         include: timeEntryInclude,
       });
     });
+    emitToUser(auth.sub, "timer:changed"); // other tabs/devices update instantly
     return toTimeEntryDTO(entry);
   } catch (err) {
     // The DB allows one running timer per user; a concurrent start lost the race.
@@ -55,6 +57,7 @@ export async function stop(auth: AccessClaims): Promise<TimeEntryDTO | null> {
   const running = await prisma.timeEntry.findFirst({ where: { userId: auth.sub, endedAt: null } });
   if (!running) return null;
   const entry = await prisma.timeEntry.update({ where: { id: running.id }, data: { endedAt: new Date() }, include: timeEntryInclude });
+  emitToUser(auth.sub, "timer:changed");
   return toTimeEntryDTO(entry);
 }
 

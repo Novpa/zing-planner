@@ -3,6 +3,7 @@ export type NotificationPayloads = {
   "task.due": { taskId: string; title: string; dueAt: string };
   "task.assigned": { taskId: string; title: string; byName: string };
   digest: { dueToday: number; overdue: number; events: number };
+  "chat.mention": { channelId: string; channelName: string; messageId: string; byName: string; preview: string };
 };
 export type NotificationType = keyof NotificationPayloads;
 

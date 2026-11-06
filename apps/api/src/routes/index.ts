@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authRoutes } from "./auth.routes";
+import { chatRoutes } from "./chat.routes";
 import { eventsRoutes } from "./events.routes";
 import { notificationsRoutes } from "./notifications.routes";
 import { projectsRoutes } from "./projects.routes";
@@ -19,3 +20,4 @@ apiRoutes.use("/events", eventsRoutes);
 apiRoutes.use("/time-entries", timeEntriesRoutes);
 apiRoutes.use("/notifications", notificationsRoutes);
 apiRoutes.use("/reports", reportsRoutes);
+apiRoutes.use("/chat", chatRoutes);

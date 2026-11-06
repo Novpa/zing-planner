@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, CheckSquare, LogOut, Orbit, Plus, Settings, Sun, Timer, Users } from "lucide-react";
+import { BarChart3, CalendarDays, CheckSquare, LogOut, MessageSquare, Orbit, Plus, Settings, Sun, Timer, Users } from "lucide-react";
 import type { Role } from "@orbit/shared";
 import { useLogout, useMe, useUpdateMe } from "@/lib/auth";
 import { cn } from "@/lib/cn";
@@ -13,6 +13,8 @@ import { TaskDrawer } from "./tasks/task-drawer";
 import { TimerPill, TimerWidget } from "./time/timer-widget";
 import { NotificationBell } from "./notifications/notification-bell";
 import { NotificationToasts } from "./notifications/notification-toasts";
+import { RealtimeProvider } from "./realtime-provider";
+import { useChannels } from "@/lib/chat";
 
 /** New accounts start on UTC; adopt the browser's time zone once so reminders land at the right local time. */
 function useAutoTimezone() {
@@ -32,6 +34,7 @@ const NAV: { href: string; label: string; icon: typeof Sun; roles?: Role[] }[] =
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/time", label: "Time", icon: Timer },
+  { href: "/chat", label: "Chat", icon: MessageSquare },
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/team", label: "Team", icon: Users, roles: ["ADMIN", "MANAGER"] },
 ];
@@ -50,6 +53,8 @@ function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data: me } = useMe();
   const logout = useLogout();
+  const { data: channels } = useChannels();
+  const chatUnread = channels?.reduce((n, c) => n + c.unreadCount, 0) ?? 0;
 
   return (
     <div className="flex min-h-screen">
@@ -85,6 +90,11 @@ function Shell({ children }: { children: React.ReactNode }) {
                 )}
               >
                 <Icon className="size-4" /> {label}
+                {href === "/chat" && chatUnread > 0 && (
+                  <span className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-5 text-accent-foreground">
+                    {chatUnread > 99 ? "99+" : chatUnread}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -111,6 +121,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <Suspense>
         <TaskDrawer />
       </Suspense>
+      {me && <RealtimeProvider userId={me.id} />}
       <TimerPill />
       <Suspense>
         <NotificationToasts />

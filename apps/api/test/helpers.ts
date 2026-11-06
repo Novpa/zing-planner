@@ -4,11 +4,16 @@ import type { Role } from "@prisma/client";
 import { createApp } from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { testOutbox } from "../src/lib/mailer";
+import { testEmits } from "../src/lib/realtime";
 
 export const app = createApp();
 
 export async function resetDb() {
   testOutbox.length = 0;
+  testEmits.length = 0;
+  await prisma.message.deleteMany();
+  await prisma.channelMember.deleteMany();
+  await prisma.channel.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.reminder.deleteMany();
   await prisma.timeEntry.deleteMany();
@@ -31,6 +36,7 @@ export function createUser(email: string, role: Role = "MEMBER") {
 export async function signedIn(email: string, role: Role = "MEMBER") {
   const user = await createUser(email, role);
   const agent = request.agent(app);
-  await agent.post("/api/v1/auth/login").send({ email, password: "password123" }).expect(200);
-  return { user, agent };
+  const res = await agent.post("/api/v1/auth/login").send({ email, password: "password123" }).expect(200);
+  const accessCookie = (res.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("orbit_at="))!.split(";")[0];
+  return { user, agent, accessCookie };
 }

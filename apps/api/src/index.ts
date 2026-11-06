@@ -1,10 +1,14 @@
+import { createServer } from "node:http";
 import { createApp } from "./app";
 import { env } from "./lib/env";
 import { closeQueues } from "./lib/queue";
+import { closeRealtime, initRealtime } from "./lib/realtime";
 import { prisma } from "./lib/prisma";
 import { startBackgroundJobs } from "./jobs";
 
-const server = createApp().listen(env.port, () => {
+const server = createServer(createApp());
+initRealtime(server);
+server.listen(env.port, () => {
   console.log(`Orbit API listening on http://localhost:${env.port}`);
 });
 
@@ -12,6 +16,7 @@ const stopJobs = env.runWorkers ? await startBackgroundJobs() : async () => {};
 
 async function shutdown(signal: string) {
   console.log(`[api] ${signal} received, shutting down`);
+  await closeRealtime();
   server.close();
   await stopJobs();
   await closeQueues();

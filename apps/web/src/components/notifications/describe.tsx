@@ -1,4 +1,4 @@
-import { AlarmClock, CalendarClock, Sun, UserPlus } from "lucide-react";
+import { AlarmClock, AtSign, CalendarClock, Sun, UserPlus } from "lucide-react";
 import type { NotificationDTO } from "@orbit/shared";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -36,6 +36,16 @@ export function describeNotification(n: NotificationDTO): { icon: typeof Sun; te
           </>
         ),
         taskId: n.payload.taskId,
+      };
+    case "chat.mention":
+      return {
+        icon: AtSign,
+        text: (
+          <>
+            {n.payload.byName} mentioned you in <b className="font-medium">{n.payload.channelName}</b>: “{n.payload.preview}”
+          </>
+        ),
+        href: `/chat/${n.payload.channelId}`,
       };
     case "digest": {
       const { dueToday, overdue, events } = n.payload;

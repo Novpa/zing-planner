@@ -6,6 +6,7 @@ import type { AccessClaims } from "../lib/tokens";
 import type { EmailContent } from "../emails/templates";
 import { toNotificationDTO } from "../mappers/notification.mapper";
 import { sendEmail } from "./email.service";
+import { emitToUser } from "../lib/realtime";
 
 /**
  * Records an in-app notification and, if the user allows email, sends `email` too.
@@ -19,7 +20,8 @@ export async function notify<T extends NotificationType>(
 ) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user?.active) return;
-  await prisma.notification.create({ data: { userId, type, payload: payload as Prisma.InputJsonValue } });
+  const notification = await prisma.notification.create({ data: { userId, type, payload: payload as Prisma.InputJsonValue } });
+  emitToUser(userId, "notification:new", toNotificationDTO(notification)); // instant bell + toast
   if (email && user.emailNotifications) await sendEmail(user.email, email);
 }
 
