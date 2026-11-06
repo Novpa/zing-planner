@@ -8,6 +8,21 @@ Company planning app: tasks, calendar, reminders, time tracking, and reports.
 
 The web app proxies `/api/*` to the API, so auth cookies are first-party.
 
+## API architecture
+
+`apps/api/src` is layered so each concern has one home:
+
+| Layer | Does | Never |
+| --- | --- | --- |
+| `routes/` | Map paths → controllers, attach auth/role middleware | Contain logic |
+| `controllers/` | Validate input (Zod), call a service, set status/cookies/JSON | Touch Prisma |
+| `services/` | Business rules, permissions, database access; throw `HttpError` | Import Express |
+| `mappers/` | Turn Prisma rows into API DTOs | — |
+| `lib/` | env, prisma client, errors, tokens, cookies | — |
+
+To debug a request, follow it down: `routes/x.routes.ts` → `controllers/x.controller.ts` → `services/x.service.ts`.
+Unhandled errors are logged with their method and URL by the error handler in `lib/http.ts`.
+
 ## Getting started
 
 ```bash

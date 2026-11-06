@@ -1,0 +1,13 @@
+import { Router } from "express";
+import { authRoutes } from "./auth.routes";
+import { projectsRoutes } from "./projects.routes";
+import { tasksRoutes } from "./tasks.routes";
+import { usersRoutes } from "./users.routes";
+
+/** Every API route, mounted at /api/v1. */
+export const apiRoutes = Router();
+
+apiRoutes.use("/auth", authRoutes);
+apiRoutes.use("/users", usersRoutes);
+apiRoutes.use("/projects", projectsRoutes);
+apiRoutes.use("/tasks", tasksRoutes);

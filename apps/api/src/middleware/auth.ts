@@ -1,7 +1,8 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import type { Role } from "@orbit/shared";
 import { HttpError } from "../lib/http";
-import { ACCESS_COOKIE, verifyAccess, type AccessClaims } from "../lib/tokens";
+import { ACCESS_COOKIE } from "../lib/cookies";
+import { verifyAccess, type AccessClaims } from "../lib/tokens";
 
 declare global {
   namespace Express {
@@ -9,6 +10,12 @@ declare global {
       auth?: AccessClaims;
     }
   }
+}
+
+/** The signed-in caller; use in controllers behind `requireAuth`. */
+export function getAuth(req: Request): AccessClaims {
+  if (!req.auth) throw new HttpError(401, "Not signed in", "unauthenticated");
+  return req.auth;
 }
 
 export const requireAuth: RequestHandler = (req, _res, next) => {

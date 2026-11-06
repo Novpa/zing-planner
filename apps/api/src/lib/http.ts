@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler } from "express";
-import { ZodError, type ZodTypeAny, type z } from "zod";
+import { z, ZodError, type ZodTypeAny } from "zod";
 
 export class HttpError extends Error {
   constructor(
@@ -11,11 +11,16 @@ export class HttpError extends Error {
   }
 }
 
+export const notFound = (what: string) => new HttpError(404, `${what} not found`, "not_found");
+
 export function parse<S extends ZodTypeAny>(schema: S, data: unknown): z.infer<S> {
   return schema.parse(data);
 }
 
-export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+/** For routes shaped like `/:id`. */
+export const idParams = z.object({ id: z.string().min(1) });
+
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof ZodError) {
     res.status(400).json({ error: { code: "validation", message: "Invalid input", issues: err.issues } });
     return;
@@ -24,6 +29,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(err.status).json({ error: { code: err.code, message: err.message } });
     return;
   }
-  console.error(err);
+  console.error(`[${req.method} ${req.originalUrl}]`, err);
   res.status(500).json({ error: { code: "internal", message: "Something went wrong" } });
 };
