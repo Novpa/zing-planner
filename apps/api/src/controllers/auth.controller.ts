@@ -3,7 +3,7 @@ import { acceptInviteSchema, loginSchema } from "@orbit/shared";
 import { parse } from "../lib/http";
 import { clearSessionCookies, REFRESH_COOKIE, setSessionCookies } from "../lib/cookies";
 import { getAuth } from "../middleware/auth";
-import { toPublicUser } from "../mappers/user.mapper";
+import { toMeDTO, toPublicUser } from "../mappers/user.mapper";
 import * as authService from "../services/auth.service";
 
 export const login: RequestHandler = async (req, res) => {
@@ -37,5 +37,5 @@ export const acceptInvite: RequestHandler = async (req, res) => {
 
 export const me: RequestHandler = async (req, res) => {
   const user = await authService.getActiveUser(getAuth(req).sub);
-  res.json({ user: toPublicUser(user) });
+  res.json({ user: toMeDTO(user) });
 };

@@ -33,15 +33,9 @@ enum TimeEntrySource {
   MANUAL
 }
 
-enum ReminderTarget {
-  TASK
-  EVENT
-}
-
-enum ReminderChannel {
-  IN_APP
-  EMAIL
-  PUSH
+enum ReminderKind {
+  EVENT_START // "starts in N minutes" for a calendar block
+  TASK_DUE // "due in N minutes" for a task with a due time
 }
 
 model User {
@@ -54,6 +48,11 @@ model User {
   avatarColor  String    @default("#6366f1")
   workStartMin Int       @default(540) // minutes from midnight, 09:00
   workEndMin   Int       @default(1080) // 18:00
+  // Notification preferences
+  emailNotifications Boolean @default(true)
+  reminderLeadMin    Int     @default(15) // 0 = no reminders
+  dailyDigest        Boolean @default(true)
+  lastDigestOn       String? // YYYY-MM-DD in the user's timezone
   inviteToken  String?   @unique
   inviteExpiry DateTime?
   active       Boolean   @default(true)
@@ -188,16 +187,17 @@ model TimeEntry {
 }
 
 model Reminder {
-  id         String          @id @default(cuid())
-  userId     String
-  targetType ReminderTarget
-  targetId   String
-  remindAt   DateTime
-  channel    ReminderChannel @default(IN_APP)
-  sentAt     DateTime?
-  createdAt  DateTime        @default(now())
-  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String       @id @default(cuid())
+  userId    String
+  kind      ReminderKind
+  /// Event id for EVENT_START, task id for TASK_DUE
+  targetId  String
+  remindAt  DateTime
+  sentAt    DateTime?
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, kind, targetId])
   @@index([remindAt, sentAt])
 }
 

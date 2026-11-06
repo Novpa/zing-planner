@@ -1,5 +1,5 @@
 import type { User } from "@prisma/client";
-import type { PublicUser } from "@orbit/shared";
+import type { MeDTO, PublicUser } from "@orbit/shared";
 
 export function toPublicUser(user: User): PublicUser {
   return {
@@ -9,5 +9,14 @@ export function toPublicUser(user: User): PublicUser {
     role: user.role,
     timezone: user.timezone,
     avatarColor: user.avatarColor,
+  };
+}
+
+export function toMeDTO(user: User): MeDTO {
+  return {
+    ...toPublicUser(user),
+    emailNotifications: user.emailNotifications,
+    reminderLeadMin: user.reminderLeadMin,
+    dailyDigest: user.dailyDigest,
   };
 }

@@ -1,0 +1,49 @@
+import type { Prisma } from "@prisma/client";
+import type { NotificationPayloads, NotificationType } from "@orbit/shared";
+import { prisma } from "../lib/prisma";
+import { notFound } from "../lib/http";
+import type { AccessClaims } from "../lib/tokens";
+import type { EmailContent } from "../emails/templates";
+import { toNotificationDTO } from "../mappers/notification.mapper";
+import { sendEmail } from "./email.service";
+
+/**
+ * Records an in-app notification and, if the user allows email, sends `email` too.
+ * Every notification in the app should go through here.
+ */
+export async function notify<T extends NotificationType>(
+  userId: string,
+  type: T,
+  payload: NotificationPayloads[T],
+  email?: EmailContent,
+) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user?.active) return;
+  await prisma.notification.create({ data: { userId, type, payload: payload as Prisma.InputJsonValue } });
+  if (email && user.emailNotifications) await sendEmail(user.email, email);
+}
+
+export async function list(auth: AccessClaims, { unreadOnly, limit }: { unreadOnly: boolean; limit: number }) {
+  const rows = await prisma.notification.findMany({
+    where: { userId: auth.sub, ...(unreadOnly && { readAt: null }) },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+  return rows.map(toNotificationDTO);
+}
+
+export function unreadCount(auth: AccessClaims) {
+  return prisma.notification.count({ where: { userId: auth.sub, readAt: null } });
+}
+
+export async function markRead(auth: AccessClaims, id: string) {
+  const { count } = await prisma.notification.updateMany({
+    where: { id, userId: auth.sub, readAt: null },
+    data: { readAt: new Date() },
+  });
+  if (!count && !(await prisma.notification.findFirst({ where: { id, userId: auth.sub } }))) throw notFound("Notification");
+}
+
+export async function markAllRead(auth: AccessClaims) {
+  await prisma.notification.updateMany({ where: { userId: auth.sub, readAt: null }, data: { readAt: new Date() } });
+}

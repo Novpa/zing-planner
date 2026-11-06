@@ -12,5 +12,9 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6390:6379"]
+  mailpit:
+    # Catches every email in development; inbox UI at http://localhost:8030
+    image: axllent/mailpit:latest
+    ports: ["1030:1025", "8030:8025"]
 volumes:
   pgdata:

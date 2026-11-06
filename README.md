@@ -28,7 +28,7 @@ Unhandled errors are logged with their method and URL by the error handler in `l
 ```bash
 npm install
 cp apps/api/.env.example apps/api/.env   # first time only
-npm run db:up        # Postgres on :5440, Redis on :6390
+npm run db:up        # Postgres :5440, Redis :6390, Mailpit (dev inbox) http://localhost:8030
 npm run db:migrate   # apply migrations
 npm run db:seed      # demo users
 npm run dev          # web + api
@@ -36,6 +36,19 @@ npm run dev          # web + api
 
 Open http://localhost:3100 and sign in with a seeded user (password `password123`):
 `admin@orbit.local`, `manager@orbit.local`, `member@orbit.local`.
+
+## Background jobs & email
+
+Reminders ("starts in 15 min"), the morning summary, and emails run on **BullMQ** (Redis).
+By default the API process also runs the workers; in production you can run them separately:
+
+```bash
+DISABLE_WORKERS=1 npm start -w @orbit/api   # API only
+npm run worker -w @orbit/api                 # workers only (any number of instances)
+```
+
+In development every email is caught by **Mailpit** at http://localhost:8030, so nothing reaches real inboxes.
+Without `REDIS_URL` jobs fall back to in-process timers; without `SMTP_URL` emails are printed to the console.
 
 ## Tests
 
@@ -49,7 +62,7 @@ npm test   # API integration tests against the orbit_test database
 2. ✅ Projects & tasks (list + board, detail drawer, subtasks, natural-language quick-add)
 3. ✅ Calendar (day/week/month, team view) + drag tasks to schedule; Today view
 4. ✅ Time tracking: timer, time entries + Time page, calendar → log suggestions
-5. Reminders & notifications (BullMQ)
+5. ✅ Reminders & notifications: bell + toasts, email (BullMQ + Mailpit), morning summary, settings
 6. Dashboards & reports
 7. Team live chat (channels, DMs, mentions — realtime via Socket.IO)
 8. AI assistant chatbot (Gemini) over your tasks, calendar, and time

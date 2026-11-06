@@ -3,7 +3,7 @@ import { z } from "zod";
 import { inviteUserSchema, roleSchema, updateProfileSchema } from "@orbit/shared";
 import { idParams, parse } from "../lib/http";
 import { getAuth } from "../middleware/auth";
-import { toPublicUser } from "../mappers/user.mapper";
+import { toMeDTO, toPublicUser } from "../mappers/user.mapper";
 import * as usersService from "../services/users.service";
 
 export const list: RequestHandler = async (_req, res) => {
@@ -13,11 +13,11 @@ export const list: RequestHandler = async (_req, res) => {
 
 export const updateMe: RequestHandler = async (req, res) => {
   const user = await usersService.updateProfile(getAuth(req).sub, parse(updateProfileSchema, req.body));
-  res.json({ user: toPublicUser(user) });
+  res.json({ user: toMeDTO(user) });
 };
 
 export const invite: RequestHandler = async (req, res) => {
-  const { user, inviteUrl } = await usersService.invite(parse(inviteUserSchema, req.body));
+  const { user, inviteUrl } = await usersService.invite(getAuth(req).sub, parse(inviteUserSchema, req.body));
   res.status(201).json({ user: toPublicUser(user), inviteUrl });
 };
 

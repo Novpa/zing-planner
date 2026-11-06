@@ -3,10 +3,14 @@ import bcrypt from "bcryptjs";
 import type { Role } from "@prisma/client";
 import { createApp } from "../src/app";
 import { prisma } from "../src/lib/prisma";
+import { testOutbox } from "../src/lib/mailer";
 
 export const app = createApp();
 
 export async function resetDb() {
+  testOutbox.length = 0;
+  await prisma.notification.deleteMany();
+  await prisma.reminder.deleteMany();
   await prisma.timeEntry.deleteMany();
   await prisma.event.deleteMany();
   await prisma.task.deleteMany({ where: { parentId: { not: null } } });

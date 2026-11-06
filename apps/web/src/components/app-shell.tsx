@@ -1,16 +1,31 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, CheckSquare, LogOut, Orbit, Plus, Sun, Timer, Users } from "lucide-react";
+import { BarChart3, CalendarDays, CheckSquare, LogOut, Orbit, Plus, Settings, Sun, Timer, Users } from "lucide-react";
 import type { Role } from "@orbit/shared";
-import { useLogout, useMe } from "@/lib/auth";
+import { useLogout, useMe, useUpdateMe } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { Avatar } from "./ui";
 import { QuickAddProvider, useQuickAdd } from "./tasks/quick-add";
 import { TaskDrawer } from "./tasks/task-drawer";
 import { TimerPill, TimerWidget } from "./time/timer-widget";
+import { NotificationBell } from "./notifications/notification-bell";
+import { NotificationToasts } from "./notifications/notification-toasts";
+
+/** New accounts start on UTC; adopt the browser's time zone once so reminders land at the right local time. */
+function useAutoTimezone() {
+  const { data: me } = useMe();
+  const update = useUpdateMe();
+  const done = useRef(false);
+  useEffect(() => {
+    if (!me || done.current) return;
+    done.current = true;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (me.timezone === "UTC" && tz && tz !== "UTC") update.mutate({ timezone: tz });
+  }, [me, update]);
+}
 
 const NAV: { href: string; label: string; icon: typeof Sun; roles?: Role[] }[] = [
   { href: "/", label: "Today", icon: Sun },
@@ -31,6 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { openQuickAdd } = useQuickAdd();
+  useAutoTimezone();
   const pathname = usePathname();
   const { data: me } = useMe();
   const logout = useLogout();
@@ -40,6 +56,11 @@ function Shell({ children }: { children: React.ReactNode }) {
       <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-border bg-surface px-3 py-4 max-md:hidden">
         <div className="mb-6 flex items-center gap-2 px-2 font-semibold">
           <Orbit className="size-5 text-accent" /> Orbit
+          <span className="ml-auto">
+            <Suspense>
+              <NotificationBell />
+            </Suspense>
+          </span>
         </div>
         <button
           onClick={openQuickAdd}
@@ -75,6 +96,9 @@ function Shell({ children }: { children: React.ReactNode }) {
               <p className="truncate text-sm font-medium">{me.name}</p>
               <p className="text-xs capitalize text-muted">{me.role.toLowerCase()}</p>
             </div>
+            <Link href="/settings" className="rounded-md p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" aria-label="Settings">
+              <Settings className="size-4" />
+            </Link>
             <button onClick={() => logout.mutate()} className="rounded-md p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" aria-label="Sign out">
               <LogOut className="size-4" />
             </button>
@@ -88,6 +112,9 @@ function Shell({ children }: { children: React.ReactNode }) {
         <TaskDrawer />
       </Suspense>
       <TimerPill />
+      <Suspense>
+        <NotificationToasts />
+      </Suspense>
     </div>
   );
 }

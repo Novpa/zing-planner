@@ -6,6 +6,9 @@ import { HttpError, notFound } from "../lib/http";
 import type { AccessClaims } from "../lib/tokens";
 import { taskInclude, toTaskDTO, type TaskWithRelations } from "../mappers/task.mapper";
 import * as projectsService from "./projects.service";
+import * as remindersService from "./reminders.service";
+import { notify } from "./notifications.service";
+import { taskAssignedEmail } from "../emails/templates";
 
 type ListQuery = z.output<typeof listTasksQuerySchema>;
 
@@ -50,6 +53,14 @@ async function trackedMinutesByTask(taskIds: string[]): Promise<Map<string, numb
 async function withTracked(tasks: TaskWithRelations[]): Promise<TaskDTO[]> {
   const tracked = await trackedMinutesByTask(tasks.map((t) => t.id));
   return tasks.map((t) => toTaskDTO(t, tracked.get(t.id) ?? 0));
+}
+
+/** Tell someone a task was handed to them (never for self-assignment). */
+async function notifyAssigned(auth: AccessClaims, task: { id: string; title: string; assigneeId: string | null }) {
+  if (!task.assigneeId || task.assigneeId === auth.sub) return;
+  const actor = await prisma.user.findUnique({ where: { id: auth.sub }, select: { name: true } });
+  const byName = actor?.name ?? "A teammate";
+  await notify(task.assigneeId, "task.assigned", { taskId: task.id, title: task.title, byName }, taskAssignedEmail({ title: task.title, byName, taskId: task.id }));
 }
 
 async function assertAssignable(assigneeId: string | null | undefined) {
@@ -124,6 +135,8 @@ export async function create(auth: AccessClaims, input: CreateTaskInput): Promis
     },
     include: taskInclude(),
   });
+  await remindersService.syncTaskReminder(task);
+  await notifyAssigned(auth, task);
   return toTaskDTO(task, 0);
 }
 
@@ -149,6 +162,8 @@ export async function update(auth: AccessClaims, id: string, input: UpdateTaskIn
     }
     return updated;
   });
+  await remindersService.syncTaskReminder(task);
+  if (input.assigneeId !== undefined && input.assigneeId !== existing.assigneeId) await notifyAssigned(auth, task);
   return (await withTracked([task]))[0];
 }
 
@@ -157,5 +172,7 @@ export async function remove(auth: AccessClaims, id: string) {
   if (auth.role === "MEMBER" && task.creatorId !== auth.sub) {
     throw new HttpError(403, "Only the creator or a manager can delete this task", "forbidden");
   }
+  const subtaskIds = (await prisma.task.findMany({ where: { parentId: id }, select: { id: true } })).map((t) => t.id);
   await prisma.task.delete({ where: { id } });
+  await prisma.reminder.deleteMany({ where: { kind: "TASK_DUE", targetId: { in: [id, ...subtaskIds] } } });
 }

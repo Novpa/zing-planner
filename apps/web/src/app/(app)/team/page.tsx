@@ -52,7 +52,7 @@ function InviteForm() {
       {invite.error && <p className="mt-3 text-sm text-danger">{invite.error.message}</p>}
       {link && (
         <div className="mt-4 flex items-center gap-2 rounded-lg bg-accent/10 p-3 text-sm">
-          <span className="shrink-0 font-medium">Invite link:</span>
+          <span className="shrink-0 font-medium">Invite emailed. Link:</span>
           <code className="min-w-0 flex-1 truncate font-mono text-xs">{link}</code>
           <Button
             variant="outline"

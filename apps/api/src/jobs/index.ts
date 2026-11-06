@@ -1,0 +1,55 @@
+import { Worker } from "bullmq";
+import { deliverMail, type MailMessage } from "../lib/mailer";
+import { getQueue, QUEUES, redisConnection } from "../lib/queue";
+import { dispatchDue } from "../services/reminders.service";
+import { sendDueDigests } from "../services/digest.service";
+
+const REMINDER_EVERY_MS = 30_000;
+const DIGEST_EVERY_MS = 5 * 60_000;
+
+const scheduled: Record<string, () => Promise<unknown>> = {
+  "dispatch-reminders": () => dispatchDue(),
+  "daily-digests": () => sendDueDigests(),
+};
+
+/**
+ * Starts recurring jobs and the email worker. With Redis this uses BullMQ (safe across many
+ * API instances: each tick runs once); without Redis it falls back to simple in-process timers.
+ * Returns a function that stops everything.
+ */
+export async function startBackgroundJobs(): Promise<() => Promise<void>> {
+  const connection = redisConnection();
+
+  if (!connection) {
+    console.warn("[jobs] REDIS_URL not set: running reminders/digests on in-process timers");
+    const timers = [
+      setInterval(() => scheduled["dispatch-reminders"]().catch(console.error), REMINDER_EVERY_MS),
+      setInterval(() => scheduled["daily-digests"]().catch(console.error), DIGEST_EVERY_MS),
+    ];
+    return async () => timers.forEach(clearInterval);
+  }
+
+  const scheduler = getQueue(QUEUES.scheduler)!;
+  await scheduler.upsertJobScheduler("dispatch-reminders", { every: REMINDER_EVERY_MS }, { name: "dispatch-reminders" });
+  await scheduler.upsertJobScheduler("daily-digests", { every: DIGEST_EVERY_MS }, { name: "daily-digests" });
+
+  const workers = [
+    new Worker(
+      QUEUES.scheduler,
+      async (job) => {
+        const run = scheduled[job.name];
+        if (!run) throw new Error(`Unknown scheduled job ${job.name}`);
+        return run();
+      },
+      { connection },
+    ),
+    new Worker<MailMessage>(QUEUES.email, (job) => deliverMail(job.data), { connection, concurrency: 5 }),
+  ];
+  for (const w of workers) {
+    w.on("failed", (job, err) => console.error(`[jobs] ${w.name}/${job?.name} failed (attempt ${job?.attemptsMade}):`, err.message));
+  }
+  console.log("[jobs] background workers started");
+  return async () => {
+    await Promise.all(workers.map((w) => w.close()));
+  };
+}

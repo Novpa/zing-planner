@@ -5,6 +5,7 @@ import { HttpError, notFound } from "../lib/http";
 import type { AccessClaims } from "../lib/tokens";
 import { eventInclude, toEventDTO } from "../mappers/event.mapper";
 import * as tasksService from "./tasks.service";
+import * as remindersService from "./reminders.service";
 
 type ListQuery = z.output<typeof listEventsQuerySchema>;
 
@@ -46,6 +47,7 @@ export async function create(auth: AccessClaims, input: CreateEventInput & { sta
     },
     include: eventInclude,
   });
+  await remindersService.syncEventReminder(event);
   return toEventDTO(event);
 }
 
@@ -58,10 +60,12 @@ export async function update(auth: AccessClaims, id: string, input: UpdateEventI
   if (input.taskId) await tasksService.findVisible(auth, input.taskId);
 
   const event = await prisma.event.update({ where: { id }, data: input, include: eventInclude });
+  await remindersService.syncEventReminder(event);
   return toEventDTO(event);
 }
 
 export async function remove(auth: AccessClaims, id: string) {
   await findOwned(auth, id);
   await prisma.event.delete({ where: { id } });
+  await remindersService.clearReminders("EVENT_START", id);
 }
