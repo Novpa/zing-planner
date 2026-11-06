@@ -153,6 +153,8 @@ model Event {
   // Future external calendar sync
   source     String   @default("orbit") // orbit | google | apple
   externalId String?
+  /// Set when the owner dismisses the "log time for this event?" suggestion.
+  logDismissedAt DateTime?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -181,6 +183,7 @@ model TimeEntry {
 
   @@index([userId, startedAt])
   @@index([taskId])
+  @@index([eventId])
   // Partial unique index "one running timer per user" is added in raw SQL migration.
 }
 

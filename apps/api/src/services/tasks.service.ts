@@ -1,10 +1,10 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import type { CreateTaskInput, listTasksQuerySchema, TaskDetailDTO, TaskDTO, UpdateTaskInput } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { HttpError, notFound } from "../lib/http";
 import type { AccessClaims } from "../lib/tokens";
-import { taskInclude, toTaskDTO } from "../mappers/task.mapper";
+import { taskInclude, toTaskDTO, type TaskWithRelations } from "../mappers/task.mapper";
 import * as projectsService from "./projects.service";
 
 type ListQuery = z.output<typeof listTasksQuerySchema>;
@@ -35,6 +35,23 @@ export async function findVisible(auth: AccessClaims, id: string) {
   return task;
 }
 
+/** Total tracked minutes per task (running timers count up to now). */
+async function trackedMinutesByTask(taskIds: string[]): Promise<Map<string, number>> {
+  if (!taskIds.length) return new Map();
+  const rows = await prisma.$queryRaw<{ taskId: string; minutes: number }[]>`
+    SELECT "taskId",
+           FLOOR(SUM(EXTRACT(EPOCH FROM (COALESCE("endedAt", NOW()) - "startedAt"))) / 60)::int AS minutes
+    FROM "TimeEntry"
+    WHERE "taskId" IN (${Prisma.join(taskIds)})
+    GROUP BY "taskId"`;
+  return new Map(rows.map((r) => [r.taskId, r.minutes]));
+}
+
+async function withTracked(tasks: TaskWithRelations[]): Promise<TaskDTO[]> {
+  const tracked = await trackedMinutesByTask(tasks.map((t) => t.id));
+  return tasks.map((t) => toTaskDTO(t, tracked.get(t.id) ?? 0));
+}
+
 async function assertAssignable(assigneeId: string | null | undefined) {
   if (!assigneeId) return;
   const user = await prisma.user.findFirst({ where: { id: assigneeId, active: true } });
@@ -57,7 +74,7 @@ export async function list(auth: AccessClaims, query: ListQuery): Promise<TaskDT
     orderBy,
     take: LIST_LIMIT,
   });
-  return tasks.map(toTaskDTO);
+  return withTracked(tasks);
 }
 
 export async function getDetail(auth: AccessClaims, id: string): Promise<TaskDetailDTO> {
@@ -66,7 +83,8 @@ export async function getDetail(auth: AccessClaims, id: string): Promise<TaskDet
     prisma.task.findUniqueOrThrow({ where: { id }, include: taskInclude() }),
     prisma.task.findMany({ where: { parentId: id }, include: taskInclude(), orderBy }),
   ]);
-  return { ...toTaskDTO(task), subtasks: subtasks.map(toTaskDTO) };
+  const [self, ...subs] = await withTracked([task, ...subtasks]);
+  return { ...self, subtasks: subs };
 }
 
 export async function create(auth: AccessClaims, input: CreateTaskInput): Promise<TaskDTO> {
@@ -106,7 +124,7 @@ export async function create(auth: AccessClaims, input: CreateTaskInput): Promis
     },
     include: taskInclude(),
   });
-  return toTaskDTO(task);
+  return toTaskDTO(task, 0);
 }
 
 export async function update(auth: AccessClaims, id: string, input: UpdateTaskInput): Promise<TaskDTO> {
@@ -131,7 +149,7 @@ export async function update(auth: AccessClaims, id: string, input: UpdateTaskIn
     }
     return updated;
   });
-  return toTaskDTO(task);
+  return (await withTracked([task]))[0];
 }
 
 export async function remove(auth: AccessClaims, id: string) {

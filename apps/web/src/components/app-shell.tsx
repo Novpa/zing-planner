@@ -3,18 +3,20 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, CheckSquare, LogOut, Orbit, Plus, Sun, Users } from "lucide-react";
+import { BarChart3, CalendarDays, CheckSquare, LogOut, Orbit, Plus, Sun, Timer, Users } from "lucide-react";
 import type { Role } from "@orbit/shared";
 import { useLogout, useMe } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { Avatar } from "./ui";
 import { QuickAddProvider, useQuickAdd } from "./tasks/quick-add";
 import { TaskDrawer } from "./tasks/task-drawer";
+import { TimerPill, TimerWidget } from "./time/timer-widget";
 
 const NAV: { href: string; label: string; icon: typeof Sun; roles?: Role[] }[] = [
   { href: "/", label: "Today", icon: Sun },
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/time", label: "Time", icon: Timer },
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/team", label: "Team", icon: Users, roles: ["ADMIN", "MANAGER"] },
 ];
@@ -41,11 +43,14 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <button
           onClick={openQuickAdd}
-          className="mb-4 flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 text-sm text-muted transition-colors hover:border-accent hover:text-foreground"
+          className="mb-2 flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 text-sm text-muted transition-colors hover:border-accent hover:text-foreground"
         >
           <Plus className="size-4" /> New task
           <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">N</kbd>
         </button>
+        <Suspense>
+          <TimerWidget />
+        </Suspense>
         <nav className="flex-1 space-y-0.5">
           {NAV.filter((n) => !n.roles || (me && n.roles.includes(me.role))).map(({ href, label, icon: Icon }) => {
             const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -82,6 +87,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <Suspense>
         <TaskDrawer />
       </Suspense>
+      <TimerPill />
     </div>
   );
 }

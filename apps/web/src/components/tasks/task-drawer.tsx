@@ -13,6 +13,7 @@ import { Avatar, Button } from "@/components/ui";
 import { PRIORITY_META, STATUS_META } from "./meta";
 import { StatusCheckbox } from "./status-checkbox";
 import { useOpenTask } from "./use-open-task";
+import { TaskTimeSection } from "@/components/time/task-time-section";
 
 const fieldClass =
   "h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-sm hover:border-border focus:border-accent focus:outline-none disabled:opacity-60";
@@ -278,6 +279,8 @@ function TaskEditor({ task }: { task: TaskDetailDTO }) {
       </section>
 
       {!task.parentId && <Subtasks task={task} />}
+
+      <TaskTimeSection task={task} />
 
       <footer className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted">
         <span>

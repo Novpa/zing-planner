@@ -72,6 +72,8 @@ export interface TaskDTO {
   createdAt: string;
   updatedAt: string;
   subtaskCount: { total: number; done: number };
+  /** Total minutes tracked on this task (includes a running timer). */
+  trackedMin: number;
   /** The next (or current) calendar block for this task, if any. */
   nextBlock: { eventId: string; startAt: string; endAt: string } | null;
 }

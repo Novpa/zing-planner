@@ -3,6 +3,7 @@ import { authRoutes } from "./auth.routes";
 import { eventsRoutes } from "./events.routes";
 import { projectsRoutes } from "./projects.routes";
 import { tasksRoutes } from "./tasks.routes";
+import { timeEntriesRoutes } from "./time-entries.routes";
 import { usersRoutes } from "./users.routes";
 
 /** Every API route, mounted at /api/v1. */
@@ -13,3 +14,4 @@ apiRoutes.use("/users", usersRoutes);
 apiRoutes.use("/projects", projectsRoutes);
 apiRoutes.use("/tasks", tasksRoutes);
 apiRoutes.use("/events", eventsRoutes);
+apiRoutes.use("/time-entries", timeEntriesRoutes);

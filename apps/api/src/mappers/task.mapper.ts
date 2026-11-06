@@ -18,7 +18,7 @@ export const taskInclude = () =>
 
 export type TaskWithRelations = Prisma.TaskGetPayload<{ include: ReturnType<typeof taskInclude> }>;
 
-export function toTaskDTO(task: TaskWithRelations): TaskDTO {
+export function toTaskDTO(task: TaskWithRelations, trackedMin = 0): TaskDTO {
   return {
     id: task.id,
     title: task.title,
@@ -42,6 +42,7 @@ export function toTaskDTO(task: TaskWithRelations): TaskDTO {
       total: task.subtasks.length,
       done: task.subtasks.filter((s) => s.status === "DONE").length,
     },
+    trackedMin,
     nextBlock: task.events[0]
       ? { eventId: task.events[0].id, startAt: task.events[0].startAt.toISOString(), endAt: task.events[0].endAt.toISOString() }
       : null,

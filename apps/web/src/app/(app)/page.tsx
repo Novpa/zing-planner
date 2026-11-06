@@ -2,11 +2,12 @@
 
 import { useMemo, useRef, useState } from "react";
 import { addDays, startOfDay } from "date-fns";
-import { AlertCircle, CalendarClock, CheckCircle2, Clock } from "lucide-react";
+import { AlertCircle, CalendarClock, CheckCircle2, Clock, Timer } from "lucide-react";
 import type { TaskDTO } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
 import { useEvents } from "@/lib/events";
 import { useTasks } from "@/lib/tasks";
+import { entryMinutesWithin, useNow, useTimeEntries } from "@/lib/time";
 import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
 import { EmptyState } from "@/components/ui";
@@ -14,6 +15,7 @@ import { OrbitCalendar, useCalendarActions, useTaskDraggable } from "@/component
 import { QuickAddInput } from "@/components/tasks/quick-add";
 import { TaskRow } from "@/components/tasks/task-row";
 import { isOverdue } from "@/components/tasks/due-label";
+import { TimeSuggestionsCard } from "@/components/time/suggestions-card";
 
 function greeting(hour: number) {
   if (hour < 12) return "Good morning";
@@ -65,6 +67,11 @@ export default function TodayPage() {
   const { data: inProgress = [] } = useTasks({ assigneeId: "me", status: "IN_PROGRESS" });
   const { data: events = [] } = useEvents(useMemo(() => ({ from: today, to: tomorrow }), [today, tomorrow]));
   const { handlers, dialog } = useCalendarActions();
+  const { data: todayEntries = [] } = useTimeEntries(
+    useMemo(() => ({ from: today.toISOString(), to: tomorrow.toISOString() }), [today, tomorrow]),
+  );
+  const tick = useNow(30_000); // keep "tracked" moving while a timer runs
+  const trackedMin = todayEntries.reduce((m, e) => m + entryMinutesWithin(e, today, tomorrow, tick), 0);
   useTaskDraggable(listRef, !isLoading);
 
   const sections = useMemo(() => {
@@ -94,8 +101,10 @@ export default function TodayPage() {
           <Stat icon={CalendarClock} label="Open today" value={String(openCount)} />
           <Stat icon={AlertCircle} label="Overdue" value={String(sections.overdue.length)} tone={sections.overdue.length ? "danger" : undefined} />
           <Stat icon={Clock} label="Planned" value={plannedMin ? formatMinutes(Math.round(plannedMin)) : "0h"} />
-          <Stat icon={CheckCircle2} label="Done today" value={String(sections.doneToday.length)} tone={sections.doneToday.length ? "success" : undefined} />
+          <Stat icon={Timer} label="Tracked" value={formatMinutes(Math.floor(trackedMin)) || "0m"} tone={trackedMin ? "success" : undefined} />
         </div>
+
+        <TimeSuggestionsCard />
 
         <QuickAddInput className="mb-5" defaults={{ dueAt: today, dueHasTime: false }} placeholder="Add a task for today…" />
 

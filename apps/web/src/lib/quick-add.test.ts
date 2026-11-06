@@ -83,3 +83,13 @@ describe("parseDuration", () => {
     expect(parseDuration("")).toBeNull();
   });
 });
+
+describe("formatElapsed", () => {
+  it("formats minutes and hours", async () => {
+    const { formatElapsed } = await import("./time");
+    expect(formatElapsed(42_000)).toBe("0:42");
+    expect(formatElapsed(12 * 60_000 + 5_000)).toBe("12:05");
+    expect(formatElapsed(3_723_000)).toBe("1:02:03");
+    expect(formatElapsed(-5)).toBe("0:00");
+  });
+});

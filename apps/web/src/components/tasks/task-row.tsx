@@ -10,6 +10,7 @@ import { DueLabel } from "./due-label";
 import { PriorityFlag, ProjectTag } from "./meta";
 import { StatusCheckbox } from "./status-checkbox";
 import { useOpenTask } from "./use-open-task";
+import { TaskTimerButton } from "@/components/time/task-timer-button";
 
 export function TaskRow({ task, showProject = true }: { task: TaskDTO; showProject?: boolean }) {
   const update = useUpdateTask();
@@ -52,15 +53,23 @@ export function TaskRow({ task, showProject = true }: { task: TaskDTO; showProje
               {task.subtaskCount.done}/{task.subtaskCount.total}
             </span>
           )}
-          {task.estimateMin && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted">
+          {(task.estimateMin || task.trackedMin > 0) && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 text-xs text-muted",
+                task.estimateMin && task.trackedMin > task.estimateMin && "text-orange-500",
+              )}
+              title={task.trackedMin ? "Tracked / estimate" : "Estimate"}
+            >
               <Timer className="size-3.5" />
-              {formatMinutes(task.estimateMin)}
+              {task.trackedMin > 0 && `${formatMinutes(task.trackedMin)}${task.estimateMin ? " / " : ""}`}
+              {task.estimateMin && formatMinutes(task.estimateMin)}
             </span>
           )}
           {showProject && <ProjectTag project={task.project} />}
         </div>
       </div>
+      {!done && <TaskTimerButton taskId={task.id} />}
       <PriorityFlag priority={task.priority} />
       {task.assignee && <Avatar name={task.assignee.name} color={task.assignee.avatarColor} size={22} />}
     </div>
