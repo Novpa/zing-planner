@@ -8,6 +8,16 @@ Company planning app: tasks, calendar, reminders, time tracking, and reports.
 
 The web app proxies `/api/*` to the API, so auth cookies are first-party.
 
+### Demo data for your own account
+
+Fill any account with ~4 weeks of realistic tasks, time entries and calendar blocks (in that user's timezone),
+handy for trying Reports, Time and Today:
+
+```bash
+npm run demo:user -w @orbit/api -- you@company.com          # add
+npm run demo:user -w @orbit/api -- you@company.com --reset  # remove only the demo rows
+```
+
 ## API architecture
 
 `apps/api/src` is layered so each concern has one home:

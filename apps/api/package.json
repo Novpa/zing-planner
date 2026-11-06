@@ -10,7 +10,8 @@
     "test": "vitest run",
     "prisma:migrate": "prisma migrate dev",
     "seed": "tsx --env-file=.env prisma/seed.ts",
-    "worker": "tsx --env-file=.env src/worker.ts"
+    "worker": "tsx --env-file=.env src/worker.ts",
+    "demo:user": "tsx --env-file=.env prisma/demo-user.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
