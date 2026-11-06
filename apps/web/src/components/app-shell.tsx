@@ -1,0 +1,63 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { BarChart3, CalendarDays, CheckSquare, LogOut, Orbit, Sun, Users } from "lucide-react";
+import type { Role } from "@orbit/shared";
+import { useLogout, useMe } from "@/lib/auth";
+import { cn } from "@/lib/cn";
+import { Avatar } from "./ui";
+
+const NAV: { href: string; label: string; icon: typeof Sun; roles?: Role[] }[] = [
+  { href: "/", label: "Today", icon: Sun },
+  { href: "/tasks", label: "Tasks", icon: CheckSquare },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/reports", label: "Reports", icon: BarChart3 },
+  { href: "/team", label: "Team", icon: Users, roles: ["ADMIN", "MANAGER"] },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { data: me } = useMe();
+  const logout = useLogout();
+
+  return (
+    <div className="flex min-h-screen">
+      <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-border bg-surface px-3 py-4 max-md:hidden">
+        <div className="mb-6 flex items-center gap-2 px-2 font-semibold">
+          <Orbit className="size-5 text-accent" /> Orbit
+        </div>
+        <nav className="flex-1 space-y-0.5">
+          {NAV.filter((n) => !n.roles || (me && n.roles.includes(me.role))).map(({ href, label, icon: Icon }) => {
+            const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors",
+                  active ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-foreground/5 hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4" /> {label}
+              </Link>
+            );
+          })}
+        </nav>
+        {me && (
+          <div className="flex items-center gap-2 border-t border-border px-1 pt-3">
+            <Avatar name={me.name} color={me.avatarColor} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{me.name}</p>
+              <p className="text-xs capitalize text-muted">{me.role.toLowerCase()}</p>
+            </div>
+            <button onClick={() => logout.mutate()} className="rounded-md p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" aria-label="Sign out">
+              <LogOut className="size-4" />
+            </button>
+          </div>
+        )}
+      </aside>
+      <main className="min-w-0 flex-1 px-4 py-6 md:px-8">{children}</main>
+    </div>
+  );
+}

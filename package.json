@@ -1,0 +1,17 @@
+{
+  "name": "orbit",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,magenta \"npm run dev -w @orbit/api\" \"npm run dev -w @orbit/web\"",
+    "db:up": "docker compose up -d",
+    "db:migrate": "npm run prisma:migrate -w @orbit/api",
+    "db:seed": "npm run seed -w @orbit/api",
+    "test": "npm run test -w @orbit/api",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.6.0"
+  }
+}
