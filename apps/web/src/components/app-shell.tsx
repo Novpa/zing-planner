@@ -1,12 +1,15 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, CheckSquare, LogOut, Orbit, Sun, Users } from "lucide-react";
+import { BarChart3, CalendarDays, CheckSquare, LogOut, Orbit, Plus, Sun, Users } from "lucide-react";
 import type { Role } from "@orbit/shared";
 import { useLogout, useMe } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { Avatar } from "./ui";
+import { QuickAddProvider, useQuickAdd } from "./tasks/quick-add";
+import { TaskDrawer } from "./tasks/task-drawer";
 
 const NAV: { href: string; label: string; icon: typeof Sun; roles?: Role[] }[] = [
   { href: "/", label: "Today", icon: Sun },
@@ -17,6 +20,15 @@ const NAV: { href: string; label: string; icon: typeof Sun; roles?: Role[] }[] =
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <QuickAddProvider>
+      <Shell>{children}</Shell>
+    </QuickAddProvider>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const { openQuickAdd } = useQuickAdd();
   const pathname = usePathname();
   const { data: me } = useMe();
   const logout = useLogout();
@@ -27,6 +39,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mb-6 flex items-center gap-2 px-2 font-semibold">
           <Orbit className="size-5 text-accent" /> Orbit
         </div>
+        <button
+          onClick={openQuickAdd}
+          className="mb-4 flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 text-sm text-muted transition-colors hover:border-accent hover:text-foreground"
+        >
+          <Plus className="size-4" /> New task
+          <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">N</kbd>
+        </button>
         <nav className="flex-1 space-y-0.5">
           {NAV.filter((n) => !n.roles || (me && n.roles.includes(me.role))).map(({ href, label, icon: Icon }) => {
             const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -57,7 +76,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
       </aside>
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-8">{children}</main>
+      <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
+        <Suspense>{children}</Suspense>
+      </main>
+      <Suspense>
+        <TaskDrawer />
+      </Suspense>
     </div>
   );
 }

@@ -1,24 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import bcrypt from "bcryptjs";
-import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
-
-const app = createApp();
+import { app, createUser, resetDb } from "./helpers";
 
 function refreshCookie(res: request.Response) {
   const cookies = res.headers["set-cookie"] as unknown as string[];
   return cookies.find((c) => c.startsWith("orbit_rt="))!.split(";")[0];
 }
 
-async function createUser(email: string, role: "ADMIN" | "MANAGER" | "MEMBER" = "MEMBER") {
-  return prisma.user.create({ data: { email, name: email, role, passwordHash: await bcrypt.hash("password123", 4) } });
-}
-
-beforeEach(async () => {
-  await prisma.refreshToken.deleteMany();
-  await prisma.user.deleteMany();
-});
+beforeEach(resetDb);
 
 describe("auth", () => {
   it("logs in, reads /me, and rejects bad passwords", async () => {
@@ -44,6 +33,12 @@ describe("auth", () => {
     // Reusing the old token is treated as theft: it fails and kills the new one too.
     await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(401);
     await request(app).post("/api/v1/auth/refresh").set("Cookie", newRefresh).expect(401);
+  });
+
+  it("clears a stale session flag when refresh has no token", async () => {
+    const res = await request(app).post("/api/v1/auth/refresh").set("Cookie", "orbit_session=1").expect(401);
+    const cookies = res.headers["set-cookie"] as unknown as string[];
+    expect(cookies.some((c) => c.startsWith("orbit_session=;"))).toBe(true);
   });
 
   it("lets only admins invite, and invites can be accepted once", async () => {

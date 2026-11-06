@@ -1,0 +1,58 @@
+"use client";
+
+import { ListChecks, Timer } from "lucide-react";
+import type { TaskDTO } from "@orbit/shared";
+import { useUpdateTask } from "@/lib/tasks";
+import { formatMinutes } from "@/lib/quick-add";
+import { cn } from "@/lib/cn";
+import { Avatar } from "@/components/ui";
+import { DueLabel } from "./due-label";
+import { PriorityFlag, ProjectTag } from "./meta";
+import { StatusCheckbox } from "./status-checkbox";
+import { useOpenTask } from "./use-open-task";
+
+export function TaskRow({ task, showProject = true }: { task: TaskDTO; showProject?: boolean }) {
+  const update = useUpdateTask();
+  const { openTask, openTaskId } = useOpenTask();
+  const done = task.status === "DONE";
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => openTask(task.id)}
+      onKeyDown={(e) => e.key === "Enter" && openTask(task.id)}
+      className={cn(
+        "group flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-foreground/[0.03]",
+        openTaskId === task.id && "bg-accent/5",
+      )}
+    >
+      <StatusCheckbox
+        status={task.status}
+        priority={task.priority}
+        onToggle={() => update.mutate({ id: task.id, patch: { status: done ? "TODO" : "DONE" } })}
+      />
+      <div className="min-w-0 flex-1">
+        <p className={cn("truncate text-sm", done && "text-muted line-through")}>{task.title}</p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 empty:hidden">
+          <DueLabel task={task} />
+          {task.subtaskCount.total > 0 && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted">
+              <ListChecks className="size-3.5" />
+              {task.subtaskCount.done}/{task.subtaskCount.total}
+            </span>
+          )}
+          {task.estimateMin && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted">
+              <Timer className="size-3.5" />
+              {formatMinutes(task.estimateMin)}
+            </span>
+          )}
+          {showProject && <ProjectTag project={task.project} />}
+        </div>
+      </div>
+      <PriorityFlag priority={task.priority} />
+      {task.assignee && <Avatar name={task.assignee.name} color={task.assignee.avatarColor} size={22} />}
+    </div>
+  );
+}

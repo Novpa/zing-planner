@@ -21,7 +21,10 @@ authRouter.post("/login", async (req, res) => {
 
 authRouter.post("/refresh", async (req, res) => {
   const raw = req.cookies?.[REFRESH_COOKIE];
-  if (!raw) throw new HttpError(401, "Not signed in", "unauthenticated");
+  if (!raw) {
+    clearSession(res); // drop a stale session flag so the web app stops treating us as signed in
+    throw new HttpError(401, "Not signed in", "unauthenticated");
+  }
 
   const stored = await prisma.refreshToken.findUnique({ where: { tokenHash: sha256(raw) }, include: { user: true } });
   if (!stored || stored.expiresAt < new Date() || !stored.user.active) {

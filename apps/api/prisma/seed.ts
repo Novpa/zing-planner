@@ -29,7 +29,41 @@ async function main() {
     await prisma.project.upsert({ where: { id }, update: {}, create: { id, name, color, teamId: team.id } });
   }
 
+  if ((await prisma.task.count()) === 0) await seedTasks(users.map((u) => u.id));
+
   console.log(`Seeded ${users.length} users (password: ${PASSWORD})`);
+}
+
+async function seedTasks([adminId, managerId, memberId]: string[]) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const day = (offset: number, hour?: number) => {
+    const d = new Date(today);
+    d.setDate(d.getDate() + offset);
+    if (hour !== undefined) d.setHours(hour);
+    return d;
+  };
+
+  const tasks = [
+    { title: "Finalize homepage wireframes", projectId: "seed-website", assigneeId: memberId, dueAt: day(0, 15), dueHasTime: true, priority: "HIGH", estimateMin: 120, status: "IN_PROGRESS" },
+    { title: "Write copy for pricing page", projectId: "seed-website", assigneeId: memberId, dueAt: day(2), priority: "MEDIUM", estimateMin: 90 },
+    { title: "Review brand color palette", projectId: "seed-website", assigneeId: managerId, dueAt: day(-1), priority: "URGENT" },
+    { title: "Renew office internet contract", projectId: "seed-ops", assigneeId: adminId, dueAt: day(5), priority: "LOW" },
+    { title: "Plan Q1 team offsite", projectId: "seed-ops", assigneeId: managerId, dueAt: day(10), estimateMin: 240 },
+    { title: "Update onboarding checklist", projectId: "seed-ops", assigneeId: memberId, status: "DONE", completedAt: day(-1, 11) },
+    { title: "Read design system docs", assigneeId: memberId },
+  ] as const;
+
+  for (const [i, t] of tasks.entries()) {
+    const task = await prisma.task.create({ data: { ...t, creatorId: managerId, position: (i + 1) * 1024 } });
+    if (t.title === "Finalize homepage wireframes") {
+      for (const [j, [title, status]] of ([["Hero section", "DONE"], ["Feature grid", "TODO"], ["Footer", "TODO"]] as const).entries()) {
+        await prisma.task.create({
+          data: { title, status, parentId: task.id, projectId: t.projectId, assigneeId: memberId, creatorId: managerId, position: (j + 1) * 1024 },
+        });
+      }
+    }
+  }
 }
 
 main().finally(() => prisma.$disconnect());

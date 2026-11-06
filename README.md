@@ -31,9 +31,10 @@ npm test   # API integration tests against the orbit_test database
 ## Roadmap
 
 1. ✅ Monorepo, Prisma schema, auth (JWT cookies + rotating refresh) & roles, team management
-2. Projects & tasks (list, drawer, quick-add)
+2. ✅ Projects & tasks (list + board, detail drawer, subtasks, natural-language quick-add)
 3. Calendar + drag task → schedule; Today view
 4. Timer + time entries + calendar → entry suggestions
 5. Reminders & notifications (BullMQ)
 6. Dashboards & reports
-7. Polish (⌘K, shortcuts), then Google/Apple calendar sync
+7. Team live chat (channels, DMs, mentions — realtime via Socket.IO)
+8. Polish (⌘K, shortcuts), then Google/Apple calendar sync

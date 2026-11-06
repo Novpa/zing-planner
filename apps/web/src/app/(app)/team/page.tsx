@@ -1,16 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, UserMinus, UserPlus } from "lucide-react";
 import { ROLES, type InviteUserInput, type PublicUser, type Role } from "@orbit/shared";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { useUsers } from "@/lib/users";
 import { Avatar, Button, Input, Label } from "@/components/ui";
-
-function useUsers() {
-  return useQuery({ queryKey: ["users"], queryFn: () => api<{ users: PublicUser[] }>("/users").then((r) => r.users) });
-}
 
 function InviteForm() {
   const qc = useQueryClient();

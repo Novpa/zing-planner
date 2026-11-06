@@ -7,7 +7,7 @@
     "db:up": "docker compose up -d",
     "db:migrate": "npm run prisma:migrate -w @orbit/api",
     "db:seed": "npm run seed -w @orbit/api",
-    "test": "npm run test -w @orbit/api",
+    "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "devDependencies": {

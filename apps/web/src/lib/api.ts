@@ -20,6 +20,16 @@ function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
+let redirecting = false;
+
+/** Session is unrecoverable: clear every session cookie (incl. the routing flag) first, or middleware bounces us back. */
+async function redirectToLogin() {
+  if (redirecting) return;
+  redirecting = true;
+  await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
+  window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+}
+
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, headers, ...rest } = init;
   const doFetch = () =>
@@ -31,11 +41,12 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     });
 
   let res = await doFetch();
-  if (res.status === 401 && !path.startsWith("/auth/") && (await refreshSession())) {
+  const isAuthCall = path.startsWith("/auth/") && path !== "/auth/me";
+  if (res.status === 401 && !isAuthCall && (await refreshSession())) {
     res = await doFetch();
   }
-  if (res.status === 401 && !path.startsWith("/auth/login") && typeof window !== "undefined") {
-    window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+  if (res.status === 401 && !isAuthCall && typeof window !== "undefined") {
+    await redirectToLogin();
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null);

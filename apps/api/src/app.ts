@@ -6,6 +6,8 @@ import { env } from "./lib/env";
 import { errorHandler } from "./lib/http";
 import { authRouter } from "./routes/auth";
 import { usersRouter } from "./routes/users";
+import { projectsRouter } from "./routes/projects";
+import { tasksRouter } from "./routes/tasks";
 
 export function createApp() {
   const app = express();
@@ -19,6 +21,8 @@ export function createApp() {
   });
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/users", usersRouter);
+  app.use("/api/v1/projects", projectsRouter);
+  app.use("/api/v1/tasks", tasksRouter);
 
   app.use(errorHandler);
   return app;

@@ -117,6 +117,7 @@ model Task {
   status         TaskStatus @default(TODO)
   priority       Priority   @default(MEDIUM)
   dueAt          DateTime?
+  dueHasTime     Boolean    @default(false) // false = due on that day, no specific time
   estimateMin    Int?
   recurrenceRule String? // RRULE string
   position       Float      @default(0)
