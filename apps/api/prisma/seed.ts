@@ -31,6 +31,9 @@ async function main() {
 
   if ((await prisma.task.count()) === 0) await seedTasks(users.map((u) => u.id));
   if ((await prisma.event.count()) === 0) await seedEvents(users[2].id);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if ((await prisma.timeEntry.count({ where: { startedAt: { lt: today } } })) === 0) await seedHistory([users[1].id, users[2].id], today);
 
   console.log(`Seeded ${users.length} users (password: ${PASSWORD})`);
 }
@@ -82,6 +85,51 @@ async function seedEvents(memberId: string) {
       { title: "Design review", startAt: at(15), endAt: at(16), ownerId: memberId },
     ],
   });
+}
+
+/** ~2 weeks of tracked time and finished tasks so Reports has something to show. */
+async function seedHistory(userIds: string[], today: Date) {
+  const tasks = await prisma.task.findMany({ where: { parentId: null }, orderBy: { position: "asc" } });
+  if (!tasks.length) return;
+  let seed = 7;
+  const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280); // deterministic
+
+  for (const [u, userId] of userIds.entries()) {
+    for (let back = 14; back >= 1; back--) {
+      const day = new Date(today);
+      day.setDate(day.getDate() - back);
+      if (day.getDay() === 0 || day.getDay() === 6) continue;
+      let minute = 9 * 60 + Math.floor(rand() * 30);
+      const blocks = 2 + Math.floor(rand() * 3);
+      for (let b = 0; b < blocks; b++) {
+        const length = 30 + Math.floor(rand() * 7) * 15;
+        const start = new Date(day.getTime() + minute * 60_000);
+        const task = tasks[(b + back + u) % tasks.length];
+        await prisma.timeEntry.create({
+          data: { userId, taskId: rand() < 0.85 ? task.id : null, startedAt: start, endedAt: new Date(start.getTime() + length * 60_000), note: "Demo data" },
+        });
+        minute += length + 15 + Math.floor(rand() * 45);
+      }
+    }
+  }
+
+  // A few finished tasks with estimates, completed over the past two weeks.
+  const finished = [
+    ["Audit accessibility on landing page", 120, 3],
+    ["Set up analytics events", 90, 5],
+    ["Draft hiring scorecard", 60, 8],
+    ["Migrate docs to new wiki", 180, 10],
+  ] as const;
+  for (const [i, [title, estimateMin, daysAgo]] of finished.entries()) {
+    const userId = userIds[i % userIds.length];
+    const completedAt = new Date(today.getTime() - daysAgo * 86_400_000 + 16 * 3_600_000);
+    const task = await prisma.task.create({
+      data: { title, estimateMin, status: "DONE", completedAt, creatorId: userId, assigneeId: userId, projectId: i % 2 ? "seed-ops" : "seed-website", position: 9000 + i },
+    });
+    const tracked = Math.round(estimateMin * [1.4, 0.8, 1.05, 1.6][i]);
+    const start = new Date(completedAt.getTime() - tracked * 60_000);
+    await prisma.timeEntry.create({ data: { userId, taskId: task.id, startedAt: start, endedAt: completedAt, note: "Demo data" } });
+  }
 }
 
 main().finally(() => prisma.$disconnect());

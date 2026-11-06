@@ -39,7 +39,7 @@ export async function findVisible(auth: AccessClaims, id: string) {
 }
 
 /** Total tracked minutes per task (running timers count up to now). */
-async function trackedMinutesByTask(taskIds: string[]): Promise<Map<string, number>> {
+export async function trackedMinutesByTask(taskIds: string[]): Promise<Map<string, number>> {
   if (!taskIds.length) return new Map();
   const rows = await prisma.$queryRaw<{ taskId: string; minutes: number }[]>`
     SELECT "taskId",

@@ -63,7 +63,7 @@ npm test   # API integration tests against the orbit_test database
 3. ✅ Calendar (day/week/month, team view) + drag tasks to schedule; Today view
 4. ✅ Time tracking: timer, time entries + Time page, calendar → log suggestions
 5. ✅ Reminders & notifications: bell + toasts, email (BullMQ + Mailpit), morning summary, settings
-6. Dashboards & reports
+6. ✅ Reports: KPIs, hours per day, by project, team utilization, estimates vs actual, CSV export
 7. Team live chat (channels, DMs, mentions — realtime via Socket.IO)
 8. AI assistant chatbot (Gemini) over your tasks, calendar, and time
 9. Polish (⌘K, shortcuts), then Google/Apple calendar sync

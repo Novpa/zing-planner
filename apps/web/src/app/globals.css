@@ -9,6 +9,13 @@
   --accent: #6366f1;
   --accent-foreground: #ffffff;
   --danger: #dc2626;
+  /* Charts: validated (dataviz) against this surface */
+  --chart-series: #2a78d6;
+  --chart-series-soft: #86b6ef;
+  --chart-track: #cde2fb;
+  --status-good-text: #006300;
+  --status-warning: #fab219;
+  --status-critical: #d03b3b;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -21,6 +28,10 @@
     --accent: #818cf8;
     --accent-foreground: #0b0b0f;
     --danger: #f87171;
+    --chart-series: #3987e5;
+    --chart-series-soft: #1c5cab;
+    --chart-track: #0d366b;
+    --status-good-text: #0ca30c;
   }
 }
 
@@ -33,6 +44,12 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-danger: var(--danger);
+  --color-chart: var(--chart-series);
+  --color-chart-soft: var(--chart-series-soft);
+  --color-chart-track: var(--chart-track);
+  --color-good: var(--status-good-text);
+  --color-warning: var(--status-warning);
+  --color-critical: var(--status-critical);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
