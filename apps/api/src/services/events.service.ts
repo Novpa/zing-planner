@@ -1,0 +1,67 @@
+import type { z } from "zod";
+import type { CreateEventInput, EventDTO, listEventsQuerySchema, UpdateEventInput } from "@orbit/shared";
+import { prisma } from "../lib/prisma";
+import { HttpError, notFound } from "../lib/http";
+import type { AccessClaims } from "../lib/tokens";
+import { eventInclude, toEventDTO } from "../mappers/event.mapper";
+import * as tasksService from "./tasks.service";
+
+type ListQuery = z.output<typeof listEventsQuerySchema>;
+
+/** Everyone sees their own calendar; managers and admins can also view (not edit) teammates'. */
+export async function list(auth: AccessClaims, { from, to, userId }: ListQuery): Promise<EventDTO[]> {
+  const ownerId = userId ?? auth.sub;
+  if (ownerId !== auth.sub && auth.role === "MEMBER") {
+    throw new HttpError(403, "You can only view your own calendar", "forbidden");
+  }
+  const events = await prisma.event.findMany({
+    // Overlap, not containment: catches events that start before or end after the window.
+    where: { ownerId, startAt: { lt: to }, endAt: { gt: from } },
+    include: eventInclude,
+    orderBy: { startAt: "asc" },
+  });
+  return events.map(toEventDTO);
+}
+
+async function findOwned(auth: AccessClaims, id: string) {
+  const event = await prisma.event.findFirst({ where: { id, ownerId: auth.sub } });
+  if (!event) throw notFound("Event");
+  return event;
+}
+
+export async function create(auth: AccessClaims, input: CreateEventInput & { startAt: Date; endAt: Date }) {
+  let title = input.title;
+  if (input.taskId) {
+    const task = await tasksService.findVisible(auth, input.taskId);
+    title ??= task.title;
+  }
+  const event = await prisma.event.create({
+    data: {
+      title: title!,
+      startAt: input.startAt,
+      endAt: input.endAt,
+      allDay: input.allDay ?? false,
+      taskId: input.taskId ?? null,
+      ownerId: auth.sub,
+    },
+    include: eventInclude,
+  });
+  return toEventDTO(event);
+}
+
+export async function update(auth: AccessClaims, id: string, input: UpdateEventInput & { startAt?: Date; endAt?: Date }) {
+  const existing = await findOwned(auth, id);
+  // Validate the merged range: a PATCH may move only one end.
+  const startAt = input.startAt ?? existing.startAt;
+  const endAt = input.endAt ?? existing.endAt;
+  if (endAt <= startAt) throw new HttpError(400, "End must be after start", "invalid_range");
+  if (input.taskId) await tasksService.findVisible(auth, input.taskId);
+
+  const event = await prisma.event.update({ where: { id }, data: input, include: eventInclude });
+  return toEventDTO(event);
+}
+
+export async function remove(auth: AccessClaims, id: string) {
+  await findOwned(auth, id);
+  await prisma.event.delete({ where: { id } });
+}

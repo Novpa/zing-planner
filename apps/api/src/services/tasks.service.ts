@@ -49,10 +49,11 @@ export async function list(auth: AccessClaims, query: ListQuery): Promise<TaskDT
     ...(query.status && { status: { in: query.status } }),
     ...((query.dueFrom || query.dueTo) && { dueAt: { gte: query.dueFrom, lt: query.dueTo } }),
     ...(query.q && { title: { contains: query.q, mode: "insensitive" as const } }),
+    ...(query.unscheduled && { events: { none: { endAt: { gt: new Date() } } } }),
   };
   const tasks = await prisma.task.findMany({
     where: { AND: [visibleWhere(auth), filters] },
-    include: taskInclude,
+    include: taskInclude(),
     orderBy,
     take: LIST_LIMIT,
   });
@@ -62,8 +63,8 @@ export async function list(auth: AccessClaims, query: ListQuery): Promise<TaskDT
 export async function getDetail(auth: AccessClaims, id: string): Promise<TaskDetailDTO> {
   await findVisible(auth, id);
   const [task, subtasks] = await Promise.all([
-    prisma.task.findUniqueOrThrow({ where: { id }, include: taskInclude }),
-    prisma.task.findMany({ where: { parentId: id }, include: taskInclude, orderBy }),
+    prisma.task.findUniqueOrThrow({ where: { id }, include: taskInclude() }),
+    prisma.task.findMany({ where: { parentId: id }, include: taskInclude(), orderBy }),
   ]);
   return { ...toTaskDTO(task), subtasks: subtasks.map(toTaskDTO) };
 }
@@ -103,7 +104,7 @@ export async function create(auth: AccessClaims, input: CreateTaskInput): Promis
       position: (last?.position ?? 0) + POSITION_GAP,
       completedAt: status === "DONE" ? new Date() : null,
     },
-    include: taskInclude,
+    include: taskInclude(),
   });
   return toTaskDTO(task);
 }
@@ -123,7 +124,7 @@ export async function update(auth: AccessClaims, id: string, input: UpdateTaskIn
   }
 
   const task = await prisma.$transaction(async (tx) => {
-    const updated = await tx.task.update({ where: { id }, data, include: taskInclude });
+    const updated = await tx.task.update({ where: { id }, data, include: taskInclude() });
     // Moving a parent to another project carries its subtasks along.
     if (input.projectId !== undefined && !isSubtask) {
       await tx.task.updateMany({ where: { parentId: id }, data: { projectId: input.projectId } });

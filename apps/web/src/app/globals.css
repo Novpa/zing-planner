@@ -56,3 +56,88 @@ body {
     animation: none;
   }
 }
+
+/* ---------- FullCalendar theme ---------- */
+.fc {
+  --fc-border-color: var(--border);
+  --fc-page-bg-color: var(--surface);
+  --fc-neutral-bg-color: color-mix(in srgb, var(--foreground) 3%, transparent);
+  --fc-today-bg-color: color-mix(in srgb, var(--accent) 5%, transparent);
+  --fc-now-indicator-color: var(--danger);
+  --fc-highlight-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  --fc-event-text-color: var(--foreground);
+  font-size: 12.5px;
+}
+.fc a {
+  color: inherit;
+}
+.fc .fc-scrollgrid {
+  border-radius: 12px;
+  overflow: hidden;
+}
+.fc .fc-col-header-cell-cushion,
+.fc .fc-daygrid-day-number {
+  font-weight: 500;
+  color: var(--muted);
+  padding: 6px 4px;
+}
+.fc .fc-day-today .fc-col-header-cell-cushion,
+.fc .fc-day-today .fc-daygrid-day-number {
+  color: var(--accent);
+}
+.fc .fc-timegrid-slot {
+  height: 1.75rem;
+}
+.fc .fc-timegrid-slot-minor {
+  border-top-style: dotted;
+}
+.fc .fc-timegrid-slot-label-cushion,
+.fc .fc-timegrid-axis-cushion {
+  color: var(--muted);
+  font-size: 11px;
+}
+.fc .fc-timegrid-event,
+.fc .fc-daygrid-block-event {
+  border-width: 0 0 0 3px;
+  border-radius: 6px;
+  padding: 1px 4px;
+  box-shadow: none;
+}
+.fc .fc-event {
+  cursor: pointer;
+}
+.fc .fc-daygrid-dot-event {
+  border: 0;
+  background: transparent !important;
+}
+.fc .fc-daygrid-dot-event:hover {
+  background: var(--fc-neutral-bg-color) !important;
+}
+.fc .fc-timegrid-event .fc-event-main {
+  padding: 2px 2px;
+}
+.fc .fc-event-title {
+  font-weight: 500;
+}
+.fc .fc-event-time {
+  opacity: 0.75;
+}
+.fc .fc-event.is-done {
+  opacity: 0.5;
+}
+.fc .fc-event.is-done .fc-event-title {
+  text-decoration: line-through;
+}
+.fc .fc-event.is-pending {
+  opacity: 0.7;
+}
+.fc .fc-event-mirror {
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.fc-direction-ltr .fc-timegrid-col-events {
+  margin: 0 4px 0 2px;
+}
+/* External task being dragged over the calendar */
+.fc-event-dragging:not(.fc-event-selected) {
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}

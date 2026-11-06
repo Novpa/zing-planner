@@ -30,6 +30,7 @@ async function main() {
   }
 
   if ((await prisma.task.count()) === 0) await seedTasks(users.map((u) => u.id));
+  if ((await prisma.event.count()) === 0) await seedEvents(users[2].id);
 
   console.log(`Seeded ${users.length} users (password: ${PASSWORD})`);
 }
@@ -64,6 +65,23 @@ async function seedTasks([adminId, managerId, memberId]: string[]) {
       }
     }
   }
+}
+
+async function seedEvents(memberId: string) {
+  const at = (hour: number, minute = 0) => {
+    const d = new Date();
+    d.setHours(hour, minute, 0, 0);
+    return d;
+  };
+  const wireframes = await prisma.task.findFirst({ where: { title: "Finalize homepage wireframes" } });
+  await prisma.event.createMany({
+    data: [
+      { title: "Team standup", startAt: at(9, 30), endAt: at(9, 45), ownerId: memberId },
+      { title: "Finalize homepage wireframes", startAt: at(10), endAt: at(12), ownerId: memberId, taskId: wireframes?.id },
+      { title: "Lunch", startAt: at(12, 30), endAt: at(13, 30), ownerId: memberId },
+      { title: "Design review", startAt: at(15), endAt: at(16), ownerId: memberId },
+    ],
+  });
 }
 
 main().finally(() => prisma.$disconnect());

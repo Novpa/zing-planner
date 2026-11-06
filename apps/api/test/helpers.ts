@@ -7,6 +7,7 @@ import { prisma } from "../src/lib/prisma";
 export const app = createApp();
 
 export async function resetDb() {
+  await prisma.event.deleteMany();
   await prisma.task.deleteMany({ where: { parentId: { not: null } } });
   await prisma.task.deleteMany();
   await prisma.project.deleteMany();

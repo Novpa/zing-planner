@@ -1,0 +1,107 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { CreateEventInput, EventDTO, TaskDTO, UpdateEventInput } from "@orbit/shared";
+import { api } from "./api";
+
+export interface EventRange {
+  from: Date;
+  to: Date;
+  userId?: string;
+}
+
+export function useEvents(range: EventRange | null) {
+  const key = range && { from: range.from.toISOString(), to: range.to.toISOString(), userId: range.userId };
+  return useQuery({
+    queryKey: ["events", key],
+    queryFn: () => {
+      const qs = new URLSearchParams({ from: key!.from, to: key!.to, ...(key!.userId && { userId: key!.userId }) });
+      return api<{ events: EventDTO[] }>(`/events?${qs}`).then((r) => r.events);
+    },
+    enabled: !!range,
+    placeholderData: (prev) => prev, // keep showing the old week while the next one loads
+  });
+}
+
+const toISO = (d: Date | string | undefined) => (d instanceof Date ? d.toISOString() : d);
+
+function snapshotEvents(qc: QueryClient) {
+  return qc.getQueriesData<EventDTO[]>({ queryKey: ["events"] });
+}
+
+function invalidate(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ["events"] });
+  qc.invalidateQueries({ queryKey: ["tasks"] }); // tasks show their next scheduled block
+  qc.invalidateQueries({ queryKey: ["task"] });
+}
+
+export function useCreateEvent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateEventInput) => api<{ event: EventDTO }>("/events", { method: "POST", json: input }).then((r) => r.event),
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: ["events"] });
+      const snapshot = snapshotEvents(qc);
+      const task = input.taskId
+        ? qc.getQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }).flatMap(([, l]) => l ?? []).find((t) => t.id === input.taskId)
+        : undefined;
+      const temp: EventDTO = {
+        id: `temp-${Date.now()}`,
+        title: input.title ?? task?.title ?? "",
+        startAt: toISO(input.startAt as Date)!,
+        endAt: toISO(input.endAt as Date)!,
+        allDay: input.allDay ?? false,
+        ownerId: "",
+        taskId: input.taskId ?? null,
+        task: task ? { id: task.id, title: task.title, status: task.status, priority: task.priority, project: task.project } : null,
+      };
+      qc.setQueriesData<EventDTO[]>({ queryKey: ["events"] }, (list) => list && [...list, temp]);
+      return { snapshot };
+    },
+    onError: (_e, _v, ctx) => ctx?.snapshot.forEach(([key, data]) => qc.setQueryData(key, data)),
+    onSettled: () => invalidate(qc),
+  });
+}
+
+export function useUpdateEvent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: UpdateEventInput }) =>
+      api<{ event: EventDTO }>(`/events/${id}`, { method: "PATCH", json: patch }).then((r) => r.event),
+    onMutate: async ({ id, patch }) => {
+      await qc.cancelQueries({ queryKey: ["events"] });
+      const snapshot = snapshotEvents(qc);
+      qc.setQueriesData<EventDTO[]>({ queryKey: ["events"] }, (list) =>
+        list?.map((e) =>
+          e.id === id
+            ? {
+                ...e,
+                ...(patch.title !== undefined && { title: patch.title }),
+                ...(patch.allDay !== undefined && { allDay: patch.allDay }),
+                ...(patch.startAt && { startAt: toISO(patch.startAt as Date)! }),
+                ...(patch.endAt && { endAt: toISO(patch.endAt as Date)! }),
+              }
+            : e,
+        ),
+      );
+      return { snapshot };
+    },
+    onError: (_e, _v, ctx) => ctx?.snapshot.forEach(([key, data]) => qc.setQueryData(key, data)),
+    onSettled: () => invalidate(qc),
+  });
+}
+
+export function useDeleteEvent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/events/${id}`, { method: "DELETE" }),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: ["events"] });
+      const snapshot = snapshotEvents(qc);
+      qc.setQueriesData<EventDTO[]>({ queryKey: ["events"] }, (list) => list?.filter((e) => e.id !== id));
+      return { snapshot };
+    },
+    onError: (_e, _v, ctx) => ctx?.snapshot.forEach(([key, data]) => qc.setQueryData(key, data)),
+    onSettled: () => invalidate(qc),
+  });
+}

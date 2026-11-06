@@ -47,7 +47,7 @@ npm test   # API integration tests against the orbit_test database
 
 1. ✅ Monorepo, Prisma schema, auth (JWT cookies + rotating refresh) & roles, team management
 2. ✅ Projects & tasks (list + board, detail drawer, subtasks, natural-language quick-add)
-3. Calendar + drag task → schedule; Today view
+3. ✅ Calendar (day/week/month, team view) + drag tasks to schedule; Today view
 4. Timer + time entries + calendar → entry suggestions
 5. Reminders & notifications (BullMQ)
 6. Dashboards & reports

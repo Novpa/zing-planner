@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authRoutes } from "./auth.routes";
+import { eventsRoutes } from "./events.routes";
 import { projectsRoutes } from "./projects.routes";
 import { tasksRoutes } from "./tasks.routes";
 import { usersRoutes } from "./users.routes";
@@ -11,3 +12,4 @@ apiRoutes.use("/auth", authRoutes);
 apiRoutes.use("/users", usersRoutes);
 apiRoutes.use("/projects", projectsRoutes);
 apiRoutes.use("/tasks", tasksRoutes);
+apiRoutes.use("/events", eventsRoutes);

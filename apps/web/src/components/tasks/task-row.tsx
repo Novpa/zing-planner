@@ -1,9 +1,9 @@
 "use client";
 
-import { ListChecks, Timer } from "lucide-react";
+import { CalendarCheck2, ListChecks, Timer } from "lucide-react";
 import type { TaskDTO } from "@orbit/shared";
 import { useUpdateTask } from "@/lib/tasks";
-import { formatMinutes } from "@/lib/quick-add";
+import { formatDue, formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui";
 import { DueLabel } from "./due-label";
@@ -22,6 +22,10 @@ export function TaskRow({ task, showProject = true }: { task: TaskDTO; showProje
       tabIndex={0}
       onClick={() => openTask(task.id)}
       onKeyDown={(e) => e.key === "Enter" && openTask(task.id)}
+      // Lets the row be dragged onto a calendar (see useTaskDraggable).
+      data-task-id={task.id}
+      data-task-title={task.title}
+      data-task-duration={task.estimateMin ?? 60}
       className={cn(
         "group flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-foreground/[0.03]",
         openTaskId === task.id && "bg-accent/5",
@@ -36,6 +40,12 @@ export function TaskRow({ task, showProject = true }: { task: TaskDTO; showProje
         <p className={cn("truncate text-sm", done && "text-muted line-through")}>{task.title}</p>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 empty:hidden">
           <DueLabel task={task} />
+          {task.nextBlock && !done && (
+            <span className="inline-flex items-center gap-1 text-xs text-accent" title="Scheduled on your calendar">
+              <CalendarCheck2 className="size-3.5" />
+              {formatDue(new Date(task.nextBlock.startAt), true)}
+            </span>
+          )}
           {task.subtaskCount.total > 0 && (
             <span className="inline-flex items-center gap-1 text-xs text-muted">
               <ListChecks className="size-3.5" />

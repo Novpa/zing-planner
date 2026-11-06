@@ -44,6 +44,11 @@ export const listTasksQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   /** Top-level tasks only unless set. */
   parentId: z.string().optional(),
+  /** "true": only tasks with no upcoming time block on the calendar. */
+  unscheduled: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
 });
 export type ListTasksQuery = z.input<typeof listTasksQuerySchema>;
 
@@ -67,6 +72,8 @@ export interface TaskDTO {
   createdAt: string;
   updatedAt: string;
   subtaskCount: { total: number; done: number };
+  /** The next (or current) calendar block for this task, if any. */
+  nextBlock: { eventId: string; startAt: string; endAt: string } | null;
 }
 
 export interface TaskDetailDTO extends TaskDTO {
