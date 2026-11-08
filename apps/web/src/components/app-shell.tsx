@@ -1,20 +1,24 @@
 "use client";
 
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, CheckSquare, LogOut, MessageSquare, Orbit, Plus, Settings, Sun, Timer, Users } from "lucide-react";
-import type { Role } from "@orbit/shared";
+import { Keyboard, LogOut, Menu, Orbit, Plus, Search, Settings, Sparkles } from "lucide-react";
 import { useLogout, useMe, useUpdateMe } from "@/lib/auth";
+import { useChannels } from "@/lib/chat";
+import { isActive, NAV, navFor } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 import { Avatar } from "./ui";
+import { Modal } from "./modal";
 import { QuickAddProvider, useQuickAdd } from "./tasks/quick-add";
 import { TaskDrawer } from "./tasks/task-drawer";
 import { TimerPill, TimerWidget } from "./time/timer-widget";
 import { NotificationBell } from "./notifications/notification-bell";
 import { NotificationToasts } from "./notifications/notification-toasts";
 import { RealtimeProvider } from "./realtime-provider";
-import { useChannels } from "@/lib/chat";
+import { AssistantProvider, useAssistant } from "./assistant/assistant-panel";
+import { CommandPaletteProvider, useCommandPalette } from "./command-palette";
+import { modKey, ShortcutsProvider, useShortcuts } from "./shortcuts";
 
 /** New accounts start on UTC; adopt the browser's time zone once so reminders land at the right local time. */
 function useAutoTimezone() {
@@ -29,93 +33,202 @@ function useAutoTimezone() {
   }, [me, update]);
 }
 
-const NAV: { href: string; label: string; icon: typeof Sun; roles?: Role[] }[] = [
-  { href: "/", label: "Today", icon: Sun },
-  { href: "/tasks", label: "Tasks", icon: CheckSquare },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/time", label: "Time", icon: Timer },
-  { href: "/chat", label: "Chat", icon: MessageSquare },
-  { href: "/reports", label: "Reports", icon: BarChart3 },
-  { href: "/team", label: "Team", icon: Users, roles: ["ADMIN", "MANAGER"] },
-];
-
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <QuickAddProvider>
-      <Shell>{children}</Shell>
+      <Suspense>
+        <AssistantProvider>
+          <ShortcutsProvider>
+            <CommandPaletteProvider>
+              <Shell>{children}</Shell>
+            </CommandPaletteProvider>
+          </ShortcutsProvider>
+        </AssistantProvider>
+      </Suspense>
     </QuickAddProvider>
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  const { openQuickAdd } = useQuickAdd();
-  useAutoTimezone();
+/**
+ * Everything in the sidebar. Rendered in the desktop sidebar and inside the mobile menu,
+ * so the two can never drift apart. `mobile` makes touch targets bigger and hides keyboard hints.
+ */
+function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { data: me } = useMe();
   const logout = useLogout();
+  const { openQuickAdd } = useQuickAdd();
+  const { openPalette } = useCommandPalette();
+  const { openHelp } = useShortcuts();
+  const assistant = useAssistant();
   const { data: channels } = useChannels();
   const chatUnread = channels?.reduce((n, c) => n + c.unreadCount, 0) ?? 0;
+  const mod = modKey();
+  const row = cn("flex items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors", mobile ? "min-h-11" : "py-1.5");
+  const act = (fn: () => void) => () => {
+    onNavigate?.();
+    fn();
+  };
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-border bg-surface px-3 py-4 max-md:hidden">
-        <div className="mb-6 flex items-center gap-2 px-2 font-semibold">
-          <Orbit className="size-5 text-accent" /> Orbit
+    <>
+      <div className="space-y-1.5">
+        <button
+          onClick={act(openQuickAdd)}
+          className={cn(row, "w-full border border-border text-muted hover:border-accent hover:text-foreground", !mobile && "h-9")}
+        >
+          <Plus className="size-4" /> New task
+          {!mobile && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">N</kbd>}
+        </button>
+        {!mobile && (
+          <button onClick={openPalette} className={cn(row, "h-9 w-full text-muted hover:bg-foreground/5 hover:text-foreground")}>
+            <Search className="size-4" /> Search
+            <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">{mod}K</kbd>
+          </button>
+        )}
+        {assistant.enabled && (
+          <button onClick={act(assistant.toggle)} className={cn(row, "w-full text-muted hover:bg-accent/10 hover:text-accent", !mobile && "h-9")}>
+            <Sparkles className="size-4" /> Ask Orbit
+            {!mobile && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">{mod}J</kbd>}
+          </button>
+        )}
+      </div>
+      <div className="my-3">
+        <Suspense>
+          <TimerWidget />
+        </Suspense>
+      </div>
+
+      <nav aria-label="Main" className="flex-1">
+        <ul className="space-y-0.5">
+          {navFor(me?.role)
+            .filter((n) => n.inMenu)
+            .map(({ href, label, icon: Icon }) => {
+              const active = isActive(href, pathname);
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(row, active ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-foreground/5 hover:text-foreground")}
+                  >
+                    <Icon className="size-4" aria-hidden /> {label}
+                    {href === "/chat" && chatUnread > 0 && (
+                      <span className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-5 text-accent-foreground">
+                        <span className="sr-only">, </span>
+                        {chatUnread > 99 ? "99+" : chatUnread}
+                        <span className="sr-only"> unread</span>
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+        </ul>
+      </nav>
+
+      {!mobile && (
+        <button onClick={openHelp} className={cn(row, "mb-2 w-full text-xs text-muted hover:text-foreground")}>
+          <Keyboard className="size-3.5" /> Keyboard shortcuts <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">?</kbd>
+        </button>
+      )}
+      {me && (
+        <div className="flex items-center gap-2 border-t border-border px-1 pt-3">
+          <Avatar name={me.name} color={me.avatarColor} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{me.name}</p>
+            <p className="text-xs capitalize text-muted">{me.role.toLowerCase()}</p>
+          </div>
+          <Link
+            href="/settings"
+            onClick={onNavigate}
+            aria-current={isActive("/settings", pathname) ? "page" : undefined}
+            className={cn("rounded-md text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-2.5" : "p-1.5")}
+            aria-label="Settings"
+          >
+            <Settings className="size-4" />
+          </Link>
+          <button onClick={() => logout.mutate()} className={cn("rounded-md text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-2.5" : "p-1.5")} aria-label="Sign out">
+            <LogOut className="size-4" />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Phones and small tablets: a top bar with the menu button, current page, search and notifications. */
+function MobileBar() {
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { openPalette } = useCommandPalette();
+  const { data: channels } = useChannels();
+  const chatUnread = channels?.reduce((n, c) => n + c.unreadCount, 0) ?? 0;
+  const current = NAV.find((n) => isActive(n.href, pathname));
+
+  // Close the menu whenever the page changes (e.g. back button).
+  useEffect(() => setMenuOpen(false), [pathname]);
+
+  return (
+    <>
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-border bg-surface/95 px-2 backdrop-blur md:hidden">
+        <button
+          onClick={() => setMenuOpen(true)}
+          className="relative rounded-lg p-2.5 text-foreground hover:bg-foreground/5"
+          aria-label={chatUnread ? `Open menu, ${chatUnread} unread messages` : "Open menu"}
+          aria-expanded={menuOpen}
+          aria-haspopup="dialog"
+        >
+          <Menu className="size-5" />
+          {chatUnread > 0 && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full border-2 border-surface bg-accent" aria-hidden />}
+        </button>
+        <Link href="/" className="flex min-w-0 items-center gap-2 px-1 font-semibold" aria-label="Orbit, go to Today">
+          <Orbit className="size-5 shrink-0 text-accent" aria-hidden />
+          <span className="truncate">{current?.label ?? "Orbit"}</span>
+        </Link>
+        <span className="ml-auto" />
+        <button onClick={openPalette} className="rounded-lg p-2.5 text-muted hover:bg-foreground/5 hover:text-foreground" aria-label="Search and commands">
+          <Search className="size-5" />
+        </button>
+        <Suspense>
+          <NotificationBell align="right" />
+        </Suspense>
+      </header>
+
+      {menuOpen && (
+        <Modal title="Menu" side="left" onClose={() => setMenuOpen(false)}>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
+            <NavContent mobile onNavigate={() => setMenuOpen(false)} />
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  useAutoTimezone();
+  const { data: me } = useMe();
+
+  return (
+    <div className="min-h-dvh md:flex">
+      <a href="#main" className="sr-only z-50 rounded-md bg-accent px-3 py-2 text-accent-foreground focus:not-sr-only focus:fixed focus:left-2 focus:top-2">
+        Skip to content
+      </a>
+      <MobileBar />
+      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-border bg-surface px-3 py-4 md:flex">
+        <div className="mb-5 flex items-center gap-2 px-2 font-semibold">
+          <Orbit className="size-5 text-accent" aria-hidden /> Orbit
           <span className="ml-auto">
             <Suspense>
               <NotificationBell />
             </Suspense>
           </span>
         </div>
-        <button
-          onClick={openQuickAdd}
-          className="mb-2 flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 text-sm text-muted transition-colors hover:border-accent hover:text-foreground"
-        >
-          <Plus className="size-4" /> New task
-          <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">N</kbd>
-        </button>
-        <Suspense>
-          <TimerWidget />
-        </Suspense>
-        <nav className="flex-1 space-y-0.5">
-          {NAV.filter((n) => !n.roles || (me && n.roles.includes(me.role))).map(({ href, label, icon: Icon }) => {
-            const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors",
-                  active ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-foreground/5 hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4" /> {label}
-                {href === "/chat" && chatUnread > 0 && (
-                  <span className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-5 text-accent-foreground">
-                    {chatUnread > 99 ? "99+" : chatUnread}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-        {me && (
-          <div className="flex items-center gap-2 border-t border-border px-1 pt-3">
-            <Avatar name={me.name} color={me.avatarColor} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{me.name}</p>
-              <p className="text-xs capitalize text-muted">{me.role.toLowerCase()}</p>
-            </div>
-            <Link href="/settings" className="rounded-md p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" aria-label="Settings">
-              <Settings className="size-4" />
-            </Link>
-            <button onClick={() => logout.mutate()} className="rounded-md p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" aria-label="Sign out">
-              <LogOut className="size-4" />
-            </button>
-          </div>
-        )}
+        <NavContent />
       </aside>
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
+      <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 outline-none md:px-8">
         <Suspense>{children}</Suspense>
       </main>
       <Suspense>

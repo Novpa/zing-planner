@@ -1,0 +1,466 @@
+import { randomUUID } from "node:crypto";
+import { TZDate } from "@date-fns/tz";
+import { addDays, endOfWeek, format, startOfDay } from "date-fns";
+import { Type } from "@google/genai";
+import type { User } from "@prisma/client";
+import { PRIORITIES, type AssistantAction, type Priority, type TaskDTO, type TaskStatus } from "@orbit/shared";
+import { prisma } from "../lib/prisma";
+import { HttpError } from "../lib/http";
+import type { FunctionDeclaration } from "../lib/llm";
+import type { AccessClaims } from "../lib/tokens";
+import * as tasksService from "./tasks.service";
+import * as eventsService from "./events.service";
+import * as projectsService from "./projects.service";
+import * as reportsService from "./reports.service";
+import * as timeEntriesService from "./time-entries.service";
+
+/** A problem the model can fix (bad date, unknown name): returned to it as `{ error }`, not thrown to the user. */
+class ToolError extends Error {}
+
+export interface ToolContext {
+  auth: AccessClaims;
+  user: User;
+  tz: string;
+  now: Date;
+  /** Collects proposed changes for the UI to confirm. */
+  propose: (action: AssistantAction) => void;
+}
+
+// ---------- Date helpers (the model speaks local time in the user's timezone)
+
+const LOCAL_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2})?)?$/;
+
+export function parseLocal(value: string, tz: string): { date: Date; hasTime: boolean } {
+  const v = value.trim();
+  const m = v.match(LOCAL_RE);
+  if (m) {
+    const [, y, mo, d, h, mi] = m;
+    const date = new Date(new TZDate(+y, +mo - 1, +d, h ? +h : 0, mi ? +mi : 0, tz).getTime());
+    if (!Number.isNaN(date.getTime())) return { date, hasTime: h !== undefined };
+  }
+  const date = new Date(v); // full ISO with offset
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(v) && !Number.isNaN(date.getTime())) return { date, hasTime: true };
+  throw new ToolError(`Couldn't read "${value}". Use YYYY-MM-DD or YYYY-MM-DDTHH:mm in the user's timezone.`);
+}
+
+const fmtLocal = (d: Date | string | number, tz: string, withTime = true) =>
+  format(new TZDate(new Date(d).getTime(), tz), withTime ? "yyyy-MM-dd'T'HH:mm" : "yyyy-MM-dd");
+const dayStart = (ctx: ToolContext, offsetDays = 0) => new Date(addDays(startOfDay(new TZDate(ctx.now, ctx.tz)), offsetDays).getTime());
+
+// ---------- Name resolution (models know names, not ids)
+
+async function resolveProject(name: string | undefined) {
+  if (!name) return undefined;
+  const projects = await prisma.project.findMany({ where: { archived: false }, select: { id: true, name: true } });
+  const q = name.trim().toLowerCase().replace(/^#/, "");
+  const exact = projects.filter((p) => p.name.toLowerCase() === q);
+  const matches = exact.length ? exact : projects.filter((p) => p.name.toLowerCase().includes(q));
+  if (matches.length === 1) return matches[0];
+  if (!matches.length) throw new ToolError(`No project matches "${name}". Projects: ${projects.map((p) => p.name).join(", ") || "none"}.`);
+  throw new ToolError(`"${name}" matches several projects: ${matches.map((p) => p.name).join(", ")}. Ask which one.`);
+}
+
+async function resolvePerson(name: string | undefined, ctx: ToolContext) {
+  if (!name) return undefined;
+  const q = name.trim().toLowerCase().replace(/^@/, "");
+  if (["me", "myself", "i"].includes(q)) return { id: ctx.user.id, name: ctx.user.name };
+  const people = await prisma.user.findMany({ where: { active: true }, select: { id: true, name: true } });
+  const exact = people.filter((p) => p.name.toLowerCase() === q);
+  const matches = exact.length ? exact : people.filter((p) => p.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || p.name.toLowerCase().includes(q));
+  if (matches.length === 1) return matches[0];
+  if (!matches.length) throw new ToolError(`Nobody named "${name}" in this workspace.`);
+  throw new ToolError(`"${name}" could be: ${matches.map((p) => p.name).join(", ")}. Ask which one.`);
+}
+
+function compactTask(t: TaskDTO, tz: string) {
+  return {
+    id: t.id,
+    title: t.title,
+    status: t.status,
+    priority: t.priority,
+    due: t.dueAt ? fmtLocal(t.dueAt, tz, t.dueHasTime) : null,
+    project: t.project?.name ?? null,
+    assignee: t.assignee?.name ?? null,
+    estimate_min: t.estimateMin,
+    tracked_min: t.trackedMin,
+    next_scheduled: t.nextBlock ? fmtLocal(t.nextBlock.startAt, tz) : null,
+    subtasks: t.subtaskCount.total ? `${t.subtaskCount.done}/${t.subtaskCount.total} done` : undefined,
+  };
+}
+
+// ---------- Tool definitions
+
+type Args = Record<string, unknown>;
+interface Tool {
+  declaration: FunctionDeclaration;
+  /** Short progress text shown while it runs. */
+  status: string;
+  run: (args: Args, ctx: ToolContext) => Promise<unknown>;
+}
+
+const str = (description: string) => ({ type: Type.STRING, description });
+const int = (description: string) => ({ type: Type.INTEGER, description });
+const oneOf = (values: readonly string[], description: string) => ({ type: Type.STRING, enum: [...values], description });
+const STATUS_GROUPS: Record<string, TaskStatus[]> = { open: ["TODO", "IN_PROGRESS"], done: ["DONE"], all: ["TODO", "IN_PROGRESS", "DONE"] };
+
+const tools: Record<string, Tool> = {
+  list_tasks: {
+    status: "Looking at tasks…",
+    declaration: {
+      name: "list_tasks",
+      description: "List tasks the user can see. Defaults to the user's own open tasks.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          scope: oneOf(["mine", "everyone"], "'mine' = assigned to the user (default); 'everyone' = all tasks they can see"),
+          status: oneOf(["open", "done", "all"], "Default 'open'"),
+          due: oneOf(["overdue", "today", "this_week", "next_7_days", "any"], "Due-date filter; default 'any'"),
+          project: str("Project name to filter by"),
+          search: str("Words in the title"),
+          limit: int("Max results, default 25, max 50"),
+        },
+      },
+    },
+    async run(a, ctx) {
+      const today = dayStart(ctx);
+      const due: Record<string, { dueFrom?: Date; dueTo?: Date }> = {
+        overdue: { dueTo: today },
+        today: { dueFrom: today, dueTo: dayStart(ctx, 1) },
+        this_week: { dueFrom: today, dueTo: new Date(addDays(endOfWeek(new TZDate(ctx.now, ctx.tz), { weekStartsOn: 1 }), 0).getTime() + 1) },
+        next_7_days: { dueFrom: today, dueTo: dayStart(ctx, 7) },
+        any: {},
+      };
+      const status = STATUS_GROUPS[String(a.status ?? "open")] ?? STATUS_GROUPS.open;
+      const project = await resolveProject(a.project as string | undefined);
+      const tasks = await tasksService.list(ctx.auth, {
+        assigneeId: a.scope === "everyone" ? undefined : "me",
+        status: a.due === "overdue" ? STATUS_GROUPS.open : status,
+        projectId: project?.id,
+        q: (a.search as string) || undefined,
+        ...(due[String(a.due ?? "any")] ?? {}),
+      });
+      const limit = Math.min(Math.max(Number(a.limit) || 25, 1), 50);
+      return { total: tasks.length, tasks: tasks.slice(0, limit).map((t) => compactTask(t, ctx.tz)) };
+    },
+  },
+
+  get_task: {
+    status: "Opening the task…",
+    declaration: {
+      name: "get_task",
+      description: "Full details of one task, including description and subtasks.",
+      parameters: { type: Type.OBJECT, properties: { task_id: str("Task id from list_tasks") }, required: ["task_id"] },
+    },
+    async run(a, ctx) {
+      const t = await tasksService.getDetail(ctx.auth, String(a.task_id));
+      return {
+        ...compactTask(t, ctx.tz),
+        description: t.description ? t.description.slice(0, 1500) : null,
+        subtasks: t.subtasks.map((s) => ({ id: s.id, title: s.title, status: s.status })),
+      };
+    },
+  },
+
+  list_calendar: {
+    status: "Checking the calendar…",
+    declaration: {
+      name: "list_calendar",
+      description: "Calendar blocks (meetings and scheduled task time) between two dates, inclusive.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          from_date: str("YYYY-MM-DD"),
+          to_date: str("YYYY-MM-DD (inclusive)"),
+          person: str("Someone else's name (managers/admins only); omit for the user's own calendar"),
+        },
+        required: ["from_date", "to_date"],
+      },
+    },
+    async run(a, ctx) {
+      const from = parseLocal(String(a.from_date), ctx.tz).date;
+      const to = new Date(addDays(new TZDate(parseLocal(String(a.to_date), ctx.tz).date.getTime(), ctx.tz), 1).getTime());
+      if (to.getTime() - from.getTime() > 31 * 86_400_000) throw new ToolError("Ask for at most 31 days at a time.");
+      const person = await resolvePerson(a.person as string | undefined, ctx);
+      const events = await eventsService.list(ctx.auth, { from, to, userId: person?.id });
+      return {
+        events: events.map((e) => ({
+          title: e.title,
+          start: fmtLocal(e.startAt, ctx.tz, !e.allDay),
+          end: fmtLocal(e.endAt, ctx.tz, !e.allDay),
+          all_day: e.allDay,
+          task_id: e.taskId,
+          task_status: e.task?.status,
+        })),
+      };
+    },
+  },
+
+  find_free_time: {
+    status: "Looking for free time…",
+    declaration: {
+      name: "find_free_time",
+      description: "Free gaps in the user's working hours on a day (after now if it's today).",
+      parameters: {
+        type: Type.OBJECT,
+        properties: { date: str("YYYY-MM-DD"), min_minutes: int("Only gaps at least this long; default 30") },
+        required: ["date"],
+      },
+    },
+    async run(a, ctx) {
+      const day = parseLocal(String(a.date), ctx.tz).date;
+      let start = new Date(day.getTime() + ctx.user.workStartMin * 60_000);
+      const end = new Date(day.getTime() + ctx.user.workEndMin * 60_000);
+      if (start < ctx.now) start = new Date(Math.ceil(ctx.now.getTime() / (15 * 60_000)) * 15 * 60_000);
+      if (start >= end) return { free: [], note: "No working time left on that day." };
+      const events = (await eventsService.list(ctx.auth, { from: start, to: end })).filter((e) => !e.allDay);
+      const min = Number(a.min_minutes) || 30;
+      const free: { start: string; end: string; minutes: number }[] = [];
+      let cursor = start;
+      for (const e of [...events].sort((x, y) => x.startAt.localeCompare(y.startAt))) {
+        const s = new Date(e.startAt);
+        if (s > cursor && (s.getTime() - cursor.getTime()) / 60_000 >= min) free.push({ start: fmtLocal(cursor, ctx.tz), end: fmtLocal(s, ctx.tz), minutes: (s.getTime() - cursor.getTime()) / 60_000 });
+        const eEnd = new Date(e.endAt);
+        if (eEnd > cursor) cursor = eEnd;
+      }
+      if ((end.getTime() - cursor.getTime()) / 60_000 >= min) free.push({ start: fmtLocal(cursor, ctx.tz), end: fmtLocal(end, ctx.tz), minutes: (end.getTime() - cursor.getTime()) / 60_000 });
+      return { working_hours: `${fmtLocal(day.getTime() + ctx.user.workStartMin * 60_000, ctx.tz)}–${fmtLocal(end, ctx.tz).slice(11)}`, free };
+    },
+  },
+
+  time_summary: {
+    status: "Crunching your time…",
+    declaration: {
+      name: "time_summary",
+      description: "Tracked time, completed tasks, overdue count, utilization, time by project (and by person for 'team') for a date range.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          from_date: str("YYYY-MM-DD"),
+          to_date: str("YYYY-MM-DD (inclusive)"),
+          scope: oneOf(["me", "team"], "'team' only for managers/admins; default 'me'"),
+        },
+        required: ["from_date", "to_date"],
+      },
+    },
+    async run(a, ctx) {
+      const from = parseLocal(String(a.from_date), ctx.tz).date;
+      const to = new Date(addDays(new TZDate(parseLocal(String(a.to_date), ctx.tz).date.getTime(), ctx.tz), 1).getTime());
+      const r = await reportsService.summary(ctx.auth, { from, to, scope: a.scope === "team" ? "team" : "me" });
+      return {
+        tracked_min: r.totals.trackedMin,
+        planned_min: r.totals.plannedMin,
+        completed_tasks: r.totals.completed,
+        overdue_now: r.totals.overdueNow,
+        utilization_pct: r.totals.capacityMin ? Math.round((r.totals.trackedMin / r.totals.capacityMin) * 100) : null,
+        previous_period: { tracked_min: r.previous.trackedMin, completed_tasks: r.previous.completed },
+        by_project: r.byProject.slice(0, 8).map((p) => ({ project: p.name, tracked_min: p.trackedMin, completed: p.completed })),
+        by_person: r.byPerson.map((p) => ({ name: p.name, tracked_min: p.trackedMin, completed: p.completed, overdue: p.overdueNow })),
+        estimates: r.estimates.ratio ? `finished tasks took ${r.estimates.ratio.toFixed(2)}x their estimates` : null,
+      };
+    },
+  },
+
+  list_projects: {
+    status: "Checking projects…",
+    declaration: { name: "list_projects", description: "Active projects with their open task counts.", parameters: { type: Type.OBJECT, properties: {} } },
+    run: async () => ({ projects: (await projectsService.list({ includeArchived: false })).map((p) => ({ name: p.name, open_tasks: p.openTaskCount })) }),
+  },
+
+  list_people: {
+    status: "Checking the team…",
+    declaration: { name: "list_people", description: "Everyone in the workspace (names and roles).", parameters: { type: Type.OBJECT, properties: {} } },
+    run: async () => ({
+      people: (await prisma.user.findMany({ where: { active: true }, select: { name: true, role: true }, orderBy: { name: "asc" } })).map((p) => ({ name: p.name, role: p.role.toLowerCase() })),
+    }),
+  },
+
+  get_running_timer: {
+    status: "Checking your timer…",
+    declaration: { name: "get_running_timer", description: "The user's currently running timer, if any.", parameters: { type: Type.OBJECT, properties: {} } },
+    async run(_a, ctx) {
+      const t = await timeEntriesService.getCurrent(ctx.auth);
+      return t ? { running: true, task: t.task?.title ?? null, task_id: t.taskId, started: fmtLocal(t.startedAt, ctx.tz) } : { running: false };
+    },
+  },
+
+  // ---------- Proposals: never write. They become cards the user confirms.
+
+  propose_create_task: {
+    status: "Drafting a task…",
+    declaration: {
+      name: "propose_create_task",
+      description: "Suggest a new task. The user must confirm before it's created.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          title: str("Short, action-oriented title"),
+          due: str("YYYY-MM-DD, or YYYY-MM-DDTHH:mm for a specific time"),
+          estimate_min: int("Estimated minutes"),
+          priority: oneOf(PRIORITIES, "Default MEDIUM"),
+          project: str("Project name"),
+          assignee: str("Person's name; default the user"),
+        },
+        required: ["title"],
+      },
+    },
+    async run(a, ctx) {
+      const title = String(a.title ?? "").trim().slice(0, 300);
+      if (!title) throw new ToolError("A title is required.");
+      const due = a.due ? parseLocal(String(a.due), ctx.tz) : undefined;
+      const [project, assignee] = await Promise.all([resolveProject(a.project as string | undefined), resolvePerson(a.assignee as string | undefined, ctx)]);
+      const priority = PRIORITIES.includes(a.priority as Priority) ? (a.priority as Priority) : undefined;
+      const estimate = Number(a.estimate_min) > 0 ? Math.round(Number(a.estimate_min)) : undefined;
+      const bits = [
+        due && `due ${format(new TZDate(due.date.getTime(), ctx.tz), due.hasTime ? "EEE d MMM, h:mm a" : "EEE d MMM")}`,
+        estimate && `${estimate} min`,
+        project && project.name,
+        assignee && assignee.id !== ctx.user.id && `for ${assignee.name}`,
+        priority && priority !== "MEDIUM" && priority.toLowerCase(),
+      ].filter(Boolean);
+      ctx.propose({
+        id: randomUUID(),
+        type: "create_task",
+        summary: `Create “${title}”${bits.length ? ` (${bits.join(", ")})` : ""}`,
+        input: {
+          title,
+          ...(due && { dueAt: due.date.toISOString(), dueHasTime: due.hasTime }),
+          ...(estimate && { estimateMin: estimate }),
+          ...(priority && { priority }),
+          ...(project && { projectId: project.id }),
+          ...(assignee && { assigneeId: assignee.id }),
+        },
+      });
+      return { proposed: true, note: "Shown to the user to confirm. Not created yet." };
+    },
+  },
+
+  propose_update_task: {
+    status: "Drafting a change…",
+    declaration: {
+      name: "propose_update_task",
+      description: "Suggest changing an existing task (complete it, reschedule, reprioritize…). The user must confirm.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          task_id: str("Task id from list_tasks/get_task"),
+          status: oneOf(["TODO", "IN_PROGRESS", "DONE", "CANCELLED"], "New status"),
+          due: str("New due date YYYY-MM-DD or YYYY-MM-DDTHH:mm, or 'none' to clear"),
+          priority: oneOf(PRIORITIES, "New priority"),
+          estimate_min: int("New estimate in minutes"),
+          title: str("New title"),
+        },
+        required: ["task_id"],
+      },
+    },
+    async run(a, ctx) {
+      const task = await tasksService.findVisible(ctx.auth, String(a.task_id));
+      const patch: Extract<AssistantAction, { type: "update_task" }>["patch"] = {};
+      const changes: string[] = [];
+      if (a.status) {
+        patch.status = a.status as TaskStatus;
+        changes.push(a.status === "DONE" ? "mark done" : `status → ${String(a.status).toLowerCase().replace("_", " ")}`);
+      }
+      if (a.due) {
+        if (String(a.due).toLowerCase() === "none") {
+          patch.dueAt = null;
+          changes.push("clear due date");
+        } else {
+          const due = parseLocal(String(a.due), ctx.tz);
+          patch.dueAt = due.date.toISOString();
+          patch.dueHasTime = due.hasTime;
+          changes.push(`due ${format(new TZDate(due.date.getTime(), ctx.tz), due.hasTime ? "EEE d MMM, h:mm a" : "EEE d MMM")}`);
+        }
+      }
+      if (a.priority && PRIORITIES.includes(a.priority as Priority)) {
+        patch.priority = a.priority as Priority;
+        changes.push(`priority → ${String(a.priority).toLowerCase()}`);
+      }
+      if (Number(a.estimate_min) > 0) {
+        patch.estimateMin = Math.round(Number(a.estimate_min));
+        changes.push(`estimate ${patch.estimateMin} min`);
+      }
+      if (a.title) {
+        patch.title = String(a.title).trim().slice(0, 300);
+        changes.push(`rename to “${patch.title}”`);
+      }
+      if (!changes.length) throw new ToolError("Nothing to change.");
+      ctx.propose({ id: randomUUID(), type: "update_task", taskId: task.id, patch, summary: `“${task.title}”: ${changes.join(", ")}` });
+      return { proposed: true, note: "Shown to the user to confirm. Not changed yet." };
+    },
+  },
+
+  propose_schedule_block: {
+    status: "Drafting a calendar block…",
+    declaration: {
+      name: "propose_schedule_block",
+      description: "Suggest a block on the user's calendar, optionally for a task. The user must confirm. Check find_free_time first.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          start: str("YYYY-MM-DDTHH:mm"),
+          end: str("YYYY-MM-DDTHH:mm (or give duration_min)"),
+          duration_min: int("Length in minutes if no end"),
+          task_id: str("Task to work on in this block"),
+          title: str("Block title (defaults to the task's title)"),
+        },
+        required: ["start"],
+      },
+    },
+    async run(a, ctx) {
+      const start = parseLocal(String(a.start), ctx.tz);
+      if (!start.hasTime) throw new ToolError("Give a start time, e.g. 2026-11-09T14:00.");
+      const end = a.end ? parseLocal(String(a.end), ctx.tz).date : new Date(start.date.getTime() + (Number(a.duration_min) || 60) * 60_000);
+      if (end <= start.date) throw new ToolError("The block must end after it starts.");
+      if (end.getTime() - start.date.getTime() > 12 * 3_600_000) throw new ToolError("Keep blocks under 12 hours.");
+      const task = a.task_id ? await tasksService.findVisible(ctx.auth, String(a.task_id)) : null;
+      const title = (a.title ? String(a.title) : task?.title)?.trim().slice(0, 300);
+      if (!title) throw new ToolError("Give a title or a task_id.");
+      const when = `${format(new TZDate(start.date.getTime(), ctx.tz), "EEE d MMM, h:mm")}–${format(new TZDate(end.getTime(), ctx.tz), "h:mm a")}`;
+      ctx.propose({
+        id: randomUUID(),
+        type: "schedule_block",
+        summary: `Block ${when}: “${title}”`,
+        input: { startAt: start.date.toISOString(), endAt: end.toISOString(), ...(task ? { taskId: task.id } : {}), ...(a.title || !task ? { title } : {}) },
+      });
+      return { proposed: true, note: "Shown to the user to confirm. Not on the calendar yet." };
+    },
+  },
+
+  propose_start_timer: {
+    status: "Drafting a timer…",
+    declaration: {
+      name: "propose_start_timer",
+      description: "Suggest starting the time tracker, optionally on a task. The user must confirm.",
+      parameters: { type: Type.OBJECT, properties: { task_id: str("Task to track"), note: str("What they're working on, if no task") } },
+    },
+    async run(a, ctx) {
+      const task = a.task_id ? await tasksService.findVisible(ctx.auth, String(a.task_id)) : null;
+      const note = a.note ? String(a.note).trim().slice(0, 200) : undefined;
+      ctx.propose({
+        id: randomUUID(),
+        type: "start_timer",
+        summary: `Start timer${task ? ` on “${task.title}”` : note ? `: ${note}` : ""}`,
+        input: { ...(task && { taskId: task.id }), ...(note && !task && { note }) },
+      });
+      return { proposed: true, note: "Shown to the user to confirm." };
+    },
+  },
+};
+
+export const toolDeclarations = Object.values(tools).map((t) => t.declaration);
+export const toolStatus = (name: string) => tools[name]?.status ?? "Working…";
+
+/** Runs one tool call. Errors become `{ error }` so the model can recover or explain. */
+export async function runTool(name: string, args: Args, ctx: ToolContext): Promise<Record<string, unknown>> {
+  const tool = tools[name];
+  if (!tool) return { error: `Unknown tool ${name}` };
+  try {
+    return (await tool.run(args ?? {}, ctx)) as Record<string, unknown>;
+  } catch (err) {
+    if (err instanceof ToolError) return { error: err.message };
+    // Permission/not-found errors from services: tell the model without leaking internals.
+    if (err instanceof HttpError) return { error: err.message };
+    console.error(`[assistant] tool ${name} failed`, err);
+    return { error: "That lookup failed." };
+  }
+}

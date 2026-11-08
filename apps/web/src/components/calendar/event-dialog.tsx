@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { format, isSameDay } from "date-fns";
-import { ArrowUpRight, Clock, Trash2 } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Clock, ExternalLink, Trash2 } from "lucide-react";
 import type { EventDTO } from "@orbit/shared";
 import { useCreateEvent, useDeleteEvent, useUpdateEvent } from "@/lib/events";
 import { useUpdateTask } from "@/lib/tasks";
@@ -127,6 +127,19 @@ function ViewEvent({ state, onClose }: { state: Extract<EventDialogState, { mode
         </div>
       )}
 
+      {event.externalUrl && (
+        <a
+          href={event.externalUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 inline-flex items-center gap-1.5 text-sm text-accent hover:underline"
+        >
+          <CalendarDays className="size-4" />
+          {event.source === "google" ? "Open in Google Calendar" : "Also in Google Calendar"}
+          <ExternalLink className="size-3.5" />
+        </a>
+      )}
+
       <div className="mt-5 flex items-center justify-between">
         {!readOnly ? (
           <Button
@@ -140,7 +153,7 @@ function ViewEvent({ state, onClose }: { state: Extract<EventDialogState, { mode
             <Trash2 className="size-4" /> {task ? "Unschedule" : "Delete"}
           </Button>
         ) : (
-          <span className="text-xs text-muted">View only</span>
+          <span className="text-xs text-muted">{event.source === "google" ? "From Google Calendar · edit it there" : "View only"}</span>
         )}
         <Button variant="outline" onClick={onClose}>
           Close

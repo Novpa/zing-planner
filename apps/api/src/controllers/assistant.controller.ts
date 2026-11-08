@@ -1,0 +1,42 @@
+import type { RequestHandler } from "express";
+import { assistantChatSchema, type AssistantStreamEvent } from "@orbit/shared";
+import { parse } from "../lib/http";
+import { LlmUnavailableError } from "../lib/llm";
+import { getAuth } from "../middleware/auth";
+import * as assistantService from "../services/assistant.service";
+
+export const status: RequestHandler = (_req, res) => {
+  res.json(assistantService.status());
+};
+
+/** Streams the answer as Server-Sent Events (one JSON AssistantStreamEvent per `data:` line). */
+export const chat: RequestHandler = async (req, res) => {
+  const input = parse(assistantChatSchema, req.body);
+  const auth = getAuth(req);
+  assistantService.assertCanChat(auth); // 503 / 429 as normal JSON, before streaming starts
+
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no", // don't let proxies hold the stream back
+  });
+  res.flushHeaders();
+
+  const controller = new AbortController();
+  res.on("close", () => controller.abort()); // user closed the panel or pressed stop
+  const send = (event: AssistantStreamEvent) => {
+    if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+
+  try {
+    await assistantService.chat(auth, input, send, controller.signal);
+  } catch (err) {
+    if (!controller.signal.aborted) {
+      if (!(err instanceof LlmUnavailableError)) console.error("[assistant]", err);
+      send({ type: "error", message: err instanceof LlmUnavailableError ? err.message : "Something went wrong. Please try again." });
+    }
+  } finally {
+    res.end();
+  }
+};

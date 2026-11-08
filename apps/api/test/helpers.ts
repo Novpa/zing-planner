@@ -11,6 +11,7 @@ export const app = createApp();
 export async function resetDb() {
   testOutbox.length = 0;
   testEmits.length = 0;
+  await prisma.calendarAccount.deleteMany();
   await prisma.message.deleteMany();
   await prisma.channelMember.deleteMany();
   await prisma.channel.deleteMany();

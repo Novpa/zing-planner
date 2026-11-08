@@ -9,7 +9,7 @@ export default function ChatLayout({ children }: { children: React.ReactNode }) 
   const router = useRouter();
   const { channelId } = useParams<{ channelId?: string }>();
   return (
-    <div className="-mx-4 -my-6 flex h-screen md:-mx-8">
+    <div className="-mx-4 -my-6 flex h-[calc(100dvh-3.5rem)] md:-mx-8 md:h-screen">
       {/* On small screens show either the list or the conversation. */}
       <aside className={cn("w-full shrink-0 border-r border-border bg-surface md:block md:w-60", channelId && "max-md:hidden")}>
         <ChannelList activeId={channelId} onNavigate={(id) => router.push(`/chat/${id}`)} />

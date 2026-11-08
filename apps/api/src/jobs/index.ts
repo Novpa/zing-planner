@@ -3,13 +3,17 @@ import { deliverMail, type MailMessage } from "../lib/mailer";
 import { getQueue, QUEUES, redisConnection } from "../lib/queue";
 import { dispatchDue } from "../services/reminders.service";
 import { sendDueDigests } from "../services/digest.service";
+import { queueSyncAll, runGoogleJob, type GoogleJob } from "../services/google-calendar.service";
 
 const REMINDER_EVERY_MS = 30_000;
 const DIGEST_EVERY_MS = 5 * 60_000;
+/** Without Google push notifications (no public URL), this is how fast Google changes show up. */
+const GOOGLE_SYNC_EVERY_MS = 2 * 60_000;
 
 const scheduled: Record<string, () => Promise<unknown>> = {
   "dispatch-reminders": () => dispatchDue(),
   "daily-digests": () => sendDueDigests(),
+  "google-sync": () => queueSyncAll(),
 };
 
 /**
@@ -25,6 +29,7 @@ export async function startBackgroundJobs(): Promise<() => Promise<void>> {
     const timers = [
       setInterval(() => scheduled["dispatch-reminders"]().catch(console.error), REMINDER_EVERY_MS),
       setInterval(() => scheduled["daily-digests"]().catch(console.error), DIGEST_EVERY_MS),
+      setInterval(() => scheduled["google-sync"]().catch(console.error), GOOGLE_SYNC_EVERY_MS),
     ];
     return async () => timers.forEach(clearInterval);
   }
@@ -32,6 +37,7 @@ export async function startBackgroundJobs(): Promise<() => Promise<void>> {
   const scheduler = getQueue(QUEUES.scheduler)!;
   await scheduler.upsertJobScheduler("dispatch-reminders", { every: REMINDER_EVERY_MS }, { name: "dispatch-reminders" });
   await scheduler.upsertJobScheduler("daily-digests", { every: DIGEST_EVERY_MS }, { name: "daily-digests" });
+  await scheduler.upsertJobScheduler("google-sync", { every: GOOGLE_SYNC_EVERY_MS }, { name: "google-sync" });
 
   const workers = [
     new Worker(
@@ -44,6 +50,7 @@ export async function startBackgroundJobs(): Promise<() => Promise<void>> {
       { connection },
     ),
     new Worker<MailMessage>(QUEUES.email, (job) => deliverMail(job.data), { connection, concurrency: 5 }),
+    new Worker<GoogleJob>(QUEUES.google, (job) => runGoogleJob(job.data), { connection, concurrency: 4 }),
   ];
   for (const w of workers) {
     w.on("failed", (job, err) => console.error(`[jobs] ${w.name}/${job?.name} failed (attempt ${job?.attemptsMade}):`, err.message));

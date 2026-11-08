@@ -23,6 +23,8 @@ export function toEventDTO(event: EventWithRelations): EventDTO {
     endAt: event.endAt.toISOString(),
     allDay: event.allDay,
     ownerId: event.ownerId,
+    source: event.source,
+    externalUrl: event.externalUrl,
     taskId: event.taskId,
     task: event.task,
   };

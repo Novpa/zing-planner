@@ -19,8 +19,12 @@ function tint(hex: string, alpha: number) {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
+/** Meetings imported from Google: neutral color, not draggable (they're edited in Google). */
+const EXTERNAL_COLOR = "#64748b";
+
 function toCalendarEvent(e: EventDTO, editable: boolean): EventInput {
-  const color = e.task?.project?.color ?? DEFAULT_COLOR;
+  const external = e.source === "google";
+  const color = external ? EXTERNAL_COLOR : (e.task?.project?.color ?? DEFAULT_COLOR);
   const isTemp = e.id.startsWith("temp-");
   return {
     id: e.id,
@@ -28,11 +32,11 @@ function toCalendarEvent(e: EventDTO, editable: boolean): EventInput {
     start: e.startAt,
     end: e.endAt,
     allDay: e.allDay,
-    editable: editable && !isTemp,
+    editable: editable && !isTemp && !external,
     backgroundColor: tint(color, 0.18),
     borderColor: color,
     textColor: "var(--foreground)",
-    classNames: [e.task ? "is-task" : "", e.task?.status === "DONE" ? "is-done" : "", isTemp ? "is-pending" : ""].filter(Boolean),
+    classNames: [e.task ? "is-task" : "", e.task?.status === "DONE" ? "is-done" : "", isTemp ? "is-pending" : "", external ? "is-external" : ""].filter(Boolean),
     extendedProps: { dto: e },
   };
 }

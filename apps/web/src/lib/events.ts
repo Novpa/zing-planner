@@ -52,6 +52,8 @@ export function useCreateEvent() {
         endAt: toISO(input.endAt as Date)!,
         allDay: input.allDay ?? false,
         ownerId: "",
+        source: "orbit",
+        externalUrl: null,
         taskId: input.taskId ?? null,
         task: task ? { id: task.id, title: task.title, status: task.status, priority: task.priority, project: task.project } : null,
       };

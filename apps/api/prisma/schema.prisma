@@ -67,6 +67,7 @@ model User {
   timeEntries   TimeEntry[]
   reminders     Reminder[]
   notifications Notification[]
+  calendarAccounts   CalendarAccount[]
   channelMemberships ChannelMember[]
   messages           Message[]
   createdChannels    Channel[]       @relation("ChannelCreator")
@@ -153,8 +154,13 @@ model Event {
   ownerId    String
   taskId     String?
   // Future external calendar sync
-  source     String   @default("orbit") // orbit | google | apple
+  source     String   @default("orbit") // orbit | google | demo
+  /// Id of the copy in the user's external calendar (Google event id), for any source
   externalId String?
+  /// Link to open the event in the external calendar
+  externalUrl String?
+  /// External "updated" timestamp we last applied (skip stale echoes)
+  externalUpdatedAt DateTime?
   /// Set when the owner dismisses the "log time for this event?" suggestion.
   logDismissedAt DateTime?
   createdAt  DateTime @default(now())
@@ -165,7 +171,8 @@ model Event {
   timeEntries TimeEntry[]
 
   @@index([ownerId, startAt])
-  @@unique([source, externalId])
+  /// Two teammates invited to the same meeting each get their own copy.
+  @@unique([ownerId, externalId])
 }
 
 model TimeEntry {
@@ -268,4 +275,33 @@ model Message {
   author  User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
   @@index([channelId, createdAt])
+}
+
+/// A connected external calendar (currently Google). Tokens are encrypted at rest.
+model CalendarAccount {
+  id                 String    @id @default(cuid())
+  userId             String
+  provider           String // "google"
+  email              String
+  calendarId         String    @default("primary")
+  accessTokenEnc     String
+  refreshTokenEnc    String
+  tokenExpiresAt     DateTime
+  /// Google incremental sync token; null = next sync is a full sync
+  syncToken          String?
+  /// Push-notification channel (only when a public webhook URL is configured)
+  channelId          String?
+  channelResourceId  String?
+  channelToken       String?
+  channelExpiresAt   DateTime?
+  lastSyncedAt       DateTime?
+  status             String    @default("active") // active | error
+  lastError          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@unique([channelId])
 }

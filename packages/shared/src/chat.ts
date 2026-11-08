@@ -92,6 +92,8 @@ export interface ServerToClientEvents {
   "presence:changed": (payload: { userId: string; online: boolean }) => void;
   "notification:new": (notification: NotificationDTO) => void;
   "timer:changed": () => void;
+  /** Calendar events changed outside this tab (e.g. Google sync). */
+  "events:changed": () => void;
 }
 
 export interface ClientToServerEvents {

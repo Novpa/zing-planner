@@ -45,6 +45,10 @@ export interface EventDTO {
   endAt: string;
   allDay: boolean;
   ownerId: string;
+  /** "orbit" for blocks made here; "google" for meetings imported from Google Calendar (read-only in Orbit). */
+  source: string;
+  /** Open the event in the external calendar. */
+  externalUrl: string | null;
   taskId: string | null;
   task: {
     id: string;

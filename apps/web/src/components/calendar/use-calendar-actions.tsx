@@ -17,7 +17,7 @@ export function useCalendarActions({ readOnly = false }: { readOnly?: boolean } 
     onSelectRange: (range) => setDialog({ mode: "create", ...range }),
     onEventMove: (id, { start, end, allDay }, revert) =>
       update.mutate({ id, patch: { startAt: start, endAt: end, allDay } }, { onError: revert }),
-    onEventClick: (event) => !event.id.startsWith("temp-") && setDialog({ mode: "view", event, readOnly }),
+    onEventClick: (event) => !event.id.startsWith("temp-") && setDialog({ mode: "view", event, readOnly: readOnly || event.source === "google" }),
     onTaskDrop: (taskId, { start, end, allDay }) => create.mutate({ taskId, startAt: start, endAt: end, allDay }),
   };
 

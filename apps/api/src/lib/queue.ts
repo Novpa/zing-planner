@@ -5,6 +5,7 @@ import { env } from "./env";
 export const QUEUES = {
   email: "orbit-email",
   scheduler: "orbit-scheduler",
+  google: "orbit-google",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 

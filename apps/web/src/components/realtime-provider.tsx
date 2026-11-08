@@ -65,6 +65,11 @@ export function RealtimeProvider({ userId }: { userId: string }) {
       );
     });
     socket.on("timer:changed", () => qc.invalidateQueries({ queryKey: ["timer"] }));
+    socket.on("events:changed", () => {
+      qc.invalidateQueries({ queryKey: ["events"] });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["time-suggestions"] });
+    });
 
     socket.connect();
     return () => {

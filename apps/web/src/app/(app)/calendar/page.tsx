@@ -8,6 +8,7 @@ import { useEvents, type EventRange } from "@/lib/events";
 import { useTasks } from "@/lib/tasks";
 import { useUsers } from "@/lib/users";
 import { useUrlState } from "@/lib/use-url-state";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui";
@@ -66,7 +67,9 @@ function UnscheduledTray() {
 export default function CalendarPage() {
   const { data: me } = useMe();
   const { data: users = [] } = useUsers();
-  const [view, setView] = useUrlState<CalendarView>("view", "timeGridWeek");
+  // Phones open on Day view (a 7-column week is unreadable at that width); an explicit ?view= always wins.
+  const narrow = useMediaQuery("(max-width: 767px)");
+  const [view, setView] = useUrlState<CalendarView>("view", narrow ? "timeGridDay" : "timeGridWeek");
   const [userId, setUserId] = useUrlState<string>("user", "");
   const [date, setDate] = useState(() => new Date());
   const [range, setRange] = useState<{ from: Date; to: Date; title: string } | null>(null);
@@ -82,7 +85,7 @@ export default function CalendarPage() {
   const { handlers, dialog } = useCalendarActions({ readOnly: viewingOther });
 
   return (
-    <div className="flex h-[calc(100vh-3rem)] flex-col">
+    <div className="flex h-[calc(100dvh-6.5rem)] flex-col md:h-[calc(100vh-3rem)]">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h1 className="mr-2 text-2xl font-semibold">Calendar</h1>
         <Button variant="outline" className="h-8" onClick={() => setDate(new Date())}>
@@ -98,12 +101,12 @@ export default function CalendarPage() {
         </div>
         <span className="text-sm font-medium">{range?.title}</span>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex w-full items-center gap-2 md:ml-auto md:w-auto">
           {canViewTeam && (
             <select
               value={userId || me?.id || ""}
               onChange={(e) => setUserId(e.target.value === me?.id ? "" : e.target.value)}
-              className="h-8 rounded-lg border border-border bg-surface px-2 text-sm"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm md:flex-none"
               aria-label="Whose calendar"
             >
               {users.map((u) => (
@@ -113,11 +116,12 @@ export default function CalendarPage() {
               ))}
             </select>
           )}
-          <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+          <div className="inline-flex shrink-0 rounded-lg border border-border bg-surface p-0.5" role="group" aria-label="Calendar view">
             {VIEWS.map((v) => (
               <button
                 key={v.value}
                 onClick={() => setView(v.value)}
+                aria-pressed={view === v.value}
                 className={cn(
                   "h-7 rounded-md px-2.5 text-sm transition-colors",
                   view === v.value ? "bg-foreground/[0.07] font-medium" : "text-muted hover:text-foreground",

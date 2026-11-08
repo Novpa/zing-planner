@@ -47,6 +47,15 @@ npm run dev          # web + api
 Open http://localhost:3100 and sign in with a seeded user (password `password123`):
 `admin@orbit.local`, `manager@orbit.local`, `member@orbit.local`.
 
+## Navigation & accessibility
+
+- **Phones/tablets (< 768px):** a top bar with a menu button opens the full navigation as a modal drawer
+  (labelled dialog, focus trapped, Esc closes and returns focus, 44px touch targets, `aria-current` on the page).
+- **⌘K / Ctrl+K:** command menu: pages, actions (new task, timer, Ask Orbit), task search, channels and DMs.
+- **Shortcuts:** `N` new task, `G` then a letter to jump (`G T` tasks, `G C` calendar…), `?` lists them all.
+  Single-key shortcuts never fire while typing or when a dialog is open.
+- A "Skip to content" link appears on first Tab.
+
 ## Background jobs & email
 
 Reminders ("starts in 15 min"), the morning summary, and emails run on **BullMQ** (Redis).
@@ -68,6 +77,36 @@ notifications, timer changes). With Redis configured, multiple API instances sha
 In development the web app connects to `http://localhost:4100`; in production serve `/socket.io` from the app's
 domain or set `NEXT_PUBLIC_SOCKET_URL`.
 
+## AI assistant (optional)
+
+Set `GEMINI_API_KEY` in `apps/api/.env` (from Google AI Studio) and the **Ask Orbit** panel appears (⌘J).
+- It can *read* through the normal services with the signed-in user's permissions (tasks, calendar, free time,
+  time summaries, projects, people, running timer).
+- It never writes: changes come back as cards and only happen when the user clicks **Confirm**, through the
+  regular API.
+- Models are tried in order (`GEMINI_MODEL`, then `GEMINI_FALLBACK_MODELS`); a model that rate-limits, errors or
+  stalls is skipped for a while. Per-user limit: 20 questions / 5 minutes.
+- Workspace data in a conversation is sent to Google. On the Gemini API free tier Google may use it to improve
+  its products; use a paid (billing-enabled) key for company data.
+
+## Google Calendar sync (optional)
+
+Two-way: Orbit blocks are pushed to the user's primary Google calendar (and moves made in Google come back);
+Google meetings are imported into Orbit (read-only there, since they belong to Google).
+
+1. Google Cloud console → create a project → **APIs & Services → Library → enable "Google Calendar API"**.
+2. **OAuth consent screen**: user type *Internal* if you use Google Workspace (no review needed), otherwise
+   *External* in testing mode and add your teammates as test users. Scopes: `openid`, `email`,
+   `.../auth/calendar.events`.
+3. **Credentials → Create OAuth client ID → Web application**, authorized redirect URI:
+   `http://localhost:3100/api/v1/integrations/google/callback` (in production: `https://<your-app>/api/v1/integrations/google/callback`).
+4. Put the client ID and secret in `apps/api/.env` as `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, plus a
+   `TOKEN_ENCRYPTION_KEY` (`openssl rand -base64 32`). Restart the API. Users connect in **Settings → Integrations**.
+5. Optional, production only: set `GOOGLE_WEBHOOK_BASE_URL` to the app's public HTTPS origin so Google pushes
+   changes instantly. Without it Orbit polls every 2 minutes.
+
+Tokens are encrypted at rest (AES-256-GCM); disconnecting revokes Orbit's access at Google.
+
 ## Tests
 
 ```bash
@@ -83,5 +122,6 @@ npm test   # API integration tests against the orbit_test database
 5. ✅ Reminders & notifications: bell + toasts, email (BullMQ + Mailpit), morning summary, settings
 6. ✅ Reports: KPIs, hours per day, by project, team utilization, estimates vs actual, CSV export
 7. ✅ Team live chat: channels, DMs, @mentions, task cards, unread, typing, presence (Socket.IO + Redis adapter)
-8. AI assistant chatbot (Gemini) over your tasks, calendar, and time
-9. Polish (⌘K, shortcuts), then Google/Apple calendar sync
+8. ✅ AI assistant "Ask Orbit" (Gemini, ⌘J): reads tasks/calendar/time, proposes changes you confirm
+9. ✅ Polish: accessible mobile menu, ⌘K command menu, keyboard shortcuts (`?`)
+10. ✅ Two-way Google Calendar sync (encrypted tokens, incremental sync, push or 2-minute polling)

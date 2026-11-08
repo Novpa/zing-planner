@@ -6,6 +6,7 @@ import type { AccessClaims } from "../lib/tokens";
 import { eventInclude, toEventDTO } from "../mappers/event.mapper";
 import * as tasksService from "./tasks.service";
 import * as remindersService from "./reminders.service";
+import { queueGoogleJob } from "./google-calendar.service";
 
 type ListQuery = z.output<typeof listEventsQuerySchema>;
 
@@ -30,6 +31,11 @@ async function findOwned(auth: AccessClaims, id: string) {
   return event;
 }
 
+/** Meetings imported from Google are edited there (changing them may affect other people's invitations). */
+function assertEditable(event: { source: string }) {
+  if (event.source === "google") throw new HttpError(409, "This event comes from Google Calendar. Change it there.", "external_event");
+}
+
 export async function create(auth: AccessClaims, input: CreateEventInput & { startAt: Date; endAt: Date }) {
   let title = input.title;
   if (input.taskId) {
@@ -48,11 +54,13 @@ export async function create(auth: AccessClaims, input: CreateEventInput & { sta
     include: eventInclude,
   });
   await remindersService.syncEventReminder(event);
+  await queueGoogleJob({ type: "push", eventId: event.id });
   return toEventDTO(event);
 }
 
 export async function update(auth: AccessClaims, id: string, input: UpdateEventInput & { startAt?: Date; endAt?: Date }) {
   const existing = await findOwned(auth, id);
+  assertEditable(existing);
   // Validate the merged range: a PATCH may move only one end.
   const startAt = input.startAt ?? existing.startAt;
   const endAt = input.endAt ?? existing.endAt;
@@ -61,11 +69,14 @@ export async function update(auth: AccessClaims, id: string, input: UpdateEventI
 
   const event = await prisma.event.update({ where: { id }, data: input, include: eventInclude });
   await remindersService.syncEventReminder(event);
+  await queueGoogleJob({ type: "push", eventId: event.id });
   return toEventDTO(event);
 }
 
 export async function remove(auth: AccessClaims, id: string) {
-  await findOwned(auth, id);
+  const event = await findOwned(auth, id);
+  assertEditable(event);
   await prisma.event.delete({ where: { id } });
   await remindersService.clearReminders("EVENT_START", id);
+  if (event.externalId) await queueGoogleJob({ type: "delete", ownerId: event.ownerId, externalId: event.externalId });
 }

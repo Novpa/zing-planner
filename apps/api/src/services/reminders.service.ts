@@ -22,9 +22,10 @@ async function upsertReminder(userId: string, kind: ReminderKind, targetId: stri
 }
 
 /** Keep the "starts in N min" reminder in step with an event. Call after every create/update. */
-export async function syncEventReminder(event: Pick<Event, "id" | "ownerId" | "startAt" | "allDay">) {
+export async function syncEventReminder(event: Pick<Event, "id" | "ownerId" | "startAt" | "allDay" | "source">) {
   const owner = await prisma.user.findUnique({ where: { id: event.ownerId }, select: { reminderLeadMin: true } });
-  if (!owner || event.allDay) {
+  // Google already reminds people about their Google meetings; don't double up.
+  if (!owner || event.allDay || event.source === "google") {
     await clearReminders("EVENT_START", event.id);
     return;
   }

@@ -1,6 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { formatDistanceToNowStrict } from "date-fns";
+import { AlertTriangle, CalendarDays, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { connectGoogle, useDisconnectGoogle, useIntegrations, useSyncGoogle } from "@/lib/integrations";
 import { REMINDER_LEAD_OPTIONS } from "@orbit/shared";
 import { useMe, useUpdateMe } from "@/lib/auth";
 import { cn } from "@/lib/cn";
@@ -45,6 +49,94 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 }
 
 const selectClass = "h-9 rounded-lg border border-border bg-surface px-2 text-sm";
+
+/** Google Calendar connection. Shows the result of Google's redirect back here (?google=connected|error). */
+function Integrations() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const { data, isLoading } = useIntegrations();
+  const sync = useSyncGoogle();
+  const disconnect = useDisconnectGoogle();
+  const [connecting, setConnecting] = useState(false);
+  const [notice] = useState(() => {
+    const result = params.get("google");
+    if (result === "connected") return { ok: true, text: "Google Calendar connected. Your meetings are being imported." };
+    if (result === "error") return { ok: false, text: params.get("reason") ?? "Couldn't connect Google Calendar." };
+    return null;
+  });
+  useEffect(() => {
+    if (params.get("google")) router.replace(pathname, { scroll: false }); // don't show it again on refresh
+  }, [params, pathname, router]);
+
+  const g = data?.google;
+  return (
+    <Card title="Integrations" description="Connect your calendar so meetings and Orbit blocks stay in sync both ways.">
+      {notice && (
+        <p role="status" className={cn("mx-5 mt-4 flex items-start gap-2 rounded-lg px-3 py-2 text-sm", notice.ok ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-danger/10 text-danger")}>
+          {notice.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
+          {notice.text}
+        </p>
+      )}
+      <div className="flex flex-wrap items-start gap-4 px-5 py-4">
+        <CalendarDays className="mt-0.5 size-5 shrink-0 text-muted" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">Google Calendar</p>
+          {isLoading || !g ? (
+            <p className="text-xs text-muted">Checking…</p>
+          ) : !g.configured ? (
+            <p className="text-xs text-muted">Not available yet: an admin needs to add Google OAuth credentials to the server.</p>
+          ) : !g.connected ? (
+            <p className="text-xs text-muted">Meetings from Google appear in Orbit, and blocks you plan in Orbit appear in Google.</p>
+          ) : (
+            <div className="space-y-1 text-xs text-muted">
+              <p>
+                Connected as <span className="font-medium text-foreground">{g.email}</span>
+                {g.lastSyncedAt && <> · synced {formatDistanceToNowStrict(new Date(g.lastSyncedAt), { addSuffix: true })}</>}
+              </p>
+              <p>{g.realtime ? "Changes in Google show up within seconds." : "Orbit checks Google for changes every couple of minutes."} Meetings from Google are edited in Google.</p>
+              {g.status === "error" && (
+                <p className="flex items-start gap-1.5 text-danger">
+                  <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden /> {g.lastError ?? "The last sync failed."}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+        {g?.configured && (
+          <div className="flex shrink-0 gap-2">
+            {g.connected ? (
+              <>
+                {g.status === "error" && g.lastError?.includes("Reconnect") ? (
+                  <Button onClick={() => (setConnecting(true), connectGoogle().catch(() => setConnecting(false)))} disabled={connecting}>
+                    Reconnect
+                  </Button>
+                ) : (
+                  <Button variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending}>
+                    {sync.isPending ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Sync now
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  className="text-muted hover:text-danger"
+                  disabled={disconnect.isPending}
+                  onClick={() => confirm("Disconnect Google Calendar? Imported meetings will be removed from Orbit. Your Orbit blocks stay.") && disconnect.mutate()}
+                >
+                  Disconnect
+                </Button>
+              </>
+            ) : (
+              <Button onClick={() => (setConnecting(true), connectGoogle().catch(() => setConnecting(false)))} disabled={connecting}>
+                {connecting && <Loader2 className="size-4 animate-spin" />} Connect
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      {(sync.error || disconnect.error) && <p className="px-5 pb-3 text-sm text-danger">{(sync.error ?? disconnect.error)!.message}</p>}
+    </Card>
+  );
+}
 
 export default function SettingsPage() {
   const { data: me } = useMe();
@@ -123,6 +215,7 @@ export default function SettingsPage() {
           <Toggle label="Morning summary" checked={me.dailyDigest} onChange={(v) => update.mutate({ dailyDigest: v })} />
         </Row>
       </Card>
+      <Integrations />
       {update.error && <p className="text-sm text-danger">{update.error.message}</p>}
     </div>
   );

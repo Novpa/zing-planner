@@ -1,7 +1,9 @@
 import { Router } from "express";
+import { assistantRoutes } from "./assistant.routes";
 import { authRoutes } from "./auth.routes";
 import { chatRoutes } from "./chat.routes";
 import { eventsRoutes } from "./events.routes";
+import { integrationsRoutes } from "./integrations.routes";
 import { notificationsRoutes } from "./notifications.routes";
 import { projectsRoutes } from "./projects.routes";
 import { reportsRoutes } from "./reports.routes";
@@ -21,3 +23,5 @@ apiRoutes.use("/time-entries", timeEntriesRoutes);
 apiRoutes.use("/notifications", notificationsRoutes);
 apiRoutes.use("/reports", reportsRoutes);
 apiRoutes.use("/chat", chatRoutes);
+apiRoutes.use("/assistant", assistantRoutes);
+apiRoutes.use("/integrations", integrationsRoutes);
