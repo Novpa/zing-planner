@@ -3,12 +3,34 @@ import type { Priority, TaskStatus } from "./tasks";
 
 const MAX_RANGE_DAYS = 100;
 
+/**
+ * Block colors = Google Calendar's event colors, so a color picked in Orbit shows the same in Google
+ * (and back). `googleId` is Google's colorId.
+ */
+export const EVENT_COLORS = [
+  { googleId: "11", name: "Tomato", hex: "#d50000" },
+  { googleId: "4", name: "Flamingo", hex: "#e67c73" },
+  { googleId: "6", name: "Tangerine", hex: "#f4511e" },
+  { googleId: "5", name: "Banana", hex: "#f6bf26" },
+  { googleId: "2", name: "Sage", hex: "#33b679" },
+  { googleId: "10", name: "Basil", hex: "#0b8043" },
+  { googleId: "7", name: "Peacock", hex: "#039be5" },
+  { googleId: "9", name: "Blueberry", hex: "#3f51b5" },
+  { googleId: "1", name: "Lavender", hex: "#7986cb" },
+  { googleId: "3", name: "Grape", hex: "#8e24aa" },
+  { googleId: "8", name: "Graphite", hex: "#616161" },
+] as const;
+export type EventColor = (typeof EVENT_COLORS)[number]["hex"];
+const eventColorSchema = z.enum(EVENT_COLORS.map((c) => c.hex) as [EventColor, ...EventColor[]]);
+
 const eventFields = z.object({
   title: z.string().trim().min(1).max(300),
   startAt: z.coerce.date(),
   endAt: z.coerce.date(),
   allDay: z.boolean(),
   taskId: z.string().nullable(),
+  /** null = automatic (project color) */
+  color: eventColorSchema.nullable(),
 });
 
 const endAfterStart = (e: { startAt?: Date; endAt?: Date }) => !e.startAt || !e.endAt || e.endAt > e.startAt;
@@ -16,7 +38,7 @@ const endAfterStartIssue = { message: "End must be after start", path: ["endAt"]
 
 /** A title is optional when scheduling a task: it defaults to the task's title. */
 export const createEventSchema = eventFields
-  .extend({ title: eventFields.shape.title.optional(), allDay: z.boolean().optional(), taskId: z.string().nullish() })
+  .extend({ title: eventFields.shape.title.optional(), allDay: z.boolean().optional(), taskId: z.string().nullish(), color: eventColorSchema.nullish() })
   .refine(endAfterStart, endAfterStartIssue)
   .refine((e) => e.title || e.taskId, { message: "Title is required", path: ["title"] });
 export type CreateEventInput = z.input<typeof createEventSchema>;
@@ -44,6 +66,8 @@ export interface EventDTO {
   startAt: string;
   endAt: string;
   allDay: boolean;
+  /** Chosen block color (one of EVENT_COLORS), or null for automatic. */
+  color: string | null;
   ownerId: string;
   /** "orbit" for blocks made here; "google" for meetings imported from Google Calendar (read-only in Orbit). */
   source: string;

@@ -48,6 +48,7 @@ export async function create(auth: AccessClaims, input: CreateEventInput & { sta
       startAt: input.startAt,
       endAt: input.endAt,
       allDay: input.allDay ?? false,
+      color: input.color ?? null,
       taskId: input.taskId ?? null,
       ownerId: auth.sub,
     },

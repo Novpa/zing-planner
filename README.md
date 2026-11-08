@@ -106,6 +106,8 @@ Google meetings are imported into Orbit (read-only there, since they belong to G
    changes instantly. Without it Orbit polls every 2 minutes.
 
 Tokens are encrypted at rest (AES-256-GCM); disconnecting revokes Orbit's access at Google.
+Opening Calendar or Today (or returning to the tab) also triggers a sync, throttled to once every 20 seconds.
+Block colors use Google Calendar's 11 event colors, so they match in both apps.
 
 ## Tests
 

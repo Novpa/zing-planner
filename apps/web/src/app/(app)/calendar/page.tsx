@@ -13,6 +13,8 @@ import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui";
 import { OrbitCalendar, useCalendarActions, useTaskDraggable, type CalendarView } from "@/components/calendar";
+import { ViewOptions } from "@/components/calendar/view-options";
+import { useGoogleSyncOnView } from "@/lib/integrations";
 import { PriorityFlag } from "@/components/tasks/meta";
 
 const VIEWS: { value: CalendarView; label: string }[] = [
@@ -83,6 +85,7 @@ export default function CalendarPage() {
   );
   const { data: events = [] } = useEvents(eventRange);
   const { handlers, dialog } = useCalendarActions({ readOnly: viewingOther });
+  useGoogleSyncOnView();
 
   return (
     <div className="flex h-[calc(100dvh-6.5rem)] flex-col md:h-[calc(100vh-3rem)]">
@@ -131,6 +134,7 @@ export default function CalendarPage() {
               </button>
             ))}
           </div>
+          <ViewOptions />
           {!viewingOther && (
             <Button variant="ghost" className="h-8 px-2 max-lg:hidden" aria-label="Toggle unscheduled tasks" onClick={() => setTrayOpen((o) => !o)}>
               {trayOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}

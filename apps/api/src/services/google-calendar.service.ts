@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { TZDate } from "@date-fns/tz";
 import { addDays, format } from "date-fns";
 import type { CalendarAccount, Event, User } from "@prisma/client";
-import type { IntegrationsStatusDTO } from "@orbit/shared";
+import { EVENT_COLORS, type IntegrationsStatusDTO } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { env } from "../lib/env";
 import { HttpError } from "../lib/http";
@@ -19,6 +19,11 @@ const SOURCE = "google";
 const INITIAL_LOOKBACK_DAYS = 30;
 const BACKFILL_LIMIT = 200;
 const SKIPPED_EVENT_TYPES = new Set(["workingLocation", "birthday"]);
+/** Opening Calendar/Today triggers a sync, but not more often than this (several tabs, quick refocus). */
+const ON_VIEW_MIN_INTERVAL_MS = 20_000;
+
+const colorFromGoogle = (colorId: string | null | undefined) => EVENT_COLORS.find((c) => c.googleId === colorId)?.hex ?? null;
+const googleColorId = (hex: string | null) => EVENT_COLORS.find((c) => c.hex === hex)?.googleId;
 
 export type GoogleJob = { type: "sync"; accountId: string } | { type: "push"; eventId: string } | { type: "delete"; ownerId: string; externalId: string };
 
@@ -121,10 +126,12 @@ export async function disconnect(auth: AccessClaims) {
   emitToUser(auth.sub, "events:changed");
 }
 
-export async function syncNow(auth: AccessClaims) {
+/** "Sync now". With `ifStale`, skips the sync if the last one was very recent (used when a calendar view opens). */
+export async function syncNow(auth: AccessClaims, { ifStale = false }: { ifStale?: boolean } = {}) {
   const account = await prisma.calendarAccount.findUnique({ where: { userId_provider: { userId: auth.sub, provider: PROVIDER } } });
   if (!account) throw new HttpError(404, "Google Calendar isn't connected", "not_connected");
-  await runSync(account.id);
+  const fresh = account.lastSyncedAt && Date.now() - account.lastSyncedAt.getTime() < ON_VIEW_MIN_INTERVAL_MS;
+  if (!(ifStale && fresh)) await runSync(account.id);
   return status(auth);
 }
 
@@ -303,7 +310,7 @@ async function applyInbound(item: google.GoogleEvent, user: User): Promise<boole
   const times = toOrbitTimes(item, safeTz(user.timezone));
   if (!times) return false;
   const updated = item.updated ? new Date(item.updated) : new Date();
-  const external = { externalUrl: item.htmlLink ?? null, externalUpdatedAt: updated };
+  const external = { externalUrl: item.htmlLink ?? null, externalUpdatedAt: updated, color: colorFromGoogle(item.colorId) };
 
   if (existing) {
     // Our own push echoing back, or nothing newer than what we already applied.
@@ -339,6 +346,8 @@ function toGoogle(event: Event & { task: { id: string } | null }, tz: string): P
     end: event.allDay ? { date: date(event.endAt) } : { dateTime: event.endAt.toISOString(), timeZone: tz },
     description: event.task ? `Orbit task: ${env.webOrigin}/tasks?task=${event.task.id}` : "Planned in Orbit",
     extendedProperties: { private: { orbitEventId: event.id } },
+    // null clears a color set earlier (back to the calendar's default)
+    colorId: googleColorId(event.color) ?? null,
   };
 }
 

@@ -8,6 +8,8 @@ export interface GoogleEvent {
   htmlLink?: string;
   updated?: string;
   eventType?: string;
+  /** Google's event color ("1".."11"); absent = calendar default */
+  colorId?: string | null;
   start?: { dateTime?: string; date?: string; timeZone?: string };
   end?: { dateTime?: string; date?: string; timeZone?: string };
   attendees?: { self?: boolean; responseStatus?: string }[];

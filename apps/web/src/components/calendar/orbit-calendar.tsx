@@ -5,9 +5,11 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
-import type { DatesSetArg, EventChangeArg, EventClickArg, EventInput } from "@fullcalendar/core";
+import type { DatesSetArg, EventChangeArg, EventClickArg, EventContentArg, EventInput } from "@fullcalendar/core";
 import type { DropArg } from "@fullcalendar/interaction";
 import type { EventDTO } from "@orbit/shared";
+import { useCalendarPrefs, type CalendarEventStyle } from "@/lib/calendar-prefs";
+import { cn } from "@/lib/cn";
 
 export type CalendarView = "timeGridDay" | "timeGridWeek" | "dayGridMonth";
 
@@ -19,13 +21,29 @@ function tint(hex: string, alpha: number) {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
-/** Meetings imported from Google: neutral color, not draggable (they're edited in Google). */
+/** Meetings imported from Google without their own color: neutral, not draggable (they're edited in Google). */
 const EXTERNAL_COLOR = "#64748b";
 
-function toCalendarEvent(e: EventDTO, editable: boolean): EventInput {
+/** White or near-black text, whichever reads better on a solid fill. */
+function readableOn(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#111111" : "#ffffff";
+}
+
+function toCalendarEvent(e: EventDTO, editable: boolean, style: CalendarEventStyle): EventInput {
   const external = e.source === "google";
-  const color = external ? EXTERNAL_COLOR : (e.task?.project?.color ?? DEFAULT_COLOR);
+  const color = e.color ?? (external ? EXTERNAL_COLOR : (e.task?.project?.color ?? DEFAULT_COLOR));
   const isTemp = e.id.startsWith("temp-");
+  const look =
+    style === "solid"
+      ? { backgroundColor: color, borderColor: color, textColor: readableOn(color) }
+      : style === "outline"
+        ? { backgroundColor: "var(--surface)", borderColor: color, textColor: "var(--foreground)" }
+        : { backgroundColor: tint(color, 0.2), borderColor: color, textColor: "var(--foreground)" };
   return {
     id: e.id,
     title: e.title,
@@ -33,12 +51,35 @@ function toCalendarEvent(e: EventDTO, editable: boolean): EventInput {
     end: e.endAt,
     allDay: e.allDay,
     editable: editable && !isTemp && !external,
-    backgroundColor: tint(color, 0.18),
-    borderColor: color,
-    textColor: "var(--foreground)",
+    ...look,
     classNames: [e.task ? "is-task" : "", e.task?.status === "DONE" ? "is-done" : "", isTemp ? "is-pending" : "", external ? "is-external" : ""].filter(Boolean),
     extendedProps: { dto: e },
   };
+}
+
+const timeLabel = (d: Date) =>
+  d.toLocaleTimeString(undefined, { hour: "numeric", minute: d.getMinutes() ? "2-digit" : undefined }).replace(" ", "").toLowerCase();
+
+/** Title first (what people scan for), time second; short blocks put both on one line so the title survives. */
+function renderEvent(arg: EventContentArg) {
+  const { event, view } = arg;
+  if (event.allDay || view.type === "dayGridMonth") return undefined; // FullCalendar's compact rendering suits these
+  const minutes = event.end && event.start ? (event.end.getTime() - event.start.getTime()) / 60_000 : 60;
+  const time = event.start ? `${timeLabel(event.start)}${event.end ? ` – ${timeLabel(event.end)}` : ""}` : "";
+  if (minutes <= 30) {
+    return (
+      <div className="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
+        <span className="truncate font-semibold">{event.title}</span>
+        <span className="shrink-0 text-[0.85em] opacity-75">{event.start && timeLabel(event.start)}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-full min-w-0 flex-col overflow-hidden">
+      <span className="line-clamp-3 font-semibold leading-snug">{event.title}</span>
+      <span className="mt-0.5 truncate text-[0.85em] opacity-75">{time}</span>
+    </div>
+  );
 }
 
 export interface OrbitCalendarProps {
@@ -70,13 +111,14 @@ export function OrbitCalendar({
   onTaskDrop,
 }: OrbitCalendarProps) {
   const ref = useRef<FullCalendar>(null);
+  const [prefs] = useCalendarPrefs();
 
   // Controlled navigation: sync FullCalendar to the view/date props (deferred to avoid flushSync warnings).
   useEffect(() => {
     queueMicrotask(() => ref.current?.getApi().changeView(view, date));
   }, [view, date]);
 
-  const calendarEvents = useMemo(() => events.map((e) => toCalendarEvent(e, editable)), [events, editable]);
+  const calendarEvents = useMemo(() => events.map((e) => toCalendarEvent(e, editable, prefs.eventStyle)), [events, editable, prefs.eventStyle]);
   const scrollTime = useMemo(() => {
     const h = Math.max(0, new Date().getHours() - 1);
     return `${String(h).padStart(2, "0")}:00:00`;
@@ -99,7 +141,13 @@ export function OrbitCalendar({
     onTaskDrop?.(taskId, { start, end, allDay: info.allDay });
   }
 
+  // Block size changes slot height (CSS); FullCalendar re-measures after the class changes.
+  useEffect(() => {
+    queueMicrotask(() => ref.current?.getApi().updateSize());
+  }, [prefs.density]);
+
   return (
+    <div className={cn("h-full", `fc-density-${prefs.density}`, `fc-style-${prefs.eventStyle}`)}>
     <FullCalendar
       ref={ref}
       plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
@@ -123,6 +171,9 @@ export function OrbitCalendar({
       firstDay={1}
       dayMaxEvents={3}
       eventTimeFormat={{ hour: "numeric", minute: "2-digit", meridiem: "short" }}
+      eventMinHeight={prefs.density === "compact" ? 20 : 28}
+      eventContent={renderEvent}
+      expandRows
       slotLabelFormat={{ hour: "numeric", meridiem: "short" }}
       datesSet={(arg: DatesSetArg) => onRangeChange?.({ from: arg.start, to: arg.end, title: arg.view.title })}
       select={(arg) => {
@@ -137,5 +188,6 @@ export function OrbitCalendar({
       eventResize={handleChange}
       drop={handleDrop}
     />
+    </div>
   );
 }

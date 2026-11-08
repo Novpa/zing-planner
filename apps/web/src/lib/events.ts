@@ -51,6 +51,7 @@ export function useCreateEvent() {
         startAt: toISO(input.startAt as Date)!,
         endAt: toISO(input.endAt as Date)!,
         allDay: input.allDay ?? false,
+        color: input.color ?? null,
         ownerId: "",
         source: "orbit",
         externalUrl: null,
@@ -80,6 +81,7 @@ export function useUpdateEvent() {
                 ...e,
                 ...(patch.title !== undefined && { title: patch.title }),
                 ...(patch.allDay !== undefined && { allDay: patch.allDay }),
+                ...(patch.color !== undefined && { color: patch.color }),
                 ...(patch.startAt && { startAt: toISO(patch.startAt as Date)! }),
                 ...(patch.endAt && { endAt: toISO(patch.endAt as Date)! }),
               }

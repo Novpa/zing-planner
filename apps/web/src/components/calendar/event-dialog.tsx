@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { format, isSameDay } from "date-fns";
-import { ArrowUpRight, CalendarDays, Clock, ExternalLink, Trash2 } from "lucide-react";
-import type { EventDTO } from "@orbit/shared";
+import { useId, useMemo, useState } from "react";
+import { addDays, differenceInMinutes, format, isSameDay, startOfDay } from "date-fns";
+import { ArrowUpRight, CalendarDays, Check, Clock, ExternalLink, Trash2 } from "lucide-react";
+import { EVENT_COLORS, type EventColor, type EventDTO } from "@orbit/shared";
 import { useCreateEvent, useDeleteEvent, useUpdateEvent } from "@/lib/events";
 import { useUpdateTask } from "@/lib/tasks";
+import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
-import { Button, Input } from "@/components/ui";
+import { Button, Input, Label } from "@/components/ui";
+import { Modal } from "@/components/modal";
 import { StatusCheckbox } from "@/components/tasks/status-checkbox";
 import { useOpenTask } from "@/components/tasks/use-open-task";
 
 const DAY_MS = 86_400_000;
+const AUTO_COLOR = "#6366f1";
 
 export function formatRange(start: Date, end: Date, allDay: boolean) {
   if (allDay) {
@@ -27,122 +30,250 @@ export type EventDialogState =
   | { mode: "create"; start: Date; end: Date; allDay: boolean }
   | { mode: "view"; event: EventDTO; readOnly: boolean };
 
-function Shell({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+// ---------- Color picker: native radios, so arrows/Space and screen readers just work
+
+function ColorPicker({ value, onChange, autoColor }: { value: string | null; onChange: (c: EventColor | null) => void; autoColor: string }) {
+  const name = useId();
+  const options: { hex: string | null; label: string; swatch: string }[] = [
+    { hex: null, label: "Automatic (project color)", swatch: autoColor },
+    ...EVENT_COLORS.map((c) => ({ hex: c.hex, label: c.name, swatch: c.hex })),
+  ];
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[20vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-2xl">{children}</div>
-    </div>
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium">Color</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <label key={o.label} title={o.label} className="relative cursor-pointer">
+            <input
+              type="radio"
+              name={name}
+              className="peer sr-only"
+              checked={value === o.hex}
+              onChange={() => onChange(o.hex as EventColor | null)}
+              aria-label={o.label}
+            />
+            <span
+              className={cn(
+                "flex size-7 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-surface transition-shadow",
+                "peer-checked:ring-2 peer-checked:ring-foreground/70 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent",
+                o.hex === null && "border-2 border-dashed border-white/70",
+              )}
+              style={{ background: o.swatch }}
+            >
+              {value === o.hex && <Check className="size-3.5" strokeWidth={3} aria-hidden />}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
-function CreateEvent({ state, onClose }: { state: Extract<EventDialogState, { mode: "create" }>; onClose: () => void }) {
-  const [title, setTitle] = useState("");
-  const create = useCreateEvent();
+// ---------- Date & time editor
+
+interface When {
+  start: Date;
+  end: Date;
+  allDay: boolean;
+}
+
+const hhmm = (d: Date) => format(d, "HH:mm");
+function at(day: string, time: string) {
+  const [y, m, d] = day.split("-").map(Number);
+  const [h, min] = time.split(":").map(Number);
+  return new Date(y, m - 1, d, h, min);
+}
+
+function WhenEditor({ value, onChange }: { value: When; onChange: (w: When) => void }) {
+  const id = useId();
+  const day = format(value.start, "yyyy-MM-dd");
+  const minutes = differenceInMinutes(value.end, value.start);
+  const invalid = value.end <= value.start;
+
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-1.5 text-sm font-medium">When</legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          type="date"
+          aria-label="Date"
+          value={day}
+          onChange={(e) => {
+            if (!e.target.value) return;
+            const length = value.end.getTime() - value.start.getTime();
+            const start = value.allDay ? at(e.target.value, "00:00") : at(e.target.value, hhmm(value.start));
+            onChange({ ...value, start, end: new Date(start.getTime() + length) });
+          }}
+          className="w-auto"
+        />
+        {!value.allDay && (
+          <>
+            <Input type="time" aria-label="Start time" value={hhmm(value.start)} onChange={(e) => e.target.value && onChange({ ...value, start: at(day, e.target.value), end: new Date(at(day, e.target.value).getTime() + Math.max(minutes, 15) * 60_000) })} className="w-auto" />
+            <span className="text-muted" aria-hidden>
+              –
+            </span>
+            <Input type="time" aria-label="End time" value={hhmm(value.end)} onChange={(e) => e.target.value && onChange({ ...value, end: at(format(value.end, "yyyy-MM-dd"), e.target.value) })} className="w-auto" />
+          </>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={id} className="inline-flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            id={id}
+            type="checkbox"
+            className="size-4 accent-[var(--accent)]"
+            checked={value.allDay}
+            onChange={(e) => {
+              const start = startOfDay(value.start);
+              onChange(e.target.checked ? { start, end: addDays(start, 1), allDay: true } : { start: at(day, "09:00"), end: at(day, "10:00"), allDay: false });
+            }}
+          />
+          All day
+        </label>
+        <span className={cn("text-xs", invalid ? "text-danger" : "text-muted")} role={invalid ? "alert" : undefined}>
+          {invalid ? "End must be after start" : value.allDay ? "" : formatMinutes(minutes)}
+        </span>
+      </div>
+    </fieldset>
+  );
+}
+
+// ---------- Create / edit / view
+
+function BlockForm({
+  initial,
+  autoColor,
+  submitLabel,
+  onSubmit,
+  onCancel,
+  extra,
+}: {
+  initial: { title: string; when: When; color: string | null };
+  autoColor: string;
+  submitLabel: string;
+  onSubmit: (v: { title: string; when: When; color: EventColor | null }) => void;
+  onCancel: () => void;
+  extra?: React.ReactNode;
+}) {
+  const [title, setTitle] = useState(initial.title);
+  const [when, setWhen] = useState(initial.when);
+  const [color, setColor] = useState(initial.color as EventColor | null);
+  const dirty = title !== initial.title || color !== initial.color || +when.start !== +initial.when.start || +when.end !== +initial.when.end || when.allDay !== initial.when.allDay;
+  const valid = !!title.trim() && when.end > when.start;
+  const titleId = useId();
+
   return (
     <form
+      className="space-y-5 px-5 pb-5 pt-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!title.trim()) return;
-        create.mutate({ title: title.trim(), startAt: state.start, endAt: state.end, allDay: state.allDay });
-        onClose();
+        if (valid) onSubmit({ title: title.trim(), when, color });
       }}
     >
-      <Input autoFocus placeholder="Add title, e.g. Focus time" value={title} onChange={(e) => setTitle(e.target.value)} className="h-10 text-base" />
-      <p className="mt-3 flex items-center gap-2 text-sm text-muted">
-        <Clock className="size-4" /> {formatRange(state.start, state.end, state.allDay)}
-      </p>
-      <div className="mt-5 flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Cancel
+      <div>
+        <Label htmlFor={titleId}>Title</Label>
+        <Input id={titleId} data-autofocus placeholder="e.g. Focus time" value={title} onChange={(e) => setTitle(e.target.value)} className="h-11 text-base" />
+      </div>
+      <WhenEditor value={when} onChange={setWhen} />
+      <ColorPicker value={color} onChange={setColor} autoColor={autoColor} />
+      {extra}
+      <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {submitLabel === "Create" ? "Cancel" : "Close"}
         </Button>
-        <Button type="submit" disabled={!title.trim()}>
-          Create
+        <Button type="submit" disabled={!valid || (submitLabel !== "Create" && !dirty)}>
+          {submitLabel}
         </Button>
       </div>
     </form>
   );
 }
 
-function ViewEvent({ state, onClose }: { state: Extract<EventDialogState, { mode: "view" }>; onClose: () => void }) {
-  const { event, readOnly } = state;
-  const [title, setTitle] = useState(event.title);
-  const update = useUpdateEvent();
-  const remove = useDeleteEvent();
+function TaskCard({ event, onClose, readOnly }: { event: EventDTO; onClose: () => void; readOnly: boolean }) {
   const updateTask = useUpdateTask();
   const { openTask } = useOpenTask();
   const task = event.task;
-
-  const saveTitle = () => title.trim() && title.trim() !== event.title && update.mutate({ id: event.id, patch: { title: title.trim() } });
-
+  if (!task) return null;
   return (
-    <div>
-      {readOnly ? (
-        <h2 className="text-base font-semibold">{event.title}</h2>
-      ) : (
-        <Input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={saveTitle}
-          onKeyDown={(e) => e.key === "Enter" && (saveTitle(), onClose())}
-          className="h-10 text-base font-semibold"
-          aria-label="Event title"
-        />
+    <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
+      {!readOnly && (
+        <StatusCheckbox status={task.status} priority={task.priority} onToggle={() => updateTask.mutate({ id: task.id, patch: { status: task.status === "DONE" ? "TODO" : "DONE" } })} />
       )}
-      <p className="mt-3 flex items-center gap-2 text-sm text-muted">
-        <Clock className="size-4" /> {formatRange(new Date(event.startAt), new Date(event.endAt), event.allDay)}
-      </p>
+      <div className="min-w-0 flex-1">
+        <p className={cn("truncate text-sm", task.status === "DONE" && "text-muted line-through")}>{task.title}</p>
+        {task.project && (
+          <p className="flex items-center gap-1.5 text-xs text-muted">
+            <span className="size-2 rounded-full" style={{ background: task.project.color }} /> {task.project.name}
+          </p>
+        )}
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-7 px-2 text-xs"
+        onClick={() => {
+          onClose();
+          openTask(task.id);
+        }}
+      >
+        Open <ArrowUpRight className="size-3.5" />
+      </Button>
+    </div>
+  );
+}
 
-      {task && (
-        <div className="mt-4 flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
-          {!readOnly && (
-            <StatusCheckbox
-              status={task.status}
-              priority={task.priority}
-              onToggle={() => updateTask.mutate({ id: task.id, patch: { status: task.status === "DONE" ? "TODO" : "DONE" } })}
-            />
-          )}
-          <div className="min-w-0 flex-1">
-            <p className={cn("truncate text-sm", task.status === "DONE" && "text-muted line-through")}>{task.title}</p>
-            {task.project && (
-              <p className="flex items-center gap-1.5 text-xs text-muted">
-                <span className="size-2 rounded-full" style={{ background: task.project.color }} /> {task.project.name}
-              </p>
-            )}
-          </div>
-          <Button
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            onClick={() => {
-              onClose();
-              openTask(task.id);
-            }}
-          >
-            Open <ArrowUpRight className="size-3.5" />
+function ExternalLinkRow({ event }: { event: EventDTO }) {
+  if (!event.externalUrl) return null;
+  return (
+    <a href={event.externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline">
+      <CalendarDays className="size-4" aria-hidden />
+      {event.source === "google" ? "Open in Google Calendar" : "Also in Google Calendar"}
+      <ExternalLink className="size-3.5" aria-hidden />
+    </a>
+  );
+}
+
+function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: boolean; onClose: () => void }) {
+  const update = useUpdateEvent();
+  const remove = useDeleteEvent();
+  const autoColor = event.task?.project?.color ?? AUTO_COLOR;
+  const when = useMemo(() => ({ start: new Date(event.startAt), end: new Date(event.endAt), allDay: event.allDay }), [event]);
+
+  if (readOnly) {
+    return (
+      <div className="space-y-4 px-5 pb-5 pt-3">
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <span className="size-3 shrink-0 rounded-full" style={{ background: event.color ?? (event.source === "google" ? "#64748b" : autoColor) }} aria-hidden />
+          <Clock className="size-4" aria-hidden /> {formatRange(when.start, when.end, when.allDay)}
+        </p>
+        <TaskCard event={event} onClose={onClose} readOnly />
+        <ExternalLinkRow event={event} />
+        <div className="flex items-center justify-between border-t border-border pt-4">
+          <span className="text-xs text-muted">{event.source === "google" ? "From Google Calendar · edit it there" : "View only"}</span>
+          <Button variant="outline" onClick={onClose}>
+            Close
           </Button>
         </div>
-      )}
+      </div>
+    );
+  }
 
-      {event.externalUrl && (
-        <a
-          href={event.externalUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-4 inline-flex items-center gap-1.5 text-sm text-accent hover:underline"
-        >
-          <CalendarDays className="size-4" />
-          {event.source === "google" ? "Open in Google Calendar" : "Also in Google Calendar"}
-          <ExternalLink className="size-3.5" />
-        </a>
-      )}
-
-      <div className="mt-5 flex items-center justify-between">
-        {!readOnly ? (
+  return (
+    <BlockForm
+      initial={{ title: event.title, when, color: event.color }}
+      autoColor={autoColor}
+      submitLabel="Save"
+      onCancel={onClose}
+      onSubmit={({ title, when: w, color }) => {
+        update.mutate({ id: event.id, patch: { title, startAt: w.start, endAt: w.end, allDay: w.allDay, color } });
+        onClose();
+      }}
+      extra={
+        <div className="space-y-3">
+          <TaskCard event={event} onClose={onClose} readOnly={false} />
+          <ExternalLinkRow event={event} />
           <Button
+            type="button"
             variant="ghost"
             className="h-8 px-2 text-muted hover:text-danger"
             onClick={() => {
@@ -150,24 +281,36 @@ function ViewEvent({ state, onClose }: { state: Extract<EventDialogState, { mode
               onClose();
             }}
           >
-            <Trash2 className="size-4" /> {task ? "Unschedule" : "Delete"}
+            <Trash2 className="size-4" /> {event.task ? "Unschedule" : "Delete block"}
           </Button>
-        ) : (
-          <span className="text-xs text-muted">{event.source === "google" ? "From Google Calendar · edit it there" : "View only"}</span>
-        )}
-        <Button variant="outline" onClick={onClose}>
-          Close
-        </Button>
-      </div>
-    </div>
+        </div>
+      }
+    />
   );
 }
 
 export function EventDialog({ state, onClose }: { state: EventDialogState | null; onClose: () => void }) {
+  const create = useCreateEvent();
   if (!state) return null;
+  if (state.mode === "create") {
+    return (
+      <Modal title="New block" onClose={onClose}>
+        <BlockForm
+          initial={{ title: "", when: { start: state.start, end: state.end, allDay: state.allDay }, color: null }}
+          autoColor={AUTO_COLOR}
+          submitLabel="Create"
+          onCancel={onClose}
+          onSubmit={({ title, when, color }) => {
+            create.mutate({ title, startAt: when.start, endAt: when.end, allDay: when.allDay, color });
+            onClose();
+          }}
+        />
+      </Modal>
+    );
+  }
   return (
-    <Shell onClose={onClose}>
-      {state.mode === "create" ? <CreateEvent state={state} onClose={onClose} /> : <ViewEvent key={state.event.id} state={state} onClose={onClose} />}
-    </Shell>
+    <Modal title={state.readOnly ? state.event.title : "Edit block"} onClose={onClose}>
+      <ViewEvent key={state.event.id} event={state.event} readOnly={state.readOnly} onClose={onClose} />
+    </Modal>
   );
 }

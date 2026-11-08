@@ -31,7 +31,7 @@ export const googleCallback: RequestHandler = async (req, res) => {
 };
 
 export const googleSync: RequestHandler = async (req, res) => {
-  res.json(await googleService.syncNow(getAuth(req)));
+  res.json(await googleService.syncNow(getAuth(req), { ifStale: req.query.ifStale === "1" }));
 };
 
 export const googleDisconnect: RequestHandler = async (req, res) => {

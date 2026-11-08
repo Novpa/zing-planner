@@ -102,8 +102,45 @@ body {
 .fc .fc-day-today .fc-daygrid-day-number {
   color: var(--accent);
 }
+/* Block size (Calendar → View): slot height and text size */
 .fc .fc-timegrid-slot {
+  height: 2.5rem;
+}
+.fc-density-compact .fc .fc-timegrid-slot {
   height: 1.75rem;
+}
+.fc-density-spacious .fc .fc-timegrid-slot {
+  height: 3.5rem;
+}
+.fc-density-comfortable .fc,
+.fc-density-spacious .fc {
+  font-size: 13.5px;
+}
+.fc-density-spacious .fc .fc-event-title {
+  font-size: 14.5px;
+}
+.fc .fc-timegrid-event .fc-event-main {
+  padding: 3px 4px;
+  line-height: 1.3;
+}
+.fc-density-compact .fc .fc-timegrid-event .fc-event-main {
+  padding: 1px 3px;
+}
+.fc .fc-daygrid-block-event .fc-event-main {
+  padding: 2px 4px;
+}
+
+/* Block style (Calendar → View) */
+.fc-style-outline .fc .fc-timegrid-event,
+.fc-style-outline .fc .fc-daygrid-block-event {
+  border-width: 1.5px 1.5px 1.5px 4px;
+}
+.fc-style-solid .fc .fc-timegrid-event,
+.fc-style-solid .fc .fc-daygrid-block-event {
+  border-width: 0;
+}
+.fc-style-solid .fc .fc-event-time {
+  opacity: 0.85;
 }
 .fc .fc-timegrid-slot-minor {
   border-top-style: dotted;
@@ -145,7 +182,10 @@ body {
 .fc .fc-event.is-done .fc-event-title {
   text-decoration: line-through;
 }
-.fc .fc-event.is-external .fc-event-title::after {
+/* Imported Google meetings carry a small "Google" tag (month/all-day use FullCalendar's own title element) */
+.fc .fc-event.is-external .fc-event-title::after,
+.fc .fc-event.is-external .fc-timegrid-event-harness .font-semibold::after,
+.fc .fc-timegrid-event.is-external .font-semibold::after {
   content: " · Google";
   font-weight: 400;
   opacity: 0.6;

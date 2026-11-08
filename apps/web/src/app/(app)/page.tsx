@@ -16,6 +16,8 @@ import { QuickAddInput } from "@/components/tasks/quick-add";
 import { TaskRow } from "@/components/tasks/task-row";
 import { isOverdue } from "@/components/tasks/due-label";
 import { TimeSuggestionsCard } from "@/components/time/suggestions-card";
+import { ViewOptions } from "@/components/calendar/view-options";
+import { useGoogleSyncOnView } from "@/lib/integrations";
 
 function greeting(hour: number) {
   if (hour < 12) return "Good morning";
@@ -67,6 +69,7 @@ export default function TodayPage() {
   const { data: inProgress = [] } = useTasks({ assigneeId: "me", status: "IN_PROGRESS" });
   const { data: events = [] } = useEvents(useMemo(() => ({ from: today, to: tomorrow }), [today, tomorrow]));
   const { handlers, dialog } = useCalendarActions();
+  useGoogleSyncOnView();
   const { data: todayEntries = [] } = useTimeEntries(
     useMemo(() => ({ from: today.toISOString(), to: tomorrow.toISOString() }), [today, tomorrow]),
   );
@@ -131,7 +134,8 @@ export default function TodayPage() {
         <div className="flex h-[600px] flex-col rounded-xl border border-border bg-surface lg:h-full">
           <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
             <h2 className="text-sm font-medium">Schedule</h2>
-            <span className="text-xs text-muted">{events.length ? `${events.length} blocks` : "Nothing planned"}</span>
+            <span className="ml-auto mr-2 text-xs text-muted">{events.length ? `${events.length} blocks` : "Nothing planned"}</span>
+            <ViewOptions />
           </div>
           <div className="min-h-0 flex-1">
             <OrbitCalendar view="timeGridDay" date={today} events={events} {...handlers} />

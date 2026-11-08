@@ -151,6 +151,8 @@ model Event {
   startAt    DateTime
   endAt      DateTime
   allDay     Boolean  @default(false)
+  /// Block color (one of Google Calendar's event colors); null = project color / default
+  color      String?
   ownerId    String
   taskId     String?
   // Future external calendar sync

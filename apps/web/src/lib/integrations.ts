@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IntegrationsStatusDTO } from "@orbit/shared";
 import { api } from "./api";
@@ -34,4 +35,35 @@ export function useDisconnectGoogle() {
     mutationFn: () => api<void>("/integrations/google", { method: "DELETE" }),
     onSettled: () => invalidateCalendar(qc),
   });
+}
+
+const VIEW_SYNC_MIN_MS = 20_000;
+let lastViewSync = 0;
+
+/**
+ * While a calendar view is on screen: ask the server to pull Google changes when the view opens and
+ * whenever the tab regains focus (throttled here and on the server). New events then arrive over the socket.
+ */
+export function useGoogleSyncOnView() {
+  const { data } = useIntegrations();
+  const qc = useQueryClient();
+  const connected = !!data?.google.connected;
+
+  useEffect(() => {
+    if (!connected) return;
+    const sync = () => {
+      if (document.visibilityState !== "visible" || Date.now() - lastViewSync < VIEW_SYNC_MIN_MS) return;
+      lastViewSync = Date.now();
+      api<IntegrationsStatusDTO>("/integrations/google/sync?ifStale=1", { method: "POST" })
+        .then((status) => qc.setQueryData(["integrations"], status))
+        .catch(() => {}); // a failed background check shouldn't bother anyone; Settings shows sync errors
+    };
+    sync();
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [connected, qc]);
 }

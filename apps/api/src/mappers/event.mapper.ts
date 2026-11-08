@@ -22,6 +22,7 @@ export function toEventDTO(event: EventWithRelations): EventDTO {
     startAt: event.startAt.toISOString(),
     endAt: event.endAt.toISOString(),
     allDay: event.allDay,
+    color: event.color,
     ownerId: event.ownerId,
     source: event.source,
     externalUrl: event.externalUrl,

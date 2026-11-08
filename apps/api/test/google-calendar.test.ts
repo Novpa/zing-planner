@@ -228,6 +228,38 @@ describe("two-way sync", () => {
     expect(user).toBeTruthy();
   });
 
+  it("keeps block colors in step with Google's event colors", async () => {
+    const { agent, account } = await connected();
+    const block = (await agent.post("/api/v1/events").send({ title: "Gym", startAt: inHours(40), endAt: inHours(41), color: "#33b679" }).expect(201)).body.event;
+    expect(block.color).toBe("#33b679");
+    const gid = (await prisma.event.findUniqueOrThrow({ where: { id: block.id } })).externalId!;
+    expect(google.events.get(gid)?.colorId).toBe("2"); // Sage
+
+    await agent.post("/api/v1/events").send({ title: "Bad", startAt: inHours(40), endAt: inHours(41), color: "#123456" }).expect(400); // only Google's palette
+    await agent.patch(`/api/v1/events/${block.id}`).send({ color: null }).expect(200);
+    expect(google.events.get(gid)?.colorId).toBeNull(); // back to the calendar's default
+
+    // Recolored in Google → comes back to Orbit.
+    google.events.set(gid, { ...google.events.get(gid)!, colorId: "11", updated: new Date(Date.now() + 5000).toISOString() });
+    google.touch(gid);
+    await runSync(account.id);
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: block.id } })).color).toBe("#d50000"); // Tomato
+  });
+
+  it("syncs when a calendar view opens, but not more than every 20 seconds", async () => {
+    const { agent } = await connected();
+    const lists = () => google.calls.filter((c) => c.method === "GET").length;
+    const before = lists();
+    await agent.post("/api/v1/integrations/google/sync?ifStale=1").expect(200);
+    expect(lists()).toBe(before); // just synced while connecting
+
+    await prisma.calendarAccount.updateMany({ data: { lastSyncedAt: new Date(Date.now() - 60_000) } });
+    await agent.post("/api/v1/integrations/google/sync?ifStale=1").expect(200);
+    expect(lists()).toBe(before + 1);
+    await agent.post("/api/v1/integrations/google/sync").expect(200); // the explicit "Sync now" always runs
+    expect(lists()).toBe(before + 2);
+  });
+
   it("does a full resync when Google expires the sync token", async () => {
     const { account } = await connected();
     google.add({ id: "a", summary: "A", start: { dateTime: inHours(1) }, end: { dateTime: inHours(2) } });
