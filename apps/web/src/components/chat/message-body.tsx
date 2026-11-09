@@ -1,8 +1,11 @@
 "use client";
 
 import { Fragment } from "react";
+import Link from "next/link";
+import { Film, Video } from "lucide-react";
 import { parseMessageBody } from "@orbit/shared";
 import { useTask, useUpdateTask } from "@/lib/tasks";
+import { useCall } from "@/lib/calls";
 import { cn } from "@/lib/cn";
 import { ProjectTag } from "@/components/tasks/meta";
 import { StatusCheckbox } from "@/components/tasks/status-checkbox";
@@ -18,6 +21,21 @@ export function taskIdsIn(body: string): string[] {
       const u = new URL(url);
       const id = u.searchParams.get("task");
       if (id && u.origin === window.location.origin) ids.add(id);
+    } catch {
+      /* not a URL */
+    }
+  }
+  return [...ids];
+}
+
+/** Orbit call links (/calls/<id>) become live call cards. */
+export function callIdsIn(body: string): string[] {
+  const ids = new Set<string>();
+  for (const [url] of body.matchAll(URL_RE)) {
+    try {
+      const u = new URL(url);
+      const m = u.pathname.match(/^\/calls\/([\w-]+)$/);
+      if (m && u.origin === window.location.origin) ids.add(m[1]);
     } catch {
       /* not a URL */
     }
@@ -88,5 +106,44 @@ export function TaskLinkCard({ taskId }: { taskId: string }) {
         <ProjectTag project={task.project} />
       </span>
     </div>
+  );
+}
+
+/** Shows whether a call is still going (with a Join button) or how long it lasted and its recordings. */
+export function CallLinkCard({ callId }: { callId: string }) {
+  const { data: call, isError } = useCall(callId);
+  if (isError) return null;
+  if (!call) return <div className="mt-1.5 h-14 w-72 animate-pulse rounded-lg bg-foreground/5" />;
+  const live = !call.endedAt;
+  const minutes = call.endedAt ? Math.max(1, Math.round((new Date(call.endedAt).getTime() - new Date(call.startedAt).getTime()) / 60_000)) : 0;
+  return (
+    <Link
+      href={`/calls/${call.id}`}
+      className={cn(
+        "mt-1.5 flex w-full max-w-sm items-center gap-3 rounded-lg border bg-background px-3 py-2.5 hover:border-accent/50",
+        live ? "border-emerald-500/50" : "border-border",
+      )}
+    >
+      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", live ? "bg-emerald-600 text-white" : "bg-foreground/5 text-muted")}>
+        <Video className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{live ? "Video call in progress" : "Video call ended"}</span>
+        <span className="block truncate text-xs text-muted">
+          {live
+            ? call.participants.length
+              ? `${call.participants.map((p) => p.name.split(" ")[0]).join(", ")} in the call`
+              : "Waiting for people to join"
+            : `${minutes} min`}
+          {call.recordings.length > 0 && (
+            <>
+              {" · "}
+              <Film className="inline size-3" /> {call.recordings.length} recording{call.recordings.length === 1 ? "" : "s"}
+            </>
+          )}
+        </span>
+      </span>
+      {live && <span className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white">Join</span>}
+    </Link>
   );
 }

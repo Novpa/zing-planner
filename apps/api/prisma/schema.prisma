@@ -71,6 +71,9 @@ model User {
   channelMemberships ChannelMember[]
   messages           Message[]
   createdChannels    Channel[]       @relation("ChannelCreator")
+  startedCalls       Call[]
+  callParticipations CallParticipant[]
+  recordings         CallRecording[]
 }
 
 model RefreshToken {
@@ -171,6 +174,7 @@ model Event {
   owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   task        Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
   timeEntries TimeEntry[]
+  calls       Call[]
 
   @@index([ownerId, startAt])
   /// Two teammates invited to the same meeting each get their own copy.
@@ -248,6 +252,7 @@ model Channel {
   createdBy User?           @relation("ChannelCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members   ChannelMember[]
   messages  Message[]
+  calls     Call[]
 }
 
 model ChannelMember {
@@ -306,4 +311,69 @@ model CalendarAccount {
 
   @@unique([userId, provider])
   @@unique([channelId])
+}
+
+/// A video call (hosted on 8x8 JaaS). Started from a chat channel, a calendar block, or on its own.
+model Call {
+  id          String    @id @default(cuid())
+  title       String
+  /// Random, unguessable Jitsi room name
+  roomName    String    @unique
+  channelId   String?
+  eventId     String?
+  startedById String
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+
+  channel      Channel?          @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  event        Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  startedBy    User              @relation(fields: [startedById], references: [id], onDelete: Cascade)
+  participants CallParticipant[]
+  recordings   CallRecording[]
+
+  @@index([channelId, endedAt])
+  @@index([endedAt])
+}
+
+model CallParticipant {
+  callId     String
+  userId     String
+  joinedAt   DateTime  @default(now())
+  /// The call page pings while open; people who stop pinging are treated as gone
+  lastSeenAt DateTime  @default(now())
+  leftAt     DateTime?
+
+  call Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([callId, userId])
+}
+
+enum RecordingStatus {
+  RECORDING
+  READY
+  FAILED
+}
+
+/// Recorded in the host's browser and uploaded in sequential chunks to Orbit's storage.
+model CallRecording {
+  id          String          @id @default(cuid())
+  callId      String
+  startedById String
+  status      RecordingStatus @default(RECORDING)
+  mimeType    String
+  /// Path relative to RECORDINGS_DIR
+  storageKey  String          @unique
+  sizeBytes   BigInt          @default(0)
+  chunkCount  Int             @default(0)
+  durationSec Int?
+  startedAt   DateTime        @default(now())
+  lastChunkAt DateTime        @default(now())
+  endedAt     DateTime?
+
+  call      Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+  startedBy User @relation(fields: [startedById], references: [id], onDelete: Cascade)
+
+  @@index([callId])
+  @@index([status, lastChunkAt])
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CallDTO } from "./calls";
 import type { NotificationDTO } from "./notifications";
 
 export const MESSAGE_MAX_LENGTH = 4000;
@@ -94,6 +95,10 @@ export interface ServerToClientEvents {
   "timer:changed": () => void;
   /** Calendar events changed outside this tab (e.g. Google sync). */
   "events:changed": () => void;
+  /** A call started, changed (people joined/left, recording) or ended. */
+  "call:updated": (call: CallDTO) => void;
+  /** Someone started a call you can join: show the incoming-call card. */
+  "call:ringing": (call: CallDTO) => void;
 }
 
 export interface ClientToServerEvents {

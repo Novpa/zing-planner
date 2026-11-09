@@ -11,7 +11,8 @@ import { flattenMessages, useDeleteMessage, useEditMessage, useMarkRead, useMess
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui";
 import { Composer, type ComposerHandle } from "./composer";
-import { MessageBody, TaskLinkCard, taskIdsIn } from "./message-body";
+import { CallLinkCard, callIdsIn, MessageBody, TaskLinkCard, taskIdsIn } from "./message-body";
+import { ChannelCallButton } from "@/components/calls/call-button";
 
 const GROUP_WINDOW_MS = 5 * 60_000;
 const NEAR_BOTTOM_PX = 120;
@@ -62,6 +63,7 @@ function MessageRow({
   const mine = message.author.id === meId;
   const canDelete = mine || me?.role === "ADMIN";
   const taskIds = message.deletedAt ? [] : taskIdsIn(message.body);
+  const callIds = message.deletedAt ? [] : callIdsIn(message.body);
   const mentionsMe = !!meId && message.mentions.includes(meId);
 
   return (
@@ -96,6 +98,9 @@ function MessageRow({
             {message.editedAt && <span className="text-[11px] text-muted"> (edited)</span>}
             {taskIds.map((id) => (
               <TaskLinkCard key={id} taskId={id} />
+            ))}
+            {callIds.map((id) => (
+              <CallLinkCard key={id} callId={id} />
             ))}
           </div>
         )}
@@ -215,6 +220,7 @@ export function Conversation({ channel }: { channel: ChannelDTO }) {
             {isDm ? (otherOnline ? "Online" : "Offline") : channel.topic || `${channel.memberCount} member${channel.memberCount === 1 ? "" : "s"}`}
           </p>
         </div>
+        <ChannelCallButton channelId={channel.id} />
       </header>
 
       <div className="relative min-h-0 flex-1">

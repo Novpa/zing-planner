@@ -1,3 +1,20 @@
+import fs from "node:fs";
+import path from "node:path";
+
+function readPrivateKey(): string | undefined {
+  const file = process.env.JAAS_PRIVATE_KEY_FILE;
+  if (file) {
+    // A wrong path only switches video calls off; it shouldn't stop the whole API.
+    try {
+      return fs.readFileSync(file, "utf8");
+    } catch {
+      console.warn(`[calls] JAAS_PRIVATE_KEY_FILE not found at ${file}: video calls are disabled`);
+      return undefined;
+    }
+  }
+  return process.env.JAAS_PRIVATE_KEY?.replace(/\\n/g, "\n") || undefined;
+}
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing env var ${name}`);
@@ -30,6 +47,14 @@ export const env = {
   googleWebhookBaseUrl: process.env.GOOGLE_WEBHOOK_BASE_URL || undefined,
   /** 32-byte key (base64) for encrypting third-party tokens at rest. */
   tokenEncryptionKey: process.env.TOKEN_ENCRYPTION_KEY || undefined,
+  /** 8x8 Jitsi-as-a-Service video calls; hidden until all three are set. */
+  jaasAppId: process.env.JAAS_APP_ID || undefined,
+  /** The API key id from the JaaS console ("vpaas-magic-cookie-…/abc123", or just the part after the slash). */
+  jaasKeyId: process.env.JAAS_API_KEY_ID || undefined,
+  /** The matching RSA private key (PEM). Newlines may be written as \n; or use JAAS_PRIVATE_KEY_FILE. */
+  jaasPrivateKey: readPrivateKey(),
+  /** Where browser-recorded calls are stored (relative paths: from apps/api). Keep it on a backed-up disk (or sync it to B2/R2). */
+  recordingsDir: path.resolve(process.env.RECORDINGS_DIR || "storage/recordings"),
   /** Set DISABLE_WORKERS=1 to run the API without background jobs (e.g. when a separate worker runs them). */
   runWorkers: process.env.DISABLE_WORKERS !== "1",
 };

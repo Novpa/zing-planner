@@ -144,7 +144,14 @@ function Palette({ onClose }: { onClose: () => void }) {
                 <Command.Item
                   key={u.id}
                   value={`message dm ${u.name} ${u.email}`}
-                  onSelect={run(() => openDm.mutate(u.id, { onSuccess: (c) => router.push(`/chat/${c.id}`) }))}
+                  // mutateAsync, not mutate(…, { onSuccess }): the menu unmounts as it closes, and React Query
+                  // drops per-call callbacks of unmounted components, so we'd never navigate.
+                  onSelect={run(() =>
+                    openDm
+                      .mutateAsync(u.id)
+                      .then((c) => router.push(`/chat/${c.id}`))
+                      .catch(() => router.push("/chat")),
+                  )}
                 >
                   <Avatar name={u.name} color={u.avatarColor} size={18} /> {u.name}
                   <MessageSquare className="ml-auto size-3.5 text-muted" aria-hidden />

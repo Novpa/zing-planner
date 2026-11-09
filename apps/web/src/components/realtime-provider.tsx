@@ -6,6 +6,7 @@ import type { NotificationDTO } from "@orbit/shared";
 import { api } from "@/lib/api";
 import { activeChannel, getSocket } from "@/lib/socket";
 import { bumpUnread, chatKeys, setRead, upsertMessage } from "@/lib/chat";
+import { applyCallUpdate } from "@/lib/calls";
 
 const MAX_AUTH_RETRIES = 3;
 
@@ -23,6 +24,7 @@ export function RealtimeProvider({ userId }: { userId: string }) {
       qc.invalidateQueries({ queryKey: ["chat"] });
       qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["timer"] });
+      qc.invalidateQueries({ queryKey: ["calls"] });
     });
     socket.on("connect_error", async (err) => {
       // Access tokens last 15 minutes: refresh through the API, then try again.
@@ -64,6 +66,7 @@ export function RealtimeProvider({ userId }: { userId: string }) {
         d && !d.notifications.some((x) => x.id === n.id) ? { notifications: [n, ...d.notifications], unreadCount: d.unreadCount + 1 } : d,
       );
     });
+    socket.on("call:updated", (call) => applyCallUpdate(qc, call));
     socket.on("timer:changed", () => qc.invalidateQueries({ queryKey: ["timer"] }));
     socket.on("events:changed", () => {
       qc.invalidateQueries({ queryKey: ["events"] });

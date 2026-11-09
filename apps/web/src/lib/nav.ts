@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, CheckSquare, MessageSquare, Settings, Sun, Timer, Users } from "lucide-react";
+import { BarChart3, CalendarDays, CheckSquare, MessageSquare, Settings, Sun, Timer, Users, Video } from "lucide-react";
 import type { Role } from "@orbit/shared";
 
 export interface NavItem {
@@ -19,6 +19,7 @@ export const NAV: NavItem[] = [
   { href: "/calendar", label: "Calendar", icon: CalendarDays, key: "c", inMenu: true },
   { href: "/time", label: "Time", icon: Timer, key: "l", inMenu: true },
   { href: "/chat", label: "Chat", icon: MessageSquare, key: "m", inMenu: true },
+  { href: "/calls", label: "Calls", icon: Video, key: "v", inMenu: true },
   { href: "/reports", label: "Reports", icon: BarChart3, key: "r", inMenu: true },
   { href: "/team", label: "Team", icon: Users, key: "e", roles: ["ADMIN", "MANAGER"], inMenu: true },
   { href: "/settings", label: "Settings", icon: Settings, key: "s" },

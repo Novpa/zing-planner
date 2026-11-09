@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { assistantRoutes } from "./assistant.routes";
 import { authRoutes } from "./auth.routes";
+import { callsRoutes } from "./calls.routes";
 import { chatRoutes } from "./chat.routes";
 import { eventsRoutes } from "./events.routes";
 import { integrationsRoutes } from "./integrations.routes";
@@ -25,3 +26,4 @@ apiRoutes.use("/reports", reportsRoutes);
 apiRoutes.use("/chat", chatRoutes);
 apiRoutes.use("/assistant", assistantRoutes);
 apiRoutes.use("/integrations", integrationsRoutes);
+apiRoutes.use("/calls", callsRoutes);

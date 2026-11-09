@@ -109,6 +109,31 @@ Tokens are encrypted at rest (AES-256-GCM); disconnecting revokes Orbit's access
 Opening Calendar or Today (or returning to the tab) also triggers a sync, throttled to once every 20 seconds.
 Block colors use Google Calendar's 11 event colors, so they match in both apps.
 
+## Video calls (optional)
+
+Calls run on **8x8 Jitsi-as-a-Service (JaaS)**, embedded in Orbit. The free developer plan covers
+25 monthly active users. 8x8 counts **devices**, so one person on a laptop and a phone counts twice.
+Start a call from a chat conversation (camera icon, top right), from a calendar block ("Start video call"),
+or from **Calls** (`G V`). The other person gets an incoming-call card, and the chat shows a live call card.
+
+**Setup**: sign up at <https://jaas.8x8.vc> → *API Keys* → *Add API key* → *Generate API key pair*,
+download the private key, then in `apps/api/.env`:
+
+```
+JAAS_APP_ID=vpaas-magic-cookie-…          # "AppID" at the top of the console
+JAAS_API_KEY_ID=vpaas-magic-cookie-…/abc123   # the key's ID (with or without the AppID prefix)
+JAAS_PRIVATE_KEY_FILE=/absolute/path/to/jaas-private-key.pk
+```
+
+**Recording is free and happens in the host's browser** (8x8's own recording is a paid add-on and is turned
+off in the JWT). The host presses **Record** and shares *this tab* with *"Also share tab audio"* on. Orbit
+mixes in their microphone and uploads a piece every 5 seconds to `RECORDINGS_DIR` (default
+`apps/api/storage/recordings`, git-ignored), so a closed tab loses seconds, not the call. Everyone
+in the call sees a red "recording" bar. Limits: desktop Chrome/Edge only, one recorder per call, and it
+records what the host sees. Recordings (WebM) can be played, downloaded, or deleted from the call page and
+**Calls**. To keep them forever, put `RECORDINGS_DIR` on a backed-up disk or sync it to Backblaze B2 /
+Cloudflare R2.
+
 ## Tests
 
 ```bash
@@ -127,3 +152,4 @@ npm test   # API integration tests against the orbit_test database
 8. ✅ AI assistant "Ask Orbit" (Gemini, ⌘J): reads tasks/calendar/time, proposes changes you confirm
 9. ✅ Polish: accessible mobile menu, ⌘K command menu, keyboard shortcuts (`?`)
 10. ✅ Two-way Google Calendar sync (encrypted tokens, incremental sync, push or 2-minute polling)
+11. ✅ Video calls on 8x8 JaaS (chat, calendar, ringing) with free in-browser recording; next: AI summaries

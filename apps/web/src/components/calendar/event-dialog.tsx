@@ -5,6 +5,9 @@ import { addDays, differenceInMinutes, format, isSameDay, startOfDay } from "dat
 import { ArrowUpRight, CalendarDays, Check, Clock, ExternalLink, Trash2 } from "lucide-react";
 import { EVENT_COLORS, type EventColor, type EventDTO } from "@orbit/shared";
 import { useCreateEvent, useDeleteEvent, useUpdateEvent } from "@/lib/events";
+import { useCallsStatus, useStartCall } from "@/lib/calls";
+import { useMe } from "@/lib/auth";
+import { StartCallButton } from "@/components/calls/call-button";
 import { useUpdateTask } from "@/lib/tasks";
 import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
@@ -233,6 +236,23 @@ function ExternalLinkRow({ event }: { event: EventDTO }) {
   );
 }
 
+/** Opens a video call for this block; share the call page link with whoever should join. */
+function EventCallRow({ event, onClose }: { event: EventDTO; onClose: () => void }) {
+  const { data: me } = useMe();
+  const { data: status } = useCallsStatus();
+  const start = useStartCall();
+  if (!status?.enabled || event.allDay || event.ownerId !== me?.id) return null;
+  return (
+    <StartCallButton
+      input={{ eventId: event.id }}
+      label="Start video call"
+      className="-ml-3 text-accent hover:text-accent"
+      pending={start.isPending}
+      onStart={(input) => start.mutate(input, { onSuccess: onClose })}
+    />
+  );
+}
+
 function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: boolean; onClose: () => void }) {
   const update = useUpdateEvent();
   const remove = useDeleteEvent();
@@ -248,6 +268,7 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
         </p>
         <TaskCard event={event} onClose={onClose} readOnly />
         <ExternalLinkRow event={event} />
+        <EventCallRow event={event} onClose={onClose} />
         <div className="flex items-center justify-between border-t border-border pt-4">
           <span className="text-xs text-muted">{event.source === "google" ? "From Google Calendar · edit it there" : "View only"}</span>
           <Button variant="outline" onClick={onClose}>
@@ -272,6 +293,7 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
         <div className="space-y-3">
           <TaskCard event={event} onClose={onClose} readOnly={false} />
           <ExternalLinkRow event={event} />
+          <EventCallRow event={event} onClose={onClose} />
           <Button
             type="button"
             variant="ghost"

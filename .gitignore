@@ -5,3 +5,11 @@ dist
 .env.local
 *.log
 .DS_Store
+
+# Recordings of video calls (apps/api/storage)
+storage
+
+# Private keys (e.g. the JaaS key) — never commit
+apps/api/secrets/
+*.pk
+*.pem

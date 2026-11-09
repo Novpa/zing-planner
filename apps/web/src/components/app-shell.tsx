@@ -16,6 +16,7 @@ import { TimerPill, TimerWidget } from "./time/timer-widget";
 import { NotificationBell } from "./notifications/notification-bell";
 import { NotificationToasts } from "./notifications/notification-toasts";
 import { RealtimeProvider } from "./realtime-provider";
+import { IncomingCalls } from "./calls/incoming-call";
 import { AssistantProvider, useAssistant } from "./assistant/assistant-panel";
 import { CommandPaletteProvider, useCommandPalette } from "./command-palette";
 import { modKey, ShortcutsProvider, useShortcuts } from "./shortcuts";
@@ -238,6 +239,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <TimerPill />
       <Suspense>
         <NotificationToasts />
+        {me && <IncomingCalls meId={me.id} />}
       </Suspense>
     </div>
   );

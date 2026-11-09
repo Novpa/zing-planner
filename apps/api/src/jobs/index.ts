@@ -3,17 +3,20 @@ import { deliverMail, type MailMessage } from "../lib/mailer";
 import { getQueue, QUEUES, redisConnection } from "../lib/queue";
 import { dispatchDue } from "../services/reminders.service";
 import { sendDueDigests } from "../services/digest.service";
+import { sweepCalls } from "../services/calls.service";
 import { queueSyncAll, runGoogleJob, type GoogleJob } from "../services/google-calendar.service";
 
 const REMINDER_EVERY_MS = 30_000;
 const DIGEST_EVERY_MS = 5 * 60_000;
 /** Without Google push notifications (no public URL), this is how fast Google changes show up. */
 const GOOGLE_SYNC_EVERY_MS = 2 * 60_000;
+const CALL_SWEEP_EVERY_MS = 30_000;
 
 const scheduled: Record<string, () => Promise<unknown>> = {
   "dispatch-reminders": () => dispatchDue(),
   "daily-digests": () => sendDueDigests(),
   "google-sync": () => queueSyncAll(),
+  "sweep-calls": () => sweepCalls(),
 };
 
 /**
@@ -30,6 +33,7 @@ export async function startBackgroundJobs(): Promise<() => Promise<void>> {
       setInterval(() => scheduled["dispatch-reminders"]().catch(console.error), REMINDER_EVERY_MS),
       setInterval(() => scheduled["daily-digests"]().catch(console.error), DIGEST_EVERY_MS),
       setInterval(() => scheduled["google-sync"]().catch(console.error), GOOGLE_SYNC_EVERY_MS),
+      setInterval(() => scheduled["sweep-calls"]().catch(console.error), CALL_SWEEP_EVERY_MS),
     ];
     return async () => timers.forEach(clearInterval);
   }
@@ -38,6 +42,7 @@ export async function startBackgroundJobs(): Promise<() => Promise<void>> {
   await scheduler.upsertJobScheduler("dispatch-reminders", { every: REMINDER_EVERY_MS }, { name: "dispatch-reminders" });
   await scheduler.upsertJobScheduler("daily-digests", { every: DIGEST_EVERY_MS }, { name: "daily-digests" });
   await scheduler.upsertJobScheduler("google-sync", { every: GOOGLE_SYNC_EVERY_MS }, { name: "google-sync" });
+  await scheduler.upsertJobScheduler("sweep-calls", { every: CALL_SWEEP_EVERY_MS }, { name: "sweep-calls" });
 
   const workers = [
     new Worker(
