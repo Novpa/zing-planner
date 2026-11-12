@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Orbit } from "lucide-react";
@@ -44,12 +45,24 @@ export default function LoginPage() {
         <div className="mb-8 flex flex-col items-center gap-2">
           <Orbit className="size-9 text-accent" />
           <h1 className="text-xl font-semibold">Sign in to Orbit</h1>
+          <p className="text-center text-sm text-muted">gaynav&apos;s internal app for tasks, calendar, time tracking and team chat.</p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-6 shadow-sm">
           <Suspense>
             <LoginForm />
           </Suspense>
         </div>
+        <nav aria-label="About Orbit" className="mt-6 flex justify-center gap-4 text-xs text-muted">
+          <Link href="/about" className="hover:text-foreground">
+            About Orbit
+          </Link>
+          <Link href="/privacy" className="hover:text-foreground">
+            Privacy
+          </Link>
+          <Link href="/terms" className="hover:text-foreground">
+            Terms
+          </Link>
+        </nav>
       </div>
     </main>
   );
