@@ -74,13 +74,15 @@ jobs:
           NEXT_PUBLIC_SOCKET_URL: ${{ vars.NEXT_PUBLIC_SOCKET_URL }}
         run: |
           f=.vercel/.env.production.local
+          echo "Variables Vercel provided for Production: $(cut -d= -f1 "$f" | grep -v '^#' | tr '\n' ' ')"
+          echo "GitHub repository variables: API_URL=${API_URL:-(not set)} NEXT_PUBLIC_SOCKET_URL=${NEXT_PUBLIC_SOCKET_URL:-(not set)}"
           sed -i '/\[SENSITIVE\]/d' "$f"
           for name in API_URL NEXT_PUBLIC_SOCKET_URL; do
             if [ -n "${!name}" ]; then sed -i "/^$name=/d" "$f"; echo "$name=${!name}" >> "$f"; fi
             value=$(grep "^$name=" "$f" | cut -d= -f2- | tr -d '"')
             case "$value" in
               http://*|https://*) echo "$name ok";;
-              *) echo "::error::$name is missing or not a URL. In Vercel, re-add it WITHOUT the 'Sensitive' flag, or set a GitHub repository variable named $name (e.g. https://your-api.up.railway.app)."; exit 1;;
+              *) echo "::error::$name is missing or not a URL (got: '${value:-nothing}'). In Vercel, re-add it WITHOUT the 'Sensitive' flag, or set a GitHub repository variable named $name (e.g. https://your-api.up.railway.app)."; exit 1;;
             esac
           done
       - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
