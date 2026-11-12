@@ -351,6 +351,7 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 
 | Symptom | Likely cause → fix |
 |---|---|
+| GitHub Actions build: `destination … "[SENSITIVE]/api/:path*"` / `Invalid rewrite found` | `API_URL` / `NEXT_PUBLIC_SOCKET_URL` were created in Vercel with the **Sensitive** flag, which hides them from the CLI. Delete and re-add them without that flag, or set GitHub repository **variables** with the same names. |
 | GitHub Actions: `Error: No existing credentials found` or `Project not found` | One of the three secrets is missing or wrong (Step 3 of Part 2b). The Team ID starts with `team_`, the Project ID with `prj_`. |
 | GitHub Actions deploy step fails but `vercel build` passed | The token's scope must be the **team** that owns the project, not your personal account. Create a new token with the team selected. |
 | Vercel: `npm error Tracker "idealTree" already exists` | Vercel ran its default monorepo install. `apps/web/vercel.json` sets the install to `cd ../.. && npm ci`; make sure it's pushed, and that no Install Command override in Vercel → Settings replaces it. |

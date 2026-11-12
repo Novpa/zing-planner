@@ -65,5 +65,23 @@ jobs:
       - run: npm i -g vercel@latest
       # Pulls the project's settings and environment variables (API_URL, NEXT_PUBLIC_SOCKET_URL) from Vercel.
       - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      # Values marked "Sensitive" in Vercel arrive as the placeholder "[SENSITIVE]", which would break the
+      # build. Neither of these is a secret: take them from GitHub repository variables when set, and
+      # stop with a clear message if either is still missing.
+      - name: Check the website's settings
+        env:
+          API_URL: ${{ vars.API_URL }}
+          NEXT_PUBLIC_SOCKET_URL: ${{ vars.NEXT_PUBLIC_SOCKET_URL }}
+        run: |
+          f=.vercel/.env.production.local
+          sed -i '/\[SENSITIVE\]/d' "$f"
+          for name in API_URL NEXT_PUBLIC_SOCKET_URL; do
+            if [ -n "${!name}" ]; then sed -i "/^$name=/d" "$f"; echo "$name=${!name}" >> "$f"; fi
+            value=$(grep "^$name=" "$f" | cut -d= -f2- | tr -d '"')
+            case "$value" in
+              http://*|https://*) echo "$name ok";;
+              *) echo "::error::$name is missing or not a URL. In Vercel, re-add it WITHOUT the 'Sensitive' flag, or set a GitHub repository variable named $name (e.g. https://your-api.up.railway.app)."; exit 1;;
+            esac
+          done
       - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
       - run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
