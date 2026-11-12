@@ -134,6 +134,10 @@ records what the host sees. Recordings (WebM) can be played, downloaded, or dele
 **Calls**. To keep them forever, put `RECORDINGS_DIR` on a backed-up disk or sync it to Backblaze B2 /
 Cloudflare R2.
 
+## Deploying
+
+Step-by-step guide for Vercel (website) + Railway (API, Postgres, Redis, recordings): [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Tests
 
 ```bash
