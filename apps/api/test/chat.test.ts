@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import request from "supertest";
 import { io as connect, type Socket } from "socket.io-client";
 import type { ClientToServerEvents, MessageDTO, ServerToClientEvents } from "@orbit/shared";
 import { prisma } from "../src/lib/prisma";
@@ -175,6 +176,24 @@ describe("realtime connection", () => {
     expect(err.message).toBe("unauthorized");
     const err2 = await once<Error>(open("orbit_at=garbage"), "connect_error");
     expect(err2.message).toBe("unauthorized");
+  });
+
+  it("accepts a short-lived socket token when there's no shared cookie (web and API on different domains)", async () => {
+    const { user, agent, accessCookie } = await signedIn("alice@x.io");
+    const { token } = (await agent.get("/api/v1/auth/socket-token").expect(200)).body;
+
+    const withToken = connect(url, { transports: ["websocket"], auth: { token }, reconnection: false });
+    sockets.push(withToken);
+    await once(withToken, "connect");
+    expect((await agent.get("/api/v1/chat/presence")).body.online).toEqual([user.id]);
+    withToken.disconnect();
+
+    // A regular access token isn't accepted as a socket token, and socket tokens aren't API sessions.
+    const accessToken = accessCookie.split("=")[1];
+    const wrong = connect(url, { transports: ["websocket"], auth: { token: accessToken }, reconnection: false });
+    sockets.push(wrong);
+    expect((await once<Error>(wrong, "connect_error")).message).toBe("unauthorized");
+    await request(app).get("/api/v1/auth/me").set("Cookie", `orbit_at=${token}`).expect(401);
   });
 
   it("delivers messages, typing and presence to channel members live", async () => {

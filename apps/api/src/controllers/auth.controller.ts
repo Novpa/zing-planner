@@ -1,3 +1,4 @@
+import { signSocketToken } from "../lib/tokens";
 import type { RequestHandler } from "express";
 import { acceptInviteSchema, loginSchema } from "@orbit/shared";
 import { parse } from "../lib/http";
@@ -33,6 +34,10 @@ export const acceptInvite: RequestHandler = async (req, res) => {
   const { user, tokens } = await authService.acceptInvite(parse(acceptInviteSchema, req.body));
   setSessionCookies(res, tokens);
   res.json({ user: toPublicUser(user) });
+};
+
+export const socketToken: RequestHandler = (req, res) => {
+  res.json({ token: signSocketToken(getAuth(req).sub) });
 };
 
 export const me: RequestHandler = async (req, res) => {

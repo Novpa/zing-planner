@@ -6,7 +6,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from "@orbit/shared";
 import { env } from "./env";
 import { prisma } from "./prisma";
 import { ACCESS_COOKIE } from "./cookies";
-import { verifyAccess } from "./tokens";
+import { verifyAccess, verifySocketToken } from "./tokens";
 
 type SocketData = { userId: string; name: string; lastTypingAt: Map<string, number> };
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
@@ -47,9 +47,11 @@ export function initRealtime(server: HttpServer): IO {
 
   io.use(async (socket, next) => {
     try {
-      const token = readCookie(socket.handshake.headers.cookie, ACCESS_COOKIE);
-      if (!token) return next(new Error("unauthorized"));
-      const { sub } = verifyAccess(token);
+      // Production: a short-lived token from /auth/socket-token. Local dev: the shared localhost cookie also works.
+      const handshakeToken = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
+      const cookie = readCookie(socket.handshake.headers.cookie, ACCESS_COOKIE);
+      if (typeof handshakeToken !== "string" && !cookie) return next(new Error("unauthorized"));
+      const sub = typeof handshakeToken === "string" ? verifySocketToken(handshakeToken) : verifyAccess(cookie!).sub;
       const user = await prisma.user.findUnique({ where: { id: sub }, select: { id: true, name: true, active: true } });
       if (!user?.active) return next(new Error("unauthorized"));
       socket.data = { userId: user.id, name: user.name, lastTypingAt: new Map() };

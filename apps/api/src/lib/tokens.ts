@@ -23,6 +23,19 @@ export function signAccess(claims: AccessClaims): string {
   return jwt.sign(claims, env.jwtAccessSecret, { expiresIn: ACCESS_TTL_SEC });
 }
 
+/** Websockets may live on another domain than the web app (no shared cookie), so they log in with this instead. */
+const SOCKET_TTL_SEC = 2 * 60;
+/** Its own key, so a socket token (readable by page scripts) can never pass as an API session, or vice versa. */
+const socketSecret = () => crypto.createHmac("sha256", env.jwtAccessSecret).update("orbit-socket-token").digest();
+
+export function signSocketToken(userId: string): string {
+  return jwt.sign({ sub: userId }, socketSecret(), { expiresIn: SOCKET_TTL_SEC, audience: "socket" });
+}
+
+export function verifySocketToken(token: string): string {
+  return (jwt.verify(token, socketSecret(), { audience: "socket" }) as { sub: string }).sub;
+}
+
 export function verifyAccess(token: string): AccessClaims {
   return jwt.verify(token, env.jwtAccessSecret) as AccessClaims;
 }
