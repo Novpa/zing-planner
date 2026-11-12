@@ -6,6 +6,13 @@ import { prisma } from "../src/lib/prisma";
 import { testOutbox } from "../src/lib/mailer";
 import { testEmits } from "../src/lib/realtime";
 
+// Safety net: these tests wipe every table. Without the vitest config's DATABASE_URL, Prisma would
+// silently fall back to apps/api/.env and empty the development database instead.
+const dbUrl = process.env.DATABASE_URL ?? "";
+if (!/\/orbit_test(\?|$)/.test(dbUrl)) {
+  throw new Error(`Refusing to run tests against "${dbUrl || "(DATABASE_URL unset)"}": the database name must be orbit_test.`);
+}
+
 export const app = createApp();
 
 export async function resetDb() {
@@ -24,6 +31,9 @@ export async function resetDb() {
   await prisma.task.deleteMany({ where: { parentId: { not: null } } });
   await prisma.task.deleteMany();
   await prisma.project.deleteMany();
+  await prisma.folder.deleteMany();
+  await prisma.spaceMember.deleteMany();
+  await prisma.space.deleteMany();
   await prisma.team.deleteMany();
   await prisma.refreshToken.deleteMany();
   await prisma.user.deleteMany();
@@ -42,4 +52,10 @@ export async function signedIn(email: string, role: Role = "MEMBER") {
   const res = await agent.post("/api/v1/auth/login").send({ email, password: "password123" }).expect(200);
   const accessCookie = (res.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("orbit_at="))!.split(";")[0];
   return { user, agent, accessCookie };
+}
+
+/** A public space for fixtures that need a list (projects must live in a space). */
+export async function spaceId() {
+  const existing = await prisma.space.findFirst({ where: { name: "General" } });
+  return (existing ?? (await prisma.space.create({ data: { name: "General", emoji: "🏠", position: 1024 } }))).id;
 }

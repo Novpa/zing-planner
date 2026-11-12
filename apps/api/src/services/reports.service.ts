@@ -6,6 +6,7 @@ import type { ReportDTO, reportQuerySchema } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../lib/http";
 import type { AccessClaims } from "../lib/tokens";
+import { visibleSpaceWhere } from "./spaces.service";
 import { trackedMinutesByTask } from "./tasks.service";
 
 type ReportQuery = z.output<typeof reportQuerySchema>;
@@ -53,6 +54,15 @@ export function capacityMinutes(user: Pick<User, "timezone" | "workStartMin" | "
     total += minutesIn(work.start, work.end, { start: from, end });
   }
   return Math.round(total);
+}
+
+const PRIVATE = { id: "private", name: "🔒 Private lists", color: "#94a3b8" };
+
+/** Lists in private spaces the caller isn't in: team reports count their time but don't name them. */
+async function hiddenListIds(auth: AccessClaims): Promise<Set<string>> {
+  if (auth.role === "ADMIN") return new Set();
+  const hidden = await prisma.project.findMany({ where: { NOT: { space: visibleSpaceWhere(auth) } }, select: { id: true } });
+  return new Set(hidden.map((p) => p.id));
 }
 
 async function resolveUsers(auth: AccessClaims, scope: ReportQuery["scope"]) {
@@ -114,7 +124,9 @@ export async function summary(auth: AccessClaims, { from, to, scope }: ReportQue
 
   // --- By project
   const projects = new Map<string, ReportDTO["byProject"][number]>();
-  const projectRow = (p: { id: string; name: string; color: string } | null | undefined) => {
+  const hidden = await hiddenListIds(auth);
+  const projectRow = (raw: { id: string; name: string; color: string } | null | undefined) => {
+    const p = raw && hidden.has(raw.id) ? PRIVATE : raw;
     const key = p?.id ?? "none";
     if (!projects.has(key)) projects.set(key, { projectId: p?.id ?? null, name: p?.name ?? "No project", color: p?.color ?? null, trackedMin: 0, completed: 0 });
     return projects.get(key)!;
@@ -186,9 +198,10 @@ export async function timeEntriesCsv(auth: AccessClaims, { from, to, scope }: Re
   const byId = new Map(users.map((u) => [u.id, u]));
   const entries = await prisma.timeEntry.findMany({
     where: { userId: { in: [...byId.keys()] }, startedAt: { lt: to }, OR: [{ endedAt: null }, { endedAt: { gt: from } }] },
-    include: { task: { select: { title: true, project: { select: { name: true } } } } },
+    include: { task: { select: { title: true, project: { select: { id: true, name: true } } } } },
     orderBy: { startedAt: "asc" },
   });
+  const hidden = await hiddenListIds(auth);
 
   const local = (d: Date) => format(new TZDate(d, tz), "yyyy-MM-dd HH:mm");
   const header = ["Date", "Person", "Email", "Project", "Task", "Start", "End", "Minutes in range", "Source", "Note"];
@@ -198,8 +211,7 @@ export async function timeEntriesCsv(auth: AccessClaims, { from, to, scope }: Re
       format(new TZDate(e.startedAt, tz), "yyyy-MM-dd"),
       user.name,
       user.email,
-      e.task?.project?.name ?? "",
-      e.task?.title ?? "",
+      ...(e.task?.project && hidden.has(e.task.project.id) ? [PRIVATE.name, "(private task)"] : [e.task?.project?.name ?? "", e.task?.title ?? ""]),
       local(e.startedAt),
       e.endedAt ? local(e.endedAt) : "running",
       Math.round(minutesIn(e.startedAt, e.endedAt ?? now, { start: from, end: to })),

@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, CheckSquare, MessageSquare, Settings, Sun, Timer, Users, Video } from "lucide-react";
+import { BarChart3, CalendarDays, CheckSquare, FolderKanban, MessageSquare, Settings, Sun, Timer, Users, Video } from "lucide-react";
 import type { Role } from "@orbit/shared";
 
 export interface NavItem {
@@ -16,6 +16,7 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { href: "/", label: "Today", icon: Sun, key: "d", inMenu: true },
   { href: "/tasks", label: "Tasks", icon: CheckSquare, key: "t", inMenu: true },
+  { href: "/spaces", label: "Spaces", icon: FolderKanban, key: "p", inMenu: true },
   { href: "/calendar", label: "Calendar", icon: CalendarDays, key: "c", inMenu: true },
   { href: "/time", label: "Time", icon: Timer, key: "l", inMenu: true },
   { href: "/chat", label: "Chat", icon: MessageSquare, key: "m", inMenu: true },

@@ -3,6 +3,7 @@
 import { CalendarCheck2, ListChecks, Timer } from "lucide-react";
 import type { TaskDTO } from "@orbit/shared";
 import { useUpdateTask } from "@/lib/tasks";
+import { TASK_DRAG_TYPE } from "@/lib/spaces";
 import { formatDue, formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui";
@@ -27,6 +28,16 @@ export function TaskRow({ task, showProject = true }: { task: TaskDTO; showProje
       data-task-id={task.id}
       data-task-title={task.title}
       data-task-duration={task.estimateMin ?? 60}
+      // …or onto a list in the sidebar. Inside a calendar drag area the calendar's own drag wins.
+      draggable
+      onDragStart={(e) => {
+        if (e.currentTarget.closest("[data-calendar-drag]")) {
+          e.preventDefault();
+          return;
+        }
+        e.dataTransfer.setData(TASK_DRAG_TYPE, task.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
       className={cn(
         "group flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-foreground/[0.03]",
         openTaskId === task.id && "bg-accent/5",

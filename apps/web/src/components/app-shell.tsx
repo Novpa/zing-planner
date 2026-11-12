@@ -17,6 +17,7 @@ import { NotificationBell } from "./notifications/notification-bell";
 import { NotificationToasts } from "./notifications/notification-toasts";
 import { RealtimeProvider } from "./realtime-provider";
 import { IncomingCalls } from "./calls/incoming-call";
+import { SpaceTree } from "./spaces/space-tree";
 import { AssistantProvider, useAssistant } from "./assistant/assistant-panel";
 import { CommandPaletteProvider, useCommandPalette } from "./command-palette";
 import { modKey, ShortcutsProvider, useShortcuts } from "./shortcuts";
@@ -100,10 +101,10 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
         </Suspense>
       </div>
 
-      <nav aria-label="Main" className="flex-1">
+      <nav aria-label="Main" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         <ul className="space-y-0.5">
           {navFor(me?.role)
-            .filter((n) => n.inMenu)
+            .filter((n) => n.inMenu && n.href !== "/spaces") // Spaces is the tree below
             .map(({ href, label, icon: Icon }) => {
               const active = isActive(href, pathname);
               return (
@@ -127,6 +128,7 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
               );
             })}
         </ul>
+        <SpaceTree mobile={mobile} onNavigate={onNavigate} />
       </nav>
 
       {!mobile && (
@@ -186,7 +188,7 @@ function MobileBar() {
         </button>
         <Link href="/" className="flex min-w-0 items-center gap-2 px-1 font-semibold" aria-label="Orbit, go to Today">
           <Orbit className="size-5 shrink-0 text-accent" aria-hidden />
-          <span className="truncate">{current?.label ?? "Orbit"}</span>
+          <span className="truncate">{current?.label ?? (pathname.startsWith("/lists/") ? "List" : "Orbit")}</span>
         </Link>
         <span className="ml-auto" />
         <button onClick={openPalette} className="rounded-lg p-2.5 text-muted hover:bg-foreground/5 hover:text-foreground" aria-label="Search and commands">

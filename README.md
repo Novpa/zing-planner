@@ -109,6 +109,22 @@ Tokens are encrypted at rest (AES-256-GCM); disconnecting revokes Orbit's access
 Opening Calendar or Today (or returning to the tab) also triggers a sync, throttled to once every 20 seconds.
 Block colors use Google Calendar's 11 event colors, so they match in both apps.
 
+## Spaces, folders & lists
+
+Work is organised like a tidy file system, three levels deep and never deeper:
+**Space** (an area of work, e.g. 📣 Marketing) › **Folder** (optional grouping) › **List** (holds tasks).
+Lists are what the API calls `projects`. Existing projects were moved into a "General" space by the migration.
+
+- The sidebar shows the whole tree with progress rings; drag the grip to reorder spaces, folders and lists,
+  or to move a list into another folder/space. Drag a task row onto a list to move the task there.
+- Every space, folder and list has an emoji and a color. Ticking a task gives a little pop; finishing a list
+  rains confetti (both respect `prefers-reduced-motion`).
+- **Private spaces** are visible only to their members and admins, including their lists, tasks and
+  recordings of time. Team reports group their time under "🔒 Private lists" for managers who aren't members.
+- Anyone can create and organise. Only admins/managers can delete a space, and only an empty one.
+- Pages: `/spaces` (overview), `/spaces/:id` (space with list tiles), `/lists/:id` (cover header with
+  progress, who's working on it, due-this-week, plus list/board views). `G P` opens Spaces; ⌘K finds lists.
+
 ## Video calls (optional)
 
 Calls run on **8x8 Jitsi-as-a-Service (JaaS)**, embedded in Orbit. The free developer plan covers
@@ -157,3 +173,4 @@ npm test   # API integration tests against the orbit_test database
 9. ✅ Polish: accessible mobile menu, ⌘K command menu, keyboard shortcuts (`?`)
 10. ✅ Two-way Google Calendar sync (encrypted tokens, incremental sync, push or 2-minute polling)
 11. ✅ Video calls on 8x8 JaaS (chat, calendar, ringing) with free in-browser recording; next: AI summaries
+12. ✅ Spaces › folders › lists with private spaces, emoji/colors, drag & drop, progress and celebrations

@@ -1,17 +1,20 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { resetDb, signedIn } from "./helpers";
+import { resetDb, signedIn, spaceId } from "./helpers";
 
 beforeEach(resetDb);
 
 describe("projects", () => {
-  it("lets managers create projects but not members", async () => {
+  it("lets anyone create a list; the first one creates a General space to hold it", async () => {
     const { agent: manager } = await signedIn("m@x.io", "MANAGER");
     const { agent: member } = await signedIn("u@x.io");
 
-    await member.post("/api/v1/projects").send({ name: "Nope" }).expect(403);
-    const { body } = await manager.post("/api/v1/projects").send({ name: "Website", color: "#ec4899" }).expect(201);
-    await member.get("/api/v1/projects").expect(200).expect((r) => expect(r.body.projects).toHaveLength(1));
+    const { body } = await member.post("/api/v1/projects").send({ name: "Website", color: "#ec4899" }).expect(201);
+    expect(body.project).toMatchObject({ name: "Website", folderId: null, position: 1024 });
+    const spaces = (await member.get("/api/v1/spaces").expect(200)).body.spaces;
+    expect(spaces).toHaveLength(1);
+    expect(spaces[0]).toMatchObject({ name: "General", isPrivate: false, lists: [{ id: body.project.id }] });
+    await manager.get("/api/v1/projects").expect(200).expect((r) => expect(r.body.projects).toHaveLength(1));
 
     await manager.patch(`/api/v1/projects/${body.project.id}`).send({ archived: true }).expect(200);
     const list = await member.get("/api/v1/projects").expect(200);
@@ -43,18 +46,22 @@ describe("tasks", () => {
     expect((await manager.get("/api/v1/tasks").expect(200)).body.tasks).toHaveLength(1);
   });
 
-  it("shows team project tasks to team members", async () => {
+  it("shows tasks in a list to everyone who can see its space", async () => {
     const { user: alice, agent: aliceAgent } = await signedIn("alice@x.io");
-    const { user: bob, agent: bobAgent } = await signedIn("bob@x.io");
-    const { agent: outsider } = await signedIn("eve@x.io");
-    const team = await prisma.team.create({
-      data: { name: "Design", members: { create: [{ userId: alice.id }, { userId: bob.id }] } },
-    });
-    const project = await prisma.project.create({ data: { name: "Brand", teamId: team.id } });
-
+    const { agent: bobAgent } = await signedIn("bob@x.io");
+    const { agent: eveAgent } = await signedIn("eve@x.io");
+    // Public space: everyone sees the list's tasks, assigned to them or not.
+    const project = await prisma.project.create({ data: { name: "Brand", spaceId: await spaceId() } });
     await aliceAgent.post("/api/v1/tasks").send({ title: "Logo", projectId: project.id }).expect(201);
     expect((await bobAgent.get("/api/v1/tasks").expect(200)).body.tasks).toHaveLength(1);
-    expect((await outsider.get("/api/v1/tasks").expect(200)).body.tasks).toHaveLength(0);
+
+    // Private space: only its members (Alice and Bob), not Eve.
+    const secret = await prisma.space.create({ data: { name: "Secret", isPrivate: true, members: { create: [{ userId: alice.id }] } } });
+    const hidden = await prisma.project.create({ data: { name: "Plans", spaceId: secret.id } });
+    await aliceAgent.post("/api/v1/tasks").send({ title: "Shh", projectId: hidden.id }).expect(201);
+    expect((await aliceAgent.get("/api/v1/tasks").expect(200)).body.tasks).toHaveLength(2);
+    expect((await bobAgent.get("/api/v1/tasks").expect(200)).body.tasks).toHaveLength(1);
+    expect((await eveAgent.get("/api/v1/tasks").expect(200)).body.tasks).toHaveLength(1);
   });
 
   it("only lets the creator or a manager delete", async () => {
@@ -70,8 +77,8 @@ describe("tasks", () => {
 
   it("handles subtasks: counts, inherited project, no nesting, cascade delete", async () => {
     const { agent } = await signedIn("u@x.io");
-    const project = await prisma.project.create({ data: { name: "Ops" } });
-    const other = await prisma.project.create({ data: { name: "Other" } });
+    const project = await prisma.project.create({ data: { name: "Ops", spaceId: await spaceId() } });
+    const other = await prisma.project.create({ data: { name: "Other", spaceId: await spaceId() } });
     const parent = (await agent.post("/api/v1/tasks").send({ title: "Launch", projectId: project.id })).body.task;
 
     const a = (await agent.post("/api/v1/tasks").send({ title: "A", parentId: parent.id, projectId: other.id })).body.task;

@@ -4,7 +4,7 @@ import { prisma } from "../src/lib/prisma";
 import { setLlmForTests, type Content, type LlmClient, type Part } from "../src/lib/llm";
 import { assistantLimiter } from "../src/services/assistant.service";
 import { parseLocal } from "../src/services/assistant-tools";
-import { resetDb, signedIn } from "./helpers";
+import { resetDb, signedIn, spaceId } from "./helpers";
 
 /** A fake model: each step gets the conversation so far and returns the parts to "stream". */
 function fakeModel(steps: ((contents: Content[]) => Part[])[]): LlmClient & { calls: Content[][] } {
@@ -83,7 +83,7 @@ describe("assistant", () => {
     const { user: morgan } = await signedIn("morgan.manager@x.io");
     await prisma.user.update({ where: { id: morgan.id }, data: { name: "Morgan Manager" } });
     await prisma.user.update({ where: { id: user.id }, data: { timezone: "Asia/Jakarta" } });
-    const project = await prisma.project.create({ data: { name: "Website Redesign" } });
+    const project = await prisma.project.create({ data: { name: "Website Redesign", spaceId: await spaceId() } });
 
     setLlmForTests(
       fakeModel([

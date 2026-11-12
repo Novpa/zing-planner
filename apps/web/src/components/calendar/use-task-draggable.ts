@@ -10,7 +10,9 @@ import { Draggable } from "@fullcalendar/interaction";
 export function useTaskDraggable(container: RefObject<HTMLElement | null>, enabled = true) {
   useEffect(() => {
     if (!enabled || !container.current) return;
-    const draggable = new Draggable(container.current, {
+    const el = container.current;
+    el.dataset.calendarDrag = ""; // task rows inside skip native drag so this one can run
+    const draggable = new Draggable(el, {
       itemSelector: "[data-task-id]",
       minDistance: 6, // keep plain clicks opening the task
       eventData: (el) => ({
@@ -19,6 +21,9 @@ export function useTaskDraggable(container: RefObject<HTMLElement | null>, enabl
         create: false, // we create the event through the API instead
       }),
     });
-    return () => draggable.destroy();
+    return () => {
+      draggable.destroy();
+      delete el.dataset.calendarDrag;
+    };
   }, [container, enabled]);
 }

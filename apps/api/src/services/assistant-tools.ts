@@ -262,8 +262,8 @@ const tools: Record<string, Tool> = {
 
   list_projects: {
     status: "Checking projects…",
-    declaration: { name: "list_projects", description: "Active projects with their open task counts.", parameters: { type: Type.OBJECT, properties: {} } },
-    run: async () => ({ projects: (await projectsService.list({ includeArchived: false })).map((p) => ({ name: p.name, open_tasks: p.openTaskCount })) }),
+    declaration: { name: "list_projects", description: "Active projects (shown as Lists in the app) with their open task counts.", parameters: { type: Type.OBJECT, properties: {} } },
+    run: async (_args, ctx) => ({ projects: (await projectsService.list(ctx.auth, { includeArchived: false })).map((p) => ({ name: p.name, open_tasks: p.openTaskCount })) }),
   },
 
   list_people: {

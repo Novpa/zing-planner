@@ -61,8 +61,12 @@ async function main() {
   /** Days ahead of the next two working days (skips weekends). */
   const [nextDay, dayAfter] = [1, 2, 3, 4, 5, 6, 7].filter((k) => weekdayAgo(-k));
 
+  const space =
+    (await prisma.space.findFirst({ where: { isPrivate: false }, orderBy: { position: "asc" } })) ??
+    (await prisma.space.create({ data: { name: "General", emoji: "🏠", position: 1024 } }));
   const project =
-    (await prisma.project.findFirst({ where: { name: DEMO_PROJECT.name } })) ?? (await prisma.project.create({ data: DEMO_PROJECT }));
+    (await prisma.project.findFirst({ where: { name: DEMO_PROJECT.name } })) ??
+    (await prisma.project.create({ data: { ...DEMO_PROJECT, spaceId: space.id, position: 99 * 1024 } }));
   const ops = await prisma.project.findFirst({ where: { name: "Internal Ops", archived: false } });
 
   // ---------- Tasks

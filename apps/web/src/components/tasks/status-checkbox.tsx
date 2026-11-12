@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import type { Priority, TaskStatus } from "@orbit/shared";
 import { cn } from "@/lib/cn";
+import { burst } from "@/lib/celebrate";
 
 const RING: Record<Priority, string> = {
   URGENT: "border-red-500",
@@ -31,6 +32,7 @@ export function StatusCheckbox({
       aria-label={done ? "Mark as not done" : "Mark as done"}
       onClick={(e) => {
         e.stopPropagation();
+        if (!done) burst(e.clientX, e.clientY);
         onToggle();
       }}
       className={cn(

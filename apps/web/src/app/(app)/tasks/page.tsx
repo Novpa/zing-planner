@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { CheckSquare, Columns3, List, Plus, Search } from "lucide-react";
 import { useMe } from "@/lib/auth";
-import { useProjects, useTasks } from "@/lib/tasks";
+import { useTasks } from "@/lib/tasks";
+import { allLists, useSpaces } from "@/lib/spaces";
 import { useUrlState } from "@/lib/use-url-state";
 import { cn } from "@/lib/cn";
 import { Button, EmptyState } from "@/components/ui";
 import { Kanban } from "@/components/tasks/kanban";
-import { NewProjectDialog } from "@/components/tasks/new-project-dialog";
+import { ItemDialog } from "@/components/spaces/item-dialog";
 import { QuickAddInput } from "@/components/tasks/quick-add";
 import { TaskList, type GroupBy } from "@/components/tasks/task-list";
 
@@ -33,7 +34,8 @@ function Segmented<T extends string>({ value, onChange, options }: { value: T; o
 
 export default function TasksPage() {
   const { data: me } = useMe();
-  const { data: projects = [] } = useProjects();
+  const { data: spaces = [] } = useSpaces();
+  const lists = allLists(spaces);
   const [view, setView] = useUrlState<"list" | "board">("view", "list");
   const [scope, setScope] = useUrlState<"mine" | "all">("scope", "mine");
   const [projectId, setProjectId] = useUrlState<string>("project", "");
@@ -41,7 +43,6 @@ export default function TasksPage() {
   const [q, setQ] = useUrlState<string>("q", "");
   const [search, setSearch] = useState(q);
   const [showNewProject, setShowNewProject] = useState(false);
-  const canManageProjects = me?.role === "ADMIN" || me?.role === "MANAGER";
 
   // Debounce search into the URL.
   useEffect(() => {
@@ -71,11 +72,9 @@ export default function TasksPage() {
               { value: "board", label: <><Columns3 className="size-4" /> Board</> },
             ]}
           />
-          {canManageProjects && (
-            <Button variant="outline" onClick={() => setShowNewProject(true)}>
-              <Plus className="size-4" /> Project
-            </Button>
-          )}
+          <Button variant="outline" onClick={() => setShowNewProject(true)}>
+            <Plus className="size-4" /> New list
+          </Button>
         </div>
       </div>
 
@@ -92,20 +91,27 @@ export default function TasksPage() {
           value={projectId}
           onChange={(e) => setProjectId(e.target.value)}
           className="h-8 rounded-lg border border-border bg-surface px-2 text-sm"
-          aria-label="Filter by project"
+          aria-label="Filter by list"
         >
-          <option value="">All projects</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} ({p.openTaskCount})
-            </option>
+          <option value="">All lists</option>
+          {spaces.map((s) => (
+            <optgroup key={s.id} label={`${s.emoji} ${s.name}`}>
+              {lists
+                .filter((p) => p.space.id === s.id)
+                .map((p) => (
+                  <option key={p.list.id} value={p.list.id}>
+                    {p.folder ? `${p.folder.name} › ` : ""}
+                    {p.list.name} ({p.list.openCount})
+                  </option>
+                ))}
+            </optgroup>
           ))}
-          <option value="none">No project</option>
+          <option value="none">No list</option>
         </select>
         {view === "list" && (
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} className="h-8 rounded-lg border border-border bg-surface px-2 text-sm" aria-label="Group by">
             <option value="due">Group by due date</option>
-            <option value="project">Group by project</option>
+            <option value="project">Group by list</option>
           </select>
         )}
         <div className="relative ml-auto w-full sm:w-56">
@@ -129,7 +135,7 @@ export default function TasksPage() {
         </div>
       ) : !tasks?.length ? (
         <EmptyState icon={<CheckSquare className="size-8" />} title={filtered ? "No matching tasks" : "Nothing here yet"}>
-          {filtered ? "Try a different search or project." : "Add your first task above, or press N anywhere."}
+          {filtered ? "Try a different search or list." : "Add your first task above, or press N anywhere."}
         </EmptyState>
       ) : view === "board" ? (
         <Kanban tasks={tasks} />
@@ -137,15 +143,7 @@ export default function TasksPage() {
         <TaskList tasks={tasks} groupBy={groupBy} />
       )}
 
-      {showNewProject && (
-        <NewProjectDialog
-          onClose={() => setShowNewProject(false)}
-          onCreated={(id) => {
-            setShowNewProject(false);
-            setProjectId(id);
-          }}
-        />
-      )}
+      {showNewProject && <ItemDialog state={{ kind: "list", mode: "create" }} onClose={() => setShowNewProject(false)} onSaved={(id) => setProjectId(id)} />}
     </div>
   );
 }

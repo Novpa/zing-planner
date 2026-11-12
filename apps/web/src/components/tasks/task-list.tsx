@@ -36,7 +36,7 @@ function groupTasks(tasks: TaskDTO[], groupBy: GroupBy) {
   for (const t of [...tasks].sort(byDueThenPriority)) {
     const key = groupBy === "due" ? dueBucket(t, now) : (t.project?.id ?? "none");
     if (!groups.has(key)) {
-      groups.set(key, groupBy === "due" ? { label: key, tasks: [] } : { label: t.project?.name ?? "No project", color: t.project?.color, tasks: [] });
+      groups.set(key, groupBy === "due" ? { label: key, tasks: [] } : { label: t.project?.name ?? "No list", color: t.project?.color, tasks: [] });
     }
     groups.get(key)!.tasks.push(t);
   }

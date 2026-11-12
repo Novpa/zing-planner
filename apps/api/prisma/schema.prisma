@@ -74,6 +74,8 @@ model User {
   startedCalls       Call[]
   callParticipations CallParticipant[]
   recordings         CallRecording[]
+  createdSpaces      Space[]           @relation("SpaceCreator")
+  spaceMemberships   SpaceMember[]
 }
 
 model RefreshToken {
@@ -105,15 +107,70 @@ model TeamMember {
   @@id([teamId, userId])
 }
 
-model Project {
+/// A top-level area of work (e.g. "Marketing"). Private spaces are only visible to their members (and admins).
+model Space {
+  id          String   @id @default(cuid())
+  name        String
+  emoji       String   @default("🚀")
+  color       String   @default("#6366f1")
+  isPrivate   Boolean  @default(false)
+  position    Float    @default(0)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  createdBy User?         @relation("SpaceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  members   SpaceMember[]
+  folders   Folder[]
+  lists     Project[]
+}
+
+model SpaceMember {
+  spaceId String
+  userId  String
+  addedAt DateTime @default(now())
+
+  space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([spaceId, userId])
+  @@index([userId])
+}
+
+/// Optional grouping of lists inside a space. Never nested.
+model Folder {
   id        String   @id @default(cuid())
+  spaceId   String
   name      String
-  color     String   @default("#6366f1")
-  teamId    String?
-  archived  Boolean  @default(false)
+  emoji     String   @default("📁")
+  color     String?
+  position  Float    @default(0)
   createdAt DateTime @default(now())
-  team      Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
-  tasks     Task[]
+
+  space Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  lists Project[]
+
+  @@index([spaceId])
+}
+
+/// Shown as a "List" in the app: tasks live here. Sits in a space, optionally inside a folder.
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  color       String   @default("#6366f1")
+  emoji       String?
+  description String?
+  spaceId     String
+  folderId    String?
+  position    Float    @default(0)
+  teamId      String?
+  archived    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  space       Space    @relation(fields: [spaceId], references: [id], onDelete: Restrict)
+  folder      Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  team        Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  tasks       Task[]
+
+  @@index([spaceId, folderId])
 }
 
 model Task {

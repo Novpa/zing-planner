@@ -22,11 +22,22 @@ async function main() {
     create: { id: "seed-team", name: "Product", members: { create: users.map((u) => ({ userId: u.id })) } },
   });
 
-  for (const [id, name, color] of [
-    ["seed-website", "Website Redesign", "#ec4899"],
-    ["seed-ops", "Internal Ops", "#f59e0b"],
-  ] as const) {
-    await prisma.project.upsert({ where: { id }, update: {}, create: { id, name, color, teamId: team.id } });
+  const space = await prisma.space.upsert({
+    where: { id: "seed-space" },
+    update: {},
+    create: { id: "seed-space", name: "Product", emoji: "🚀", color: "#6366f1", position: 1024 },
+  });
+  for (const [i, [id, name, color]] of (
+    [
+      ["seed-website", "Website Redesign", "#ec4899"],
+      ["seed-ops", "Internal Ops", "#f59e0b"],
+    ] as const
+  ).entries()) {
+    await prisma.project.upsert({
+      where: { id },
+      update: {},
+      create: { id, name, color, teamId: team.id, spaceId: space.id, position: (i + 1) * 1024 },
+    });
   }
 
   if ((await prisma.task.count()) === 0) await seedTasks(users.map((u) => u.id));

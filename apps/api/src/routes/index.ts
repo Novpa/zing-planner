@@ -8,6 +8,7 @@ import { integrationsRoutes } from "./integrations.routes";
 import { notificationsRoutes } from "./notifications.routes";
 import { projectsRoutes } from "./projects.routes";
 import { reportsRoutes } from "./reports.routes";
+import { foldersRoutes, spacesRoutes } from "./spaces.routes";
 import { tasksRoutes } from "./tasks.routes";
 import { timeEntriesRoutes } from "./time-entries.routes";
 import { usersRoutes } from "./users.routes";
@@ -17,6 +18,8 @@ export const apiRoutes = Router();
 
 apiRoutes.use("/auth", authRoutes);
 apiRoutes.use("/users", usersRoutes);
+apiRoutes.use("/spaces", spacesRoutes);
+apiRoutes.use("/folders", foldersRoutes);
 apiRoutes.use("/projects", projectsRoutes);
 apiRoutes.use("/tasks", tasksRoutes);
 apiRoutes.use("/events", eventsRoutes);

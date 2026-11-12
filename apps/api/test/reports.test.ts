@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
 import { capacityMinutes, summary } from "../src/services/reports.service";
-import { resetDb, signedIn } from "./helpers";
+import { resetDb, signedIn, spaceId } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -19,7 +19,7 @@ describe("summary", () => {
   it("buckets time by local day (splitting across midnight) and by project", async () => {
     const { user, agent } = await signedIn("u@x.io");
     await agent.patch("/api/v1/users/me").send({ timezone: "Asia/Jakarta" }); // UTC+7
-    const project = await prisma.project.create({ data: { name: "Web", color: "#2a78d6" } });
+    const project = await prisma.project.create({ data: { name: "Web", color: "#2a78d6", spaceId: await spaceId() } });
     const task = await prisma.task.create({ data: { title: "Build", creatorId: user.id, assigneeId: user.id, projectId: project.id } });
     await prisma.timeEntry.createMany({
       data: [

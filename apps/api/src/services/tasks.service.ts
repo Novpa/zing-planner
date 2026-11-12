@@ -6,6 +6,7 @@ import { HttpError, notFound } from "../lib/http";
 import type { AccessClaims } from "../lib/tokens";
 import { taskInclude, toTaskDTO, type TaskWithRelations } from "../mappers/task.mapper";
 import * as projectsService from "./projects.service";
+import { visibleSpaceWhere } from "./spaces.service";
 import * as remindersService from "./reminders.service";
 import { notify } from "./notifications.service";
 import { taskAssignedEmail } from "../emails/templates";
@@ -17,16 +18,20 @@ const LIST_LIMIT = 500;
 const orderBy = [{ position: "asc" }, { createdAt: "asc" }] satisfies Prisma.TaskOrderByWithRelationInput[];
 
 /**
- * Managers and admins see every task. Members see tasks assigned to or created by them,
- * plus every task in a project owned by a team they belong to.
+ * Admins see every task. Everyone sees tasks assigned to or created by them, and every task in a
+ * list in a space they can see (public spaces, or private ones they're a member of). Tasks outside
+ * any list are personal: managers see them all, members only their own (and their teams' lists).
  */
 export function visibleWhere(auth: AccessClaims): Prisma.TaskWhereInput {
-  if (auth.role !== "MEMBER") return {};
+  if (auth.role === "ADMIN") return {};
   return {
     OR: [
       { assigneeId: auth.sub },
       { creatorId: auth.sub },
-      { project: { team: { members: { some: { userId: auth.sub } } } } },
+      { project: { space: visibleSpaceWhere(auth) } },
+      ...(auth.role === "MANAGER"
+        ? [{ projectId: null }]
+        : [{ project: { team: { members: { some: { userId: auth.sub } } } } }]),
     ],
   };
 }
@@ -105,7 +110,7 @@ export async function create(auth: AccessClaims, input: CreateTaskInput): Promis
     if (parent.parentId) throw new HttpError(400, "Subtasks can't have their own subtasks", "nested_subtask");
     projectId = parent.projectId; // subtasks always live in their parent's project
   } else {
-    await projectsService.assertUsable(projectId);
+    await projectsService.assertUsable(auth, projectId);
   }
   await assertAssignable(input.assigneeId);
 
@@ -144,7 +149,7 @@ export async function update(auth: AccessClaims, id: string, input: UpdateTaskIn
   const existing = await findVisible(auth, id);
   const isSubtask = !!existing.parentId;
 
-  if (input.projectId !== undefined && !isSubtask) await projectsService.assertUsable(input.projectId);
+  if (input.projectId !== undefined && !isSubtask) await projectsService.assertUsable(auth, input.projectId);
   if (input.assigneeId !== undefined) await assertAssignable(input.assigneeId);
 
   const data: Prisma.TaskUncheckedUpdateInput = { ...input };

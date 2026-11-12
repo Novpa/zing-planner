@@ -8,6 +8,7 @@ import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
 import { useTasks } from "@/lib/tasks";
 import { useChannels, useOpenDm } from "@/lib/chat";
+import { allLists, useSpaces } from "@/lib/spaces";
 import { useCurrentTimer, useStartTimer, useStopTimer } from "@/lib/time";
 import { navFor } from "@/lib/nav";
 import { Avatar } from "./ui";
@@ -27,6 +28,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const { data: me } = useMe();
   const { data: users = [] } = useUsers();
   const { data: channels = [] } = useChannels();
+  const { data: spaces = [] } = useSpaces();
   const { data: running } = useCurrentTimer();
   const { data: tasks = [] } = useTasks(debounced.length >= 2 ? { q: debounced, status: "TODO,IN_PROGRESS" } : { assigneeId: "me", status: "IN_PROGRESS" });
   const { openQuickAdd } = useQuickAdd();
@@ -117,6 +119,21 @@ function Palette({ onClose }: { onClose: () => void }) {
               </Command.Item>
             ))}
           </Command.Group>
+          {spaces.length > 0 && (
+            <Command.Group heading="Spaces & lists">
+              {spaces.map((s) => (
+                <Command.Item key={s.id} value={`space ${s.name}`} onSelect={run(() => router.push(`/spaces/${s.id}`))}>
+                  <span className="w-4 text-center" aria-hidden>{s.emoji}</span> {s.name}
+                </Command.Item>
+              ))}
+              {allLists(spaces).map((p) => (
+                <Command.Item key={p.list.id} value={`list ${p.space.name} ${p.folder?.name ?? ""} ${p.list.name}`} onSelect={run(() => router.push(`/lists/${p.list.id}`))}>
+                  <span className="w-4 text-center" aria-hidden>{p.list.emoji ?? "•"}</span> {p.list.name}
+                  <span className="ml-auto text-xs text-muted">{p.folder ? `${p.space.name} › ${p.folder.name}` : p.space.name}</span>
+                </Command.Item>
+              ))}
+            </Command.Group>
+          )}
 
           {tasks.length > 0 && (
             <Command.Group heading={debounced.length >= 2 ? "Tasks" : "In progress"}>

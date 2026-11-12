@@ -9,19 +9,14 @@ import { useUsers } from "@/lib/users";
 import { useBrowseChannels, useChannels, useCreateChannel, useJoinChannel, useOpenDm, usePresence } from "@/lib/chat";
 import { cn } from "@/lib/cn";
 import { Avatar, Button, Input, Label } from "@/components/ui";
+import { Modal } from "@/components/modal";
 
+/** The shared Modal: focus trap, Escape, and a backdrop that absorbs the click that closes it. */
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[15vh]"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-    >
-      <div className="w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-2xl" role="dialog" aria-label={title}>
-        <h2 className="mb-4 font-semibold">{title}</h2>
-        {children}
-      </div>
-    </div>
+    <Modal title={title} onClose={onClose} className="max-w-md">
+      <div className="px-4 pb-4 pt-3">{children}</div>
+    </Modal>
   );
 }
 
