@@ -8,8 +8,11 @@ function readPrivateKey(): string | undefined {
     try {
       return fs.readFileSync(file, "utf8");
     } catch {
-      console.warn(`[calls] JAAS_PRIVATE_KEY_FILE not found at ${file}: video calls are disabled`);
-      return undefined;
+      if (!process.env.JAAS_PRIVATE_KEY) {
+        console.warn(`[calls] JAAS_PRIVATE_KEY_FILE not found at ${file}: video calls are disabled`);
+        return undefined;
+      }
+      console.warn(`[calls] JAAS_PRIVATE_KEY_FILE not found at ${file}: using JAAS_PRIVATE_KEY instead`);
     }
   }
   return process.env.JAAS_PRIVATE_KEY?.replace(/\\n/g, "\n") || undefined;

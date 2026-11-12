@@ -1,4 +1,10 @@
-import { ApiError, GoogleGenAI, type Content, type FunctionDeclaration, type Part } from "@google/genai";
+import {
+  ApiError,
+  GoogleGenAI,
+  type Content,
+  type FunctionDeclaration,
+  type Part,
+} from "@google/genai";
 import { env } from "./env";
 
 export type { Content, FunctionDeclaration, Part };
@@ -48,16 +54,26 @@ class GeminiClient implements LlmClient {
     return this.lastUsed;
   }
 
-  async *stream({ system, contents, tools, signal }: LlmRequest): AsyncIterable<Part[]> {
+  async *stream({
+    system,
+    contents,
+    tools,
+    signal,
+  }: LlmRequest): AsyncIterable<Part[]> {
     const now = Date.now();
-    const healthy = this.models.filter((m) => (this.coolingUntil.get(m) ?? 0) < now);
+    const healthy = this.models.filter(
+      (m) => (this.coolingUntil.get(m) ?? 0) < now,
+    );
     const candidates = healthy.length ? healthy : this.models; // everything cooling: try anyway
 
     for (const model of candidates) {
       const controller = new AbortController();
       const onAbort = () => controller.abort();
       signal?.addEventListener("abort", onAbort);
-      const firstChunk = setTimeout(() => controller.abort(), FIRST_CHUNK_TIMEOUT_MS);
+      const firstChunk = setTimeout(
+        () => controller.abort(),
+        FIRST_CHUNK_TIMEOUT_MS,
+      );
       const overall = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
       let started = false;
       try {
@@ -84,10 +100,20 @@ class GeminiClient implements LlmClient {
         return;
       } catch (err) {
         if (signal?.aborted) throw err; // the user pressed stop
-        const reason = err instanceof ApiError ? `${err.status}` : controller.signal.aborted ? "timeout" : String(err);
-        console.warn(`[assistant] ${model} failed (${reason})${started ? " mid-answer" : ", trying next model"}`);
+        const reason =
+          err instanceof ApiError
+            ? `${err.status}`
+            : controller.signal.aborted
+              ? "timeout"
+              : String(err);
+        console.warn(
+          `[assistant] ${model} failed (${reason})${started ? " mid-answer" : ", trying next model"}`,
+        );
         const rateLimited = err instanceof ApiError && err.status === 429;
-        this.coolingUntil.set(model, Date.now() + (rateLimited ? RATE_LIMIT_COOL_DOWN_MS : COOL_DOWN_MS));
+        this.coolingUntil.set(
+          model,
+          Date.now() + (rateLimited ? RATE_LIMIT_COOL_DOWN_MS : COOL_DOWN_MS),
+        );
         if (started) break; // can't switch models halfway through an answer
       } finally {
         clearTimeout(firstChunk);
@@ -95,7 +121,9 @@ class GeminiClient implements LlmClient {
         signal?.removeEventListener("abort", onAbort);
       }
     }
-    throw new LlmUnavailableError("The assistant is busy right now. Please try again in a moment.");
+    throw new LlmUnavailableError(
+      "The assistant is busy right now. Please try again in a moment.",
+    );
   }
 }
 

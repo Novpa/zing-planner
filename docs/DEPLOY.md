@@ -10,7 +10,7 @@ Orbit has two halves that need different kinds of hosting:
 
 ```
                 ┌──────────────── Vercel ────────────────┐
- Browser ──────▶│  orbit-gaynav.vercel.app (website)     │
+ Browser ──────▶│  orbit.gaynav.com (website)            │
    │            │  /api/*  ──forwards to──┐              │
    │            └─────────────────────────┼──────────────┘
    │                                      ▼
@@ -188,7 +188,7 @@ Still on that screen, open **Environment Variables** and add both, using your **
 No trailing slash. Click **Deploy**.
 
 ### Step 11. Get the website address
-When the build finishes, Vercel shows your site, e.g. **`https://orbit-gaynav.vercel.app`**.
+When the build finishes, Vercel shows your site, e.g. **`https://orbit.gaynav.com`**.
 Copy it: this is your **Web URL**. (Use the main production domain, not the long preview URL with random letters.)
 
 ---
@@ -199,37 +199,64 @@ Copy it: this is your **Web URL**. (Use the main production domain, not the long
 Railway → **orbit-gaynav → Variables** → change `WEB_ORIGIN` to your **Web URL**, with no trailing slash:
 
 ```env
-WEB_ORIGIN=https://orbit-gaynav.vercel.app
-GOOGLE_WEBHOOK_BASE_URL=https://orbit-gaynav.vercel.app
+WEB_ORIGIN=https://orbit.gaynav.com
+GOOGLE_WEBHOOK_BASE_URL=https://orbit.gaynav.com
 ```
 
 `GOOGLE_WEBHOOK_BASE_URL` makes Google send calendar changes instantly instead of every 2 minutes.
 Save; Railway redeploys (about 1 minute).
 
 ### Step 13. Create your admin account
-The production database starts **empty**. Don't run the demo seed there, because it creates accounts with the password `password123`.
+The production database starts **empty**. The demo accounts (`admin@orbit.local`) exist only on your Mac.
+Don't run the demo seed in production, because it creates accounts with the password `password123`.
+
+**13a. One-time setup on your Mac**
 
 ```bash
+brew install railway                 # the Railway command-line tool
 cd ~/Documents/gaynav/orbit
-railway login
-railway link          # choose your workspace → the project → the orbit-gaynav service
-railway ssh           # opens a shell inside the running API container
+railway login                        # approve in the browser window that opens
+railway link                         # workspace → your project → production → the API service (not Postgres/Redis)
+railway status                       # should show your project and the production environment
 ```
 
-Inside that shell:
+**13b. Create the admin on the server** (one command; use your own email and name):
 
 ```bash
-npm run create-admin -w @orbit/api -- you@yourdomain.com "Your Name"
-exit
+railway ssh -s "@orbit/api" -- npm run create-admin -w @orbit/api -- dev@gaynav.com "'Novpa Rodriguez'"
 ```
 
-It prints a link like `https://orbit-gaynav.vercel.app/invite/…`. Open it **within 7 days** and set your password.
+- `railway ssh -s "@orbit/api"` connects to the API service. If your service has a different name on the Railway
+  canvas, use that name instead.
+- Everything after the first `--` runs **on the Railway server**, not on your Mac.
+- The name has double *and* single quotes so it arrives on the server as one name.
+
+**13c. Check where it ran.** The printed link tells you:
+
+| Link starts with | Meaning |
+|---|---|
+| `https://orbit.gaynav.com/invite/…` | ✅ Production. Open it **within 7 days**, set your password, done. |
+| `http://localhost:3100/invite/…` | ❌ It ran on your Mac (local database). Run the 13b command again, the whole line exactly as written. |
+
+> **Common mistake:** running `npm run create-admin …` on its own after `railway link`. `railway link` only selects
+> the project; it doesn't move your terminal to the server. Without `railway ssh … --` in front, the command uses
+> your local `.env` and local database, and prints a `localhost` link. That's harmless, but production is unchanged.
+
+**13d. Log in** at **https://orbit.gaynav.com/login** with that email and the password you set.
+
+If something goes wrong:
+- *"already exists and has a password"*: the account is already set up. Just log in.
+- **Forgot the password** (or the link expired): get a new set-password link for any existing account. This also signs that account out everywhere:
+  ```bash
+  railway ssh -s "@orbit/api" -- npm run create-admin -w @orbit/api -- dev@gaynav.com --reset
+  ```
+- `railway ssh` errors like "service not found": run `railway link` again and choose the API service.
 
 ### Step 14. Google Calendar sign-in
 Google Cloud Console → **APIs & Services → Credentials** → your OAuth client → add (keep the localhost entries for development):
 
-- **Authorized JavaScript origins:** `https://orbit-gaynav.vercel.app`
-- **Authorized redirect URIs:** `https://orbit-gaynav.vercel.app/api/v1/integrations/google/callback`
+- **Authorized JavaScript origins:** `https://orbit.gaynav.com`
+- **Authorized redirect URIs:** `https://orbit.gaynav.com/api/v1/integrations/google/callback`
 
 Save. Changes can take a few minutes to apply.
 
