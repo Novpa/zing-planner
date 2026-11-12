@@ -1,0 +1,69 @@
+# Checks every push, and deploys the website to Vercel from `main` using the Vercel CLI + a token.
+# CLI deploys don't check the commit author, so pushes from any GitHub account deploy without
+# that account needing a (paid) seat on the Vercel team. The API deploys itself from Railway's
+# own GitHub integration.
+name: CI & deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, lint & tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: orbit
+          POSTGRES_PASSWORD: orbit
+          POSTGRES_DB: orbit_test
+        ports: ["5440:5432"] # the API's vitest config expects localhost:5440/orbit_test
+        options: >-
+          --health-cmd "pg_isready -U orbit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint -w @orbit/web
+      - run: npm run test -w @orbit/web
+      - run: npm run test -w @orbit/api
+        env:
+          JWT_ACCESS_SECRET: ci-access
+          JWT_REFRESH_SECRET: ci-refresh
+
+  deploy-web:
+    name: Deploy website to Vercel
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://orbit.gaynav.com
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm i -g vercel@latest
+      # Pulls the project's settings and environment variables (API_URL, NEXT_PUBLIC_SOCKET_URL) from Vercel.
+      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}

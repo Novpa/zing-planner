@@ -193,6 +193,40 @@ Copy it: this is your **Web URL**. (Use the main production domain, not the long
 
 ---
 
+## Part 2b: Deploy the website from GitHub Actions (no extra Vercel seats)
+
+Vercel's own Git integration requires every **commit author** to be a member of the Vercel team, and
+Pro charges per member. Deploying from GitHub Actions with the Vercel CLI and a token avoids that:
+the CLI never looks at who made the commit. The workflow is in `.github/workflows/deploy.yml`:
+every push runs typecheck, lint and all tests; pushes to `main` that pass are then built and
+deployed to production.
+
+**One-time setup (about 5 minutes):**
+
+1. **Stop Vercel deploying on its own.** Vercel → project → **Settings → Git → Disconnect** (otherwise
+   both would deploy, and the Git one fails for non-member authors).
+2. **Get the three values** the workflow needs:
+   - **Token:** Vercel → avatar (top right) → **Account Settings → Tokens → Create**. Name it
+     `github-actions`, scope: your team, expiry: no expiry (or a year). Copy it once; it isn't shown again.
+   - **Team (org) ID:** Vercel → team **Settings → General → Team ID**.
+   - **Project ID:** Vercel → project → **Settings → General → Project ID**.
+3. **Add them to GitHub:** repo → **Settings → Secrets and variables → Actions → New repository secret**, three times:
+
+   | Name | Value |
+   |---|---|
+   | `VERCEL_TOKEN` | the token |
+   | `VERCEL_ORG_ID` | the Team ID (starts with `team_`) |
+   | `VERCEL_PROJECT_ID` | the Project ID (starts with `prj_`) |
+
+4. **Push to `main`.** GitHub → **Actions** shows "CI & deploy". The deploy step prints the production URL.
+
+Notes:
+- The website's environment variables (`API_URL`, `NEXT_PUBLIC_SOCKET_URL`) still live in Vercel's
+  project settings; the workflow pulls them with `vercel pull`.
+- Pull requests run the checks only. To also get preview URLs for PRs, add a second deploy job
+  without `--prod` guarded by `github.event_name == 'pull_request'`.
+- Railway keeps deploying the API from its own GitHub integration; it has no per-author rule.
+
 ## Part 3: Connect everything
 
 ### Step 12. Tell the API where the website is
@@ -317,6 +351,8 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 
 | Symptom | Likely cause → fix |
 |---|---|
+| GitHub Actions: `Error: No existing credentials found` or `Project not found` | One of the three secrets is missing or wrong (Step 3 of Part 2b). The Team ID starts with `team_`, the Project ID with `prj_`. |
+| GitHub Actions deploy step fails but `vercel build` passed | The token's scope must be the **team** that owns the project, not your personal account. Create a new token with the team selected. |
 | Vercel: `npm error Tracker "idealTree" already exists` | Vercel ran its default monorepo install. `apps/web/vercel.json` sets the install to `cd ../.. && npm ci`; make sure it's pushed, and that no Install Command override in Vercel → Settings replaces it. |
 | Railway log: `node: .env: not found` | Railway is using an old start command. Set **Custom Start Command** to `npm run start:prod -w @orbit/api` (Step 4) and keep **Root Directory** empty. |
 | Railway log: `Missing env var JWT_ACCESS_SECRET` | Variables not saved, or saved on the wrong service. Add them to **orbit-gaynav** (Step 7). |

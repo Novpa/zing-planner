@@ -13,3 +13,6 @@ storage
 apps/api/secrets/
 *.pk
 *.pem
+
+# Vercel CLI link/pull output
+.vercel
