@@ -18,6 +18,12 @@ function readPrivateKey(): string | undefined {
   return process.env.JAAS_PRIVATE_KEY?.replace(/\\n/g, "\n") || undefined;
 }
 
+/** URL settings pasted into dashboards often carry stray spaces or a trailing slash. */
+function url(value: string | undefined): string | undefined {
+  const v = value?.trim().replace(/\/+$/, "");
+  return v || undefined;
+}
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing env var ${name}`);
@@ -26,7 +32,7 @@ function required(name: string): string {
 
 export const env = {
   port: Number(process.env.PORT ?? 4100),
-  webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3100",
+  webOrigin: url(process.env.WEB_ORIGIN) ?? "http://localhost:3100",
   jwtAccessSecret: required("JWT_ACCESS_SECRET"),
   jwtRefreshSecret: required("JWT_REFRESH_SECRET"),
   isProd: process.env.NODE_ENV === "production",
@@ -47,7 +53,7 @@ export const env = {
   googleClientId: process.env.GOOGLE_CLIENT_ID || undefined,
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || undefined,
   /** Public HTTPS origin Google can reach for push notifications; without it Orbit polls. */
-  googleWebhookBaseUrl: process.env.GOOGLE_WEBHOOK_BASE_URL || undefined,
+  googleWebhookBaseUrl: url(process.env.GOOGLE_WEBHOOK_BASE_URL),
   /** 32-byte key (base64) for encrypting third-party tokens at rest. */
   tokenEncryptionKey: process.env.TOKEN_ENCRYPTION_KEY || undefined,
   /** 8x8 Jitsi-as-a-Service video calls; hidden until all three are set. */
