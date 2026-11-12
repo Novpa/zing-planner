@@ -309,6 +309,7 @@ function TaskEditor({ task }: { task: TaskDetailDTO }) {
 export function TaskDrawer() {
   const { openTaskId, openTask } = useOpenTask();
   const { data: task, isLoading, error } = useTask(openTaskId);
+  const panel = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!openTaskId) return;
@@ -316,14 +317,28 @@ export function TaskDrawer() {
       const el = e.target as HTMLElement;
       if (e.key === "Escape" && !["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) openTask(null);
     };
+    // Clicking outside closes the drawer. Dialogs and the assistant panel sit above it and don't count,
+    // and clicking another task row simply opens that task instead.
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const target = e.target as HTMLElement | null;
+      if (!target || panel.current?.contains(target)) return;
+      if (target.closest('[role="dialog"], [aria-label="Orbit assistant"]')) return;
+      openTask(null);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
   }, [openTaskId, openTask]);
 
   if (!openTaskId) return null;
 
   return (
     <aside
+      ref={panel}
       className="fixed inset-y-0 right-0 z-40 flex w-[460px] max-w-full flex-col border-l border-border bg-surface shadow-2xl animate-slide-in"
       aria-label="Task details"
     >

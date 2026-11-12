@@ -133,6 +133,7 @@ export const Composer = forwardRef<
           value={text}
           placeholder={placeholder}
           aria-label="Message"
+          onBlur={() => setQuery(null)}
           onChange={(e) => {
             setText(e.target.value);
             updateQuery(e.target.value, e.target.selectionStart);

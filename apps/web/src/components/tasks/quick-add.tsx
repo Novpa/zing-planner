@@ -109,6 +109,7 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const openQuickAdd = useCallback(() => setOpen(true), []);
   const backdrop = useRef<HTMLDivElement>(null);
+  const pressedBackdrop = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -126,8 +127,17 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
       {open && (
         <div
           ref={backdrop}
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[18vh] backdrop-blur-[2px]"
-          onMouseDown={(e) => e.target === backdrop.current && setOpen(false)}
+          role="dialog"
+          aria-label="Add a task"
+          className="fixed inset-0 z-[70] flex items-start justify-center bg-black/30 px-4 pt-[18vh] backdrop-blur-[2px]"
+          // Close on a full click on the backdrop (not mousedown), so the click can't fall through to the page.
+          onMouseDown={(e) => {
+            pressedBackdrop.current = e.target === backdrop.current;
+          }}
+          onClick={(e) => {
+            if (pressedBackdrop.current && e.target === backdrop.current) setOpen(false);
+            pressedBackdrop.current = false;
+          }}
         >
           <div className="w-full max-w-xl">
             <QuickAddInput autoFocus className="shadow-2xl" onCreated={() => setOpen(false)} onCancel={() => setOpen(false)} />
