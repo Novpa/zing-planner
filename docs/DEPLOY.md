@@ -290,6 +290,7 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 
 | Symptom | Likely cause → fix |
 |---|---|
+| Vercel: `npm error Tracker "idealTree" already exists` | Vercel ran its default monorepo install. `apps/web/vercel.json` sets the install to `cd ../.. && npm ci`; make sure it's pushed, and that no Install Command override in Vercel → Settings replaces it. |
 | Railway log: `node: .env: not found` | Railway is using an old start command. Set **Custom Start Command** to `npm run start:prod -w @orbit/api` (Step 4) and keep **Root Directory** empty. |
 | Railway log: `Missing env var JWT_ACCESS_SECRET` | Variables not saved, or saved on the wrong service. Add them to **orbit-gaynav** (Step 7). |
 | Railway log: `Can't reach database server` | `DATABASE_URL` reference name doesn't match the Postgres box name, or they're in different projects. Use `${{<exact box name>.DATABASE_URL}}`. |
