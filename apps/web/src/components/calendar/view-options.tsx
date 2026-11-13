@@ -54,7 +54,7 @@ export function ViewOptions({ className }: { className?: string }) {
           <Segmented<CalendarDensity>
             legend="Block size"
             value={prefs.density}
-            onChange={(density) => update({ density })}
+            onChange={(density) => update({ density, zoom: undefined })}
             options={[
               { value: "compact", label: "Compact" },
               { value: "comfortable", label: "Comfortable" },

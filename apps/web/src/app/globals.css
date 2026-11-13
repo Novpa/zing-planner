@@ -102,15 +102,9 @@ body {
 .fc .fc-day-today .fc-daygrid-day-number {
   color: var(--accent);
 }
-/* Block size (Calendar → View): slot height and text size */
+/* Zoom (−/+, ⌘+scroll, pinch) sets the slot height; block size (Calendar → View) sets the text size */
 .fc .fc-timegrid-slot {
-  height: 2.5rem;
-}
-.fc-density-compact .fc .fc-timegrid-slot {
-  height: 1.75rem;
-}
-.fc-density-spacious .fc .fc-timegrid-slot {
-  height: 3.5rem;
+  height: var(--slot-h, 2.5rem);
 }
 .fc-density-comfortable .fc,
 .fc-density-spacious .fc {

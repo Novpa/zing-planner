@@ -7,6 +7,7 @@ import { EVENT_COLORS, type EventColor, type EventDTO } from "@orbit/shared";
 import { useCreateEvent, useDeleteEvent, useUpdateEvent } from "@/lib/events";
 import { useCallsStatus, useStartCall } from "@/lib/calls";
 import { useMe } from "@/lib/auth";
+import { allLists, useSpaces } from "@/lib/spaces";
 import { StartCallButton } from "@/components/calls/call-button";
 import { useUpdateTask } from "@/lib/tasks";
 import { formatMinutes } from "@/lib/quick-add";
@@ -141,6 +142,34 @@ function WhenEditor({ value, onChange }: { value: When; onChange: (w: When) => v
   );
 }
 
+// ---------- "Add to list": the block becomes a task in that list
+
+function ListPicker({ value, onChange }: { value: string; onChange: (listId: string) => void }) {
+  const { data: spaces = [] } = useSpaces();
+  const id = useId();
+  if (!spaces.length) return null;
+  return (
+    <div>
+      <Label htmlFor={id}>Add to list</Label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-sm">
+        <option value="">Don&apos;t add to a list (just a time block)</option>
+        {spaces.map((s) => (
+          <optgroup key={s.id} label={`${s.emoji} ${s.name}`}>
+            {allLists([s]).map((p) => (
+              <option key={p.list.id} value={p.list.id}>
+                {p.list.emoji ? `${p.list.emoji} ` : ""}
+                {p.folder ? `${p.folder.name} › ` : ""}
+                {p.list.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {value && <p className="mt-1 text-xs text-muted">Creates a task in this list, assigned to you, with this block&apos;s length as its estimate.</p>}
+    </div>
+  );
+}
+
 // ---------- Create / edit / view
 
 function BlockForm({
@@ -150,18 +179,22 @@ function BlockForm({
   onSubmit,
   onCancel,
   extra,
+  showList = false,
 }: {
   initial: { title: string; when: When; color: string | null };
   autoColor: string;
   submitLabel: string;
-  onSubmit: (v: { title: string; when: When; color: EventColor | null }) => void;
+  onSubmit: (v: { title: string; when: When; color: EventColor | null; listId: string | null }) => void;
   onCancel: () => void;
   extra?: React.ReactNode;
+  /** Offer "Add to list" (blocks that aren't a task yet). */
+  showList?: boolean;
 }) {
   const [title, setTitle] = useState(initial.title);
   const [when, setWhen] = useState(initial.when);
   const [color, setColor] = useState(initial.color as EventColor | null);
-  const dirty = title !== initial.title || color !== initial.color || +when.start !== +initial.when.start || +when.end !== +initial.when.end || when.allDay !== initial.when.allDay;
+  const [listId, setListId] = useState("");
+  const dirty = !!listId || title !== initial.title || color !== initial.color || +when.start !== +initial.when.start || +when.end !== +initial.when.end || when.allDay !== initial.when.allDay;
   const valid = !!title.trim() && when.end > when.start;
   const titleId = useId();
 
@@ -170,7 +203,7 @@ function BlockForm({
       className="space-y-5 px-5 pb-5 pt-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) onSubmit({ title: title.trim(), when, color });
+        if (valid) onSubmit({ title: title.trim(), when, color, listId: listId || null });
       }}
     >
       <div>
@@ -178,6 +211,7 @@ function BlockForm({
         <Input id={titleId} data-autofocus placeholder="e.g. Focus time" value={title} onChange={(e) => setTitle(e.target.value)} className="h-11 text-base" />
       </div>
       <WhenEditor value={when} onChange={setWhen} />
+      {showList && <ListPicker value={listId} onChange={setListId} />}
       <ColorPicker value={color} onChange={setColor} autoColor={autoColor} />
       {extra}
       <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
@@ -295,8 +329,9 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
       autoColor={autoColor}
       submitLabel="Save"
       onCancel={onClose}
-      onSubmit={({ title, when: w, color }) => {
-        update.mutate({ id: event.id, patch: { title, startAt: w.start, endAt: w.end, allDay: w.allDay, color } });
+      showList={!event.task}
+      onSubmit={({ title, when: w, color, listId }) => {
+        update.mutate({ id: event.id, patch: { title, startAt: w.start, endAt: w.end, allDay: w.allDay, color, ...(listId && { listId }) } });
         onClose();
       }}
       extra={
@@ -332,8 +367,9 @@ export function EventDialog({ state, onClose }: { state: EventDialogState | null
           autoColor={AUTO_COLOR}
           submitLabel="Create"
           onCancel={onClose}
-          onSubmit={({ title, when, color }) => {
-            create.mutate({ title, startAt: when.start, endAt: when.end, allDay: when.allDay, color });
+          showList
+          onSubmit={({ title, when, color, listId }) => {
+            create.mutate({ title, startAt: when.start, endAt: when.end, allDay: when.allDay, color, listId });
             onClose();
           }}
         />

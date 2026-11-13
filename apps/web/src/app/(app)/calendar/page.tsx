@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui";
 import { OrbitCalendar, useCalendarActions, useTaskDraggable, type CalendarView } from "@/components/calendar";
 import { ViewOptions } from "@/components/calendar/view-options";
+import { ZoomControl } from "@/components/calendar/zoom-control";
 import { useGoogleSyncOnView } from "@/lib/integrations";
 import { PriorityFlag } from "@/components/tasks/meta";
 
@@ -151,6 +152,7 @@ export default function CalendarPage() {
               </button>
             ))}
           </div>
+          {view !== "dayGridMonth" && <ZoomControl />}
           <ViewOptions />
           {!viewingOther && (
             <Button variant="ghost" className="h-8 px-2 max-lg:hidden" aria-label="Toggle unscheduled tasks" onClick={() => setTrayOpen((o) => !o)}>

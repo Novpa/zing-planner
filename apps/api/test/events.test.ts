@@ -109,4 +109,34 @@ describe("events", () => {
     const own = (await alice.agent.get(`/api/v1/events?${range(10, 11)}`).expect(200)).body.events;
     expect(own.map((e: { title: string }) => e.title).sort()).toEqual(["Design review", "Doctor"]);
   });
+
+  it("turns a block into a task in a list (on create or later), linked and estimated from its length", async () => {
+    const alice = await signedIn("alice@x.io");
+    const carol = await signedIn("carol@x.io");
+    const space = await prisma.space.create({ data: { name: "Work" } });
+    const list = await prisma.project.create({ data: { name: "Launch", spaceId: space.id } });
+
+    const created = (await alice.agent
+      .post("/api/v1/events")
+      .send({ title: "Write press release", startAt: at(10, 9), endAt: at(10, 10), listId: list.id })
+      .expect(201)).body.event;
+    expect(created.task).toMatchObject({ title: "Write press release", project: { id: list.id } });
+    const task = (await alice.agent.get(`/api/v1/tasks/${created.taskId}`).expect(200)).body.task;
+    expect(task).toMatchObject({ estimateMin: 60, assignee: { id: alice.user.id } });
+
+    // An existing plain block can be added later.
+    const plain = (await alice.agent.post("/api/v1/events").send({ title: "Prep slides", startAt: at(11, 14), endAt: at(11, 15) }).expect(201)).body.event;
+    expect(plain.task).toBeNull();
+    const linked = (await alice.agent.patch(`/api/v1/events/${plain.id}`).send({ listId: list.id }).expect(200)).body.event;
+    expect(linked.task).toMatchObject({ title: "Prep slides", project: { id: list.id } });
+    // Doing it again doesn't create a second task.
+    await alice.agent.patch(`/api/v1/events/${plain.id}`).send({ listId: list.id }).expect(200);
+    expect(await prisma.task.count({ where: { projectId: list.id } })).toBe(2);
+
+    // Lists in private spaces you're not in can't be used.
+    const secret = await prisma.space.create({ data: { name: "Secret", isPrivate: true, members: { create: [{ userId: alice.user.id }] } } });
+    const hidden = await prisma.project.create({ data: { name: "Hidden", spaceId: secret.id } });
+    await carol.agent.post("/api/v1/events").send({ title: "Sneak", startAt: at(12, 9), endAt: at(12, 10), listId: hidden.id }).expect(400);
+    expect(await prisma.event.count({ where: { title: "Sneak" } })).toBe(0);
+  });
 });

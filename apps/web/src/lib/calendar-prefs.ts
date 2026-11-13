@@ -7,7 +7,14 @@ export type CalendarEventStyle = "tinted" | "solid" | "outline";
 export interface CalendarPrefs {
   density: CalendarDensity;
   eventStyle: CalendarEventStyle;
+  /** Index into ZOOM_STEPS; unset = follow the block size. */
+  zoom?: number;
 }
+
+/** Height of a 30-minute slot at each zoom step (px). The three block sizes are steps 1–3. */
+export const ZOOM_STEPS = [20, 28, 40, 56, 80, 112] as const;
+const DENSITY_STEP: Record<CalendarDensity, number> = { compact: 1, comfortable: 2, spacious: 3 };
+export const zoomStep = (p: CalendarPrefs) => Math.min(ZOOM_STEPS.length - 1, Math.max(0, p.zoom ?? DENSITY_STEP[p.density]));
 
 const KEY = "orbit.calendar-prefs.v1";
 const DEFAULTS: CalendarPrefs = { density: "comfortable", eventStyle: "tinted" };

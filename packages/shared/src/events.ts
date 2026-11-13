@@ -36,14 +36,17 @@ const eventFields = z.object({
 const endAfterStart = (e: { startAt?: Date; endAt?: Date }) => !e.startAt || !e.endAt || e.endAt > e.startAt;
 const endAfterStartIssue = { message: "End must be after start", path: ["endAt"] };
 
+/** Add the block to a list: Orbit creates a task there (title, length as estimate, assigned to you) and links it. */
+const listId = z.string().min(1).nullish();
+
 /** A title is optional when scheduling a task: it defaults to the task's title. */
 export const createEventSchema = eventFields
-  .extend({ title: eventFields.shape.title.optional(), allDay: z.boolean().optional(), taskId: z.string().nullish(), color: eventColorSchema.nullish() })
+  .extend({ title: eventFields.shape.title.optional(), allDay: z.boolean().optional(), taskId: z.string().nullish(), color: eventColorSchema.nullish(), listId })
   .refine(endAfterStart, endAfterStartIssue)
   .refine((e) => e.title || e.taskId, { message: "Title is required", path: ["title"] });
 export type CreateEventInput = z.input<typeof createEventSchema>;
 
-export const updateEventSchema = eventFields.partial().refine(endAfterStart, endAfterStartIssue);
+export const updateEventSchema = eventFields.partial().extend({ listId }).refine(endAfterStart, endAfterStartIssue);
 export type UpdateEventInput = z.input<typeof updateEventSchema>;
 
 export const listEventsQuerySchema = z

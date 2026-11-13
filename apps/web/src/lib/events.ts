@@ -35,6 +35,7 @@ function invalidate(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ["events"] });
   qc.invalidateQueries({ queryKey: ["tasks"] }); // tasks show their next scheduled block
   qc.invalidateQueries({ queryKey: ["task"] });
+  qc.invalidateQueries({ queryKey: ["spaces"] }); // "Add to list" creates a task: list counts change
 }
 
 export function useCreateEvent() {

@@ -56,11 +56,25 @@ function assertEditable(event: { source: string }) {
   if (event.source === "google") throw new HttpError(409, "This event comes from Google Calendar. Change it there.", "external_event");
 }
 
-export async function create(auth: AccessClaims, input: CreateEventInput & { startAt: Date; endAt: Date }) {
+/** "Add to list": a block becomes planned work, i.e. a task in that list, scheduled by this block. */
+async function taskFromBlock(auth: AccessClaims, listId: string, block: { title: string; startAt: Date; endAt: Date; allDay: boolean }) {
+  const minutes = Math.round((block.endAt.getTime() - block.startAt.getTime()) / 60_000);
+  const task = await tasksService.create(auth, {
+    title: block.title,
+    projectId: listId,
+    assigneeId: auth.sub,
+    estimateMin: block.allDay ? null : Math.min(Math.max(minutes, 1), 24 * 60 * 7),
+  });
+  return task.id;
+}
+
+export async function create(auth: AccessClaims, { listId, ...input }: CreateEventInput & { startAt: Date; endAt: Date }) {
   let title = input.title;
   if (input.taskId) {
     const task = await tasksService.findVisible(auth, input.taskId);
     title ??= task.title;
+  } else if (listId) {
+    input.taskId = await taskFromBlock(auth, listId, { title: title!, startAt: input.startAt, endAt: input.endAt, allDay: input.allDay ?? false });
   }
   const event = await prisma.event.create({
     data: {
@@ -79,7 +93,7 @@ export async function create(auth: AccessClaims, input: CreateEventInput & { sta
   return toEventDTO(event);
 }
 
-export async function update(auth: AccessClaims, id: string, input: UpdateEventInput & { startAt?: Date; endAt?: Date }) {
+export async function update(auth: AccessClaims, id: string, { listId, ...input }: UpdateEventInput & { startAt?: Date; endAt?: Date }) {
   const existing = await findOwned(auth, id);
   assertEditable(existing);
   // Validate the merged range: a PATCH may move only one end.
@@ -87,6 +101,10 @@ export async function update(auth: AccessClaims, id: string, input: UpdateEventI
   const endAt = input.endAt ?? existing.endAt;
   if (endAt <= startAt) throw new HttpError(400, "End must be after start", "invalid_range");
   if (input.taskId) await tasksService.findVisible(auth, input.taskId);
+  if (listId && !input.taskId && !existing.taskId) {
+    const allDay = input.allDay ?? existing.allDay;
+    input.taskId = await taskFromBlock(auth, listId, { title: input.title ?? existing.title, startAt, endAt, allDay });
+  }
 
   const event = await prisma.event.update({ where: { id }, data: input, include: eventInclude });
   await remindersService.syncEventReminder(event);

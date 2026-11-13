@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -8,7 +8,7 @@ import interactionPlugin from "@fullcalendar/interaction";
 import type { DatesSetArg, EventChangeArg, EventClickArg, EventContentArg, EventInput } from "@fullcalendar/core";
 import type { DropArg } from "@fullcalendar/interaction";
 import type { EventDTO } from "@orbit/shared";
-import { useCalendarPrefs, type CalendarEventStyle } from "@/lib/calendar-prefs";
+import { ZOOM_STEPS, zoomStep, useCalendarPrefs, type CalendarEventStyle } from "@/lib/calendar-prefs";
 import { cn } from "@/lib/cn";
 
 export type CalendarView = "timeGridDay" | "timeGridWeek" | "dayGridMonth";
@@ -86,6 +86,9 @@ function renderEvent(arg: EventContentArg) {
   );
 }
 
+/** A point in the day grid: its position as a fraction of the grid, and where it sits on screen. */
+type Anchor = { ratio: number; offset: number };
+
 export interface OrbitCalendarProps {
   view: CalendarView;
   /** Any date inside the range to show; navigation is controlled by changing this. */
@@ -151,13 +154,76 @@ export function OrbitCalendar({
     onTaskDrop?.(taskId, { start, end, allDay: info.allDay });
   }
 
-  // Block size changes slot height (CSS); FullCalendar re-measures after the class changes.
+  // ── Zoom: the slot height comes from the zoom step. While zooming, keep the same moment of the day in
+  // view: the time under the pointer for ⌘/Ctrl+scroll and pinch, the middle of the view otherwise (−/+).
+  const step = zoomStep(prefs);
+  const [, updatePrefs] = useCalendarPrefs();
+  const box = useRef<HTMLDivElement>(null);
+  const stepRef = useRef(step);
+  const pointerAnchor = useRef<Anchor | null>(null);
+  const centerAnchor = useRef<Anchor | null>(null);
+  const scroller = useCallback(() => box.current?.querySelector(".fc-timegrid-body")?.closest<HTMLElement>(".fc-scroller") ?? null, []);
+
   useEffect(() => {
-    queueMicrotask(() => ref.current?.getApi().updateSize());
-  }, [prefs.density]);
+    stepRef.current = step;
+  }, [step]);
+
+  // Track the middle of the view as it scrolls, so a −/+ click can keep it in place.
+  useEffect(() => {
+    const el = scroller();
+    if (!el) return;
+    const track = () => {
+      centerAnchor.current = { ratio: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight, offset: el.clientHeight / 2 };
+    };
+    track();
+    el.addEventListener("scroll", track, { passive: true });
+    return () => el.removeEventListener("scroll", track);
+  }, [view, scroller]);
+
+  // ⌘/Ctrl + scroll wheel, and trackpad pinch (which browsers report as ctrl + wheel).
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let acc = 0;
+    const onWheel = (e: WheelEvent) => {
+      const grid = scroller();
+      if (!(e.ctrlKey || e.metaKey) || !grid) return;
+      e.preventDefault();
+      acc += e.deltaY;
+      if (Math.abs(acc) < 40) return;
+      const next = Math.min(ZOOM_STEPS.length - 1, Math.max(0, stepRef.current + (acc < 0 ? 1 : -1)));
+      acc = 0;
+      if (next === stepRef.current) return;
+      const offset = e.clientY - grid.getBoundingClientRect().top;
+      pointerAnchor.current = { ratio: (grid.scrollTop + offset) / grid.scrollHeight, offset };
+      updatePrefs({ zoom: next });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [updatePrefs, scroller]);
+
+  // After the slot height changes: let FullCalendar re-measure, then restore the anchored time.
+  const firstLayout = useRef(true);
+  useEffect(() => {
+    if (firstLayout.current) {
+      firstLayout.current = false;
+      return;
+    }
+    const a = pointerAnchor.current ?? centerAnchor.current;
+    pointerAnchor.current = null;
+    queueMicrotask(() => {
+      ref.current?.getApi().updateSize();
+      const el = scroller();
+      if (el && a) el.scrollTop = a.ratio * el.scrollHeight - a.offset;
+    });
+  }, [step, prefs.density, scroller]);
 
   return (
-    <div className={cn("h-full", `fc-density-${prefs.density}`, `fc-style-${prefs.eventStyle}`)}>
+    <div
+      ref={box}
+      className={cn("h-full", `fc-density-${prefs.density}`, `fc-style-${prefs.eventStyle}`)}
+      style={{ ["--slot-h" as string]: `${ZOOM_STEPS[step]}px` }}
+    >
     <FullCalendar
       ref={ref}
       plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
