@@ -1,21 +1,23 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { CreateEventInput, EventDTO, TaskDTO, UpdateEventInput } from "@orbit/shared";
+import type { CreateEventInput, EventDTO, MeDTO, TaskDTO, UpdateEventInput } from "@orbit/shared";
 import { api } from "./api";
 
 export interface EventRange {
   from: Date;
   to: Date;
   userId?: string;
+  /** Everyone's calendars together (managers/admins). */
+  team?: boolean;
 }
 
 export function useEvents(range: EventRange | null) {
-  const key = range && { from: range.from.toISOString(), to: range.to.toISOString(), userId: range.userId };
+  const key = range && { from: range.from.toISOString(), to: range.to.toISOString(), userId: range.userId, team: range.team };
   return useQuery({
     queryKey: ["events", key],
     queryFn: () => {
-      const qs = new URLSearchParams({ from: key!.from, to: key!.to, ...(key!.userId && { userId: key!.userId }) });
+      const qs = new URLSearchParams({ from: key!.from, to: key!.to, ...(key!.userId && { userId: key!.userId }), ...(key!.team && { team: "1" }) });
       return api<{ events: EventDTO[] }>(`/events?${qs}`).then((r) => r.events);
     },
     enabled: !!range,
@@ -45,6 +47,7 @@ export function useCreateEvent() {
       const task = input.taskId
         ? qc.getQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }).flatMap(([, l]) => l ?? []).find((t) => t.id === input.taskId)
         : undefined;
+      const me = qc.getQueryData<MeDTO>(["me"]);
       const temp: EventDTO = {
         id: `temp-${Date.now()}`,
         title: input.title ?? task?.title ?? "",
@@ -52,7 +55,9 @@ export function useCreateEvent() {
         endAt: toISO(input.endAt as Date)!,
         allDay: input.allDay ?? false,
         color: input.color ?? null,
-        ownerId: "",
+        ownerId: me?.id ?? "",
+        owner: { id: me?.id ?? "", name: me?.name ?? "", avatarColor: me?.avatarColor ?? "#6366f1" },
+        busy: false,
         source: "orbit",
         externalUrl: null,
         taskId: input.taskId ?? null,

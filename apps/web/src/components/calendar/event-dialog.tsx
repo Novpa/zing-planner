@@ -11,7 +11,7 @@ import { StartCallButton } from "@/components/calls/call-button";
 import { useUpdateTask } from "@/lib/tasks";
 import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
-import { Button, Input, Label } from "@/components/ui";
+import { Avatar, Button, Input, Label } from "@/components/ui";
 import { Modal } from "@/components/modal";
 import { StatusCheckbox } from "@/components/tasks/status-checkbox";
 import { useOpenTask } from "@/components/tasks/use-open-task";
@@ -254,6 +254,7 @@ function EventCallRow({ event, onClose }: { event: EventDTO; onClose: () => void
 }
 
 function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: boolean; onClose: () => void }) {
+  const { data: me } = useMe();
   const update = useUpdateEvent();
   const remove = useDeleteEvent();
   const autoColor = event.task?.project?.color ?? AUTO_COLOR;
@@ -266,11 +267,20 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
           <span className="size-3 shrink-0 rounded-full" style={{ background: event.color ?? (event.source === "google" ? "#64748b" : autoColor) }} aria-hidden />
           <Clock className="size-4" aria-hidden /> {formatRange(when.start, when.end, when.allDay)}
         </p>
+        {event.ownerId !== me?.id && (
+          <p className="flex items-center gap-2 text-sm">
+            <Avatar name={event.owner.name} color={event.owner.avatarColor} size={22} />
+            <span>
+              On <strong>{event.owner.name}</strong>&apos;s calendar
+              {event.busy && <span className="block text-xs text-muted">Private event: only the time is shared.</span>}
+            </span>
+          </p>
+        )}
         <TaskCard event={event} onClose={onClose} readOnly />
         <ExternalLinkRow event={event} />
         <EventCallRow event={event} onClose={onClose} />
         <div className="flex items-center justify-between border-t border-border pt-4">
-          <span className="text-xs text-muted">{event.source === "google" ? "From Google Calendar · edit it there" : "View only"}</span>
+          <span className="text-xs text-muted">{event.busy ? "View only" : event.source === "google" ? "From Google Calendar · edit it there" : "View only"}</span>
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>

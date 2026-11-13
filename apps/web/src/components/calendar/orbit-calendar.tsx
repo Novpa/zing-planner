@@ -34,9 +34,10 @@ function readableOn(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#111111" : "#ffffff";
 }
 
-function toCalendarEvent(e: EventDTO, editable: boolean, style: CalendarEventStyle): EventInput {
+function toCalendarEvent(e: EventDTO, editable: boolean, style: CalendarEventStyle, byPerson: boolean): EventInput {
   const external = e.source === "google";
-  const color = e.color ?? (external ? EXTERNAL_COLOR : (e.task?.project?.color ?? DEFAULT_COLOR));
+  // Team view: one color per person, so you can tell whose block is whose.
+  const color = byPerson ? e.owner.avatarColor : (e.color ?? (external ? EXTERNAL_COLOR : (e.task?.project?.color ?? DEFAULT_COLOR)));
   const isTemp = e.id.startsWith("temp-");
   const look =
     style === "solid"
@@ -52,8 +53,8 @@ function toCalendarEvent(e: EventDTO, editable: boolean, style: CalendarEventSty
     allDay: e.allDay,
     editable: editable && !isTemp && !external,
     ...look,
-    classNames: [e.task ? "is-task" : "", e.task?.status === "DONE" ? "is-done" : "", isTemp ? "is-pending" : "", external ? "is-external" : ""].filter(Boolean),
-    extendedProps: { dto: e },
+    classNames: [e.task ? "is-task" : "", e.task?.status === "DONE" ? "is-done" : "", isTemp ? "is-pending" : "", external ? "is-external" : "", e.busy ? "is-busy" : ""].filter(Boolean),
+    extendedProps: { dto: e, who: byPerson ? e.owner.name.split(" ")[0] : null },
   };
 }
 
@@ -66,9 +67,11 @@ function renderEvent(arg: EventContentArg) {
   if (event.allDay || view.type === "dayGridMonth") return undefined; // FullCalendar's compact rendering suits these
   const minutes = event.end && event.start ? (event.end.getTime() - event.start.getTime()) / 60_000 : 60;
   const time = event.start ? `${timeLabel(event.start)}${event.end ? ` – ${timeLabel(event.end)}` : ""}` : "";
+  const who = event.extendedProps.who as string | null;
   if (minutes <= 30) {
     return (
       <div className="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
+        {who && <span className="shrink-0 text-[0.85em] font-medium opacity-80">{who}:</span>}
         <span className="truncate font-semibold">{event.title}</span>
         <span className="shrink-0 text-[0.85em] opacity-75">{event.start && timeLabel(event.start)}</span>
       </div>
@@ -76,6 +79,7 @@ function renderEvent(arg: EventContentArg) {
   }
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
+      {who && <span className="truncate text-[0.85em] font-medium opacity-80">{who}</span>}
       <span className="line-clamp-3 font-semibold leading-snug">{event.title}</span>
       <span className="mt-0.5 truncate text-[0.85em] opacity-75">{time}</span>
     </div>
@@ -96,6 +100,8 @@ export interface OrbitCalendarProps {
   onEventClick?: (event: EventDTO) => void;
   /** A task was dropped from an external list (see useTaskDraggable). */
   onTaskDrop?: (taskId: string, range: { start: Date; end: Date; allDay: boolean }) => void;
+  /** Team view: color blocks by person and label them with the person's first name. */
+  colorByPerson?: boolean;
 }
 
 export function OrbitCalendar({
@@ -109,6 +115,7 @@ export function OrbitCalendar({
   onEventMove,
   onEventClick,
   onTaskDrop,
+  colorByPerson = false,
 }: OrbitCalendarProps) {
   const ref = useRef<FullCalendar>(null);
   const [prefs] = useCalendarPrefs();
@@ -118,7 +125,10 @@ export function OrbitCalendar({
     queueMicrotask(() => ref.current?.getApi().changeView(view, date));
   }, [view, date]);
 
-  const calendarEvents = useMemo(() => events.map((e) => toCalendarEvent(e, editable, prefs.eventStyle)), [events, editable, prefs.eventStyle]);
+  const calendarEvents = useMemo(
+    () => events.map((e) => toCalendarEvent(e, editable, prefs.eventStyle, colorByPerson)),
+    [events, editable, prefs.eventStyle, colorByPerson],
+  );
   const scrollTime = useMemo(() => {
     const h = Math.max(0, new Date().getHours() - 1);
     return `${String(h).padStart(2, "0")}:00:00`;

@@ -244,3 +244,9 @@ body {
   opacity: 0.5;
   cursor: default;
 }
+
+/* Someone else's private block in the team view: only the time is shared. */
+.fc .fc-event.is-busy {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, currentColor 10%, transparent) 6px 12px);
+  font-style: italic;
+}

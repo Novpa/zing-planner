@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { EventDTO } from "@orbit/shared";
 
 export const eventInclude = {
+  owner: { select: { id: true, name: true, avatarColor: true } },
   task: {
     select: {
       id: true,
@@ -28,5 +29,12 @@ export function toEventDTO(event: EventWithRelations): EventDTO {
     externalUrl: event.externalUrl,
     taskId: event.taskId,
     task: event.task,
+    owner: event.owner,
+    busy: false,
   };
+}
+
+/** Viewing someone else's calendar: keep the time, hide what it is. */
+export function toBusyDTO(event: EventWithRelations): EventDTO {
+  return { ...toEventDTO(event), title: "Busy", color: null, externalUrl: null, taskId: null, task: null, busy: true };
 }

@@ -77,13 +77,24 @@ export default function CalendarPage() {
   const [range, setRange] = useState<{ from: Date; to: Date; title: string } | null>(null);
   const [trayOpen, setTrayOpen] = useState(true);
 
-  const viewingOther = !!userId && userId !== me?.id;
   const canViewTeam = me?.role === "ADMIN" || me?.role === "MANAGER";
+  const team = canViewTeam && userId === "all";
+  const viewingOther = team || (!!userId && userId !== me?.id);
   const eventRange: EventRange | null = useMemo(
-    () => range && { from: range.from, to: range.to, userId: viewingOther ? userId : undefined },
-    [range, userId, viewingOther],
+    () => range && (team ? { from: range.from, to: range.to, team: true } : { from: range.from, to: range.to, userId: viewingOther ? userId : undefined }),
+    [range, userId, viewingOther, team],
   );
-  const { data: events = [] } = useEvents(eventRange);
+  const { data: allEvents = [] } = useEvents(eventRange);
+  // Team view: people can be hidden with the chips (remembered in the URL, e.g. ?hide=id1,id2).
+  const [hideParam, setHideParam] = useUrlState<string>("hide", "");
+  const hidden = useMemo(() => new Set(hideParam.split(",").filter(Boolean)), [hideParam]);
+  const toggleHidden = (id: string) => {
+    const next = new Set(hidden);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setHideParam([...next].join(","));
+  };
+  const events = useMemo(() => (team ? allEvents.filter((e) => !hidden.has(e.ownerId)) : allEvents), [team, allEvents, hidden]);
   const { handlers, dialog } = useCalendarActions({ readOnly: viewingOther });
   useGoogleSyncOnView();
 
@@ -112,11 +123,17 @@ export default function CalendarPage() {
               className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm md:flex-none"
               aria-label="Whose calendar"
             >
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.id === me?.id ? "My calendar" : u.name}
-                </option>
-              ))}
+              <option value={me?.id ?? ""}>My calendar</option>
+              <option value="all">Everyone</option>
+              <optgroup label="One person">
+                {users
+                  .filter((u) => u.id !== me?.id)
+                  .map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+              </optgroup>
             </select>
           )}
           <div className="inline-flex shrink-0 rounded-lg border border-border bg-surface p-0.5" role="group" aria-label="Calendar view">
@@ -143,15 +160,39 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      {viewingOther && (
-        <p className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent">
-          Viewing {users.find((u) => u.id === userId)?.name}&apos;s calendar (read-only).
-        </p>
+      {team ? (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Show or hide people">
+          {users.map((u) => {
+            const shown = !hidden.has(u.id);
+            return (
+              <button
+                key={u.id}
+                onClick={() => toggleHidden(u.id)}
+                aria-pressed={shown}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors",
+                  shown ? "border-transparent text-foreground" : "border-border text-muted line-through opacity-60",
+                )}
+                style={shown ? { background: `${u.avatarColor}26` } : undefined}
+              >
+                <span className="size-2.5 rounded-full" style={{ background: u.avatarColor }} aria-hidden />
+                {u.id === me?.id ? "Me" : u.name.split(" ")[0]}
+              </button>
+            );
+          })}
+          <span className="ml-1 text-xs text-muted">Others&apos; Google events show as “Busy”.</span>
+        </div>
+      ) : (
+        viewingOther && (
+          <p className="mb-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent">
+            Viewing {users.find((u) => u.id === userId)?.name}&apos;s calendar (read-only). Their Google events show as “Busy”.
+          </p>
+        )
       )}
 
       <div className="flex min-h-0 flex-1 gap-4">
         <div className="min-w-0 flex-1 rounded-xl border border-border bg-surface">
-          <OrbitCalendar view={view} date={date} events={events} onRangeChange={setRange} {...handlers} />
+          <OrbitCalendar view={view} date={date} events={events} onRangeChange={setRange} colorByPerson={team} {...handlers} />
         </div>
         {trayOpen && !viewingOther && <UnscheduledTray />}
       </div>

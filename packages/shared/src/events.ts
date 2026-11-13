@@ -52,6 +52,8 @@ export const listEventsQuerySchema = z
     to: z.coerce.date(),
     /** Whose calendar; defaults to the caller. Viewing others requires manager/admin. */
     userId: z.string().optional(),
+    /** "1": everyone's calendars together (managers/admins). Others' Google events come back as "Busy". */
+    team: z.enum(["1"]).optional(),
   })
   .refine((q) => q.to > q.from, { message: "`to` must be after `from`", path: ["to"] })
   .refine((q) => q.to.getTime() - q.from.getTime() <= MAX_RANGE_DAYS * 86_400_000, {
@@ -81,4 +83,8 @@ export interface EventDTO {
     priority: Priority;
     project: { id: string; name: string; color: string } | null;
   } | null;
+  /** Whose calendar this block is on. */
+  owner: { id: string; name: string; avatarColor: string };
+  /** Someone else's private block (their Google events, or a task you can't see): only the time is shown. */
+  busy: boolean;
 }

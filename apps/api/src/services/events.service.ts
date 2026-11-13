@@ -3,7 +3,7 @@ import type { CreateEventInput, EventDTO, listEventsQuerySchema, UpdateEventInpu
 import { prisma } from "../lib/prisma";
 import { HttpError, notFound } from "../lib/http";
 import type { AccessClaims } from "../lib/tokens";
-import { eventInclude, toEventDTO } from "../mappers/event.mapper";
+import { eventInclude, toBusyDTO, toEventDTO, type EventWithRelations } from "../mappers/event.mapper";
 import * as tasksService from "./tasks.service";
 import * as remindersService from "./reminders.service";
 import { queueGoogleJob } from "./google-calendar.service";
@@ -11,18 +11,38 @@ import { queueGoogleJob } from "./google-calendar.service";
 type ListQuery = z.output<typeof listEventsQuerySchema>;
 
 /** Everyone sees their own calendar; managers and admins can also view (not edit) teammates'. */
-export async function list(auth: AccessClaims, { from, to, userId }: ListQuery): Promise<EventDTO[]> {
+export async function list(auth: AccessClaims, { from, to, userId, team }: ListQuery): Promise<EventDTO[]> {
   const ownerId = userId ?? auth.sub;
-  if (ownerId !== auth.sub && auth.role === "MEMBER") {
+  if ((team || ownerId !== auth.sub) && auth.role === "MEMBER") {
     throw new HttpError(403, "You can only view your own calendar", "forbidden");
   }
   const events = await prisma.event.findMany({
     // Overlap, not containment: catches events that start before or end after the window.
-    where: { ownerId, startAt: { lt: to }, endAt: { gt: from } },
+    where: {
+      ...(team ? { owner: { active: true } } : { ownerId }),
+      startAt: { lt: to },
+      endAt: { gt: from },
+    },
     include: eventInclude,
     orderBy: { startAt: "asc" },
   });
-  return events.map(toEventDTO);
+  return maskOthers(auth, events);
+}
+
+/**
+ * Privacy for team viewing: your own blocks are shown in full. Other people's Google events (often
+ * personal, e.g. "Doctor") and blocks for tasks you can't see (private spaces) only show as "Busy".
+ */
+async function maskOthers(auth: AccessClaims, events: EventWithRelations[]): Promise<EventDTO[]> {
+  const taskIds = events.filter((e) => e.ownerId !== auth.sub && e.taskId).map((e) => e.taskId!);
+  const visibleTasks = taskIds.length
+    ? new Set((await prisma.task.findMany({ where: { AND: [{ id: { in: taskIds } }, tasksService.visibleWhere(auth)] }, select: { id: true } })).map((t) => t.id))
+    : new Set<string>();
+  return events.map((e) => {
+    if (e.ownerId === auth.sub) return toEventDTO(e);
+    if (e.source === "google" || (e.taskId && !visibleTasks.has(e.taskId))) return toBusyDTO(e);
+    return toEventDTO(e);
+  });
 }
 
 async function findOwned(auth: AccessClaims, id: string) {

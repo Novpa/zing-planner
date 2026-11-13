@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "../src/lib/prisma";
 import { resetDb, signedIn } from "./helpers";
 
 beforeEach(resetDb);
@@ -69,5 +70,43 @@ describe("events", () => {
     // Can't schedule a task you can't see.
     const privateTask = (await aliceAgent.post("/api/v1/tasks").send({ title: "Private" })).body.task;
     await bob.post("/api/v1/events").send({ taskId: privateTask.id, startAt: at(10, 9), endAt: at(10, 10) }).expect(404);
+  });
+
+  it("shows managers everyone's calendar together, with others' Google events as Busy", async () => {
+    const manager = await signedIn("boss@x.io", "MANAGER");
+    const alice = await signedIn("alice@x.io");
+    const bob = await signedIn("bob@x.io");
+    const at10 = { startAt: at(10, 9), endAt: at(10, 10) };
+
+    await alice.agent.post("/api/v1/events").send({ title: "Design review", ...at10 }).expect(201);
+    await prisma.event.create({
+      data: { title: "Doctor", ownerId: alice.user.id, source: "google", externalId: "g1", externalUrl: "https://calendar.google.com/x", startAt: new Date(at(10, 11)), endAt: new Date(at(10, 12)) },
+    });
+    // A block for a task in a private space the manager isn't in.
+    const secret = await prisma.space.create({ data: { name: "Secret", isPrivate: true, members: { create: [{ userId: bob.user.id }] } } });
+    const list = await prisma.project.create({ data: { name: "Hush", spaceId: secret.id } });
+    const task = (await bob.agent.post("/api/v1/tasks").send({ title: "Surprise party", projectId: list.id }).expect(201)).body.task;
+    await bob.agent.post("/api/v1/events").send({ taskId: task.id, ...at10 }).expect(201);
+    await prisma.event.create({ data: { title: "Gym", ownerId: manager.user.id, source: "google", externalId: "g2", startAt: new Date(at(10, 7)), endAt: new Date(at(10, 8)) } });
+
+    await alice.agent.get(`/api/v1/events?${range(10, 11)}&team=1`).expect(403); // members: own calendar only
+
+    const team = (await manager.agent.get(`/api/v1/events?${range(10, 11)}&team=1`).expect(200)).body.events as {
+      title: string; busy: boolean; externalUrl: string | null; task: unknown; owner: { name: string };
+    }[];
+    const byTitle = (owner: string) => team.filter((e) => e.owner.name === owner).map((e) => e.title).sort();
+    expect(byTitle("alice")).toEqual(["Busy", "Design review"]);
+    expect(byTitle("bob")).toEqual(["Busy"]);
+    expect(byTitle("boss")).toEqual(["Gym"]); // your own Google events stay visible to you
+    const busy = team.filter((e) => e.busy);
+    expect(busy).toHaveLength(2);
+    expect(busy.every((e) => e.externalUrl === null && e.task === null)).toBe(true);
+
+    // The single-person view hides the same things.
+    const aliceCal = (await manager.agent.get(`/api/v1/events?${range(10, 11)}&userId=${alice.user.id}`).expect(200)).body.events;
+    expect(aliceCal.map((e: { title: string }) => e.title).sort()).toEqual(["Busy", "Design review"]);
+    // ...while Alice still sees her own Google event in full.
+    const own = (await alice.agent.get(`/api/v1/events?${range(10, 11)}`).expect(200)).body.events;
+    expect(own.map((e: { title: string }) => e.title).sort()).toEqual(["Design review", "Doctor"]);
   });
 });
