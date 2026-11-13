@@ -18,7 +18,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { ListChecks } from "lucide-react";
 import type { TaskDTO, TaskStatus } from "@orbit/shared";
-import { useUpdateTask } from "@/lib/tasks";
+import { isPendingTask, useUpdateTask } from "@/lib/tasks";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui";
 import { DueLabel } from "./due-label";
@@ -85,13 +85,15 @@ function Card({ task, overlay }: { task: TaskDTO; overlay?: boolean }) {
 
 function SortableCard({ task }: { task: TaskDTO }) {
   const { openTask } = useOpenTask();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
+  const pending = isPendingTask(task); // still saving: shown, but can't be opened or dragged yet
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id, disabled: pending });
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("cursor-grab touch-none active:cursor-grabbing", isDragging && "opacity-40")}
-      onClick={() => openTask(task.id)}
+      className={cn("cursor-grab touch-none active:cursor-grabbing", isDragging && "opacity-40", pending && "pointer-events-none opacity-60")}
+      aria-busy={pending || undefined}
+      onClick={() => !pending && openTask(task.id)}
       {...attributes}
       {...listeners}
     >

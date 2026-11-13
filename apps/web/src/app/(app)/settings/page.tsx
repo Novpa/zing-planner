@@ -10,6 +10,7 @@ import { useMe, useUpdateMe } from "@/lib/auth";
 import { useDevicePush, usePushStatus, useRemoveDevice, useSendTestPush } from "@/lib/push";
 import { cn } from "@/lib/cn";
 import { Avatar, Button, Input, Label } from "@/components/ui";
+import { SettingsSkeleton } from "@/components/skeletons";
 
 function Card({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -245,7 +246,7 @@ export default function SettingsPage() {
   const timezones = useMemo(() => (typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []), []);
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-  if (!me) return <div className="mx-auto h-64 max-w-2xl animate-pulse rounded-xl bg-foreground/[0.04]" />;
+  if (!me) return <SettingsSkeleton />;
   const nameDraft = name ?? me.name;
 
   return (

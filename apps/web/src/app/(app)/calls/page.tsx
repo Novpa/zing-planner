@@ -9,6 +9,7 @@ import { useCalls, useCallsStatus, useStartCall } from "@/lib/calls";
 import { cn } from "@/lib/cn";
 import { Avatar, Button, EmptyState } from "@/components/ui";
 import { RecordingList } from "@/components/calls/recording-list";
+import { CallRowsSkeleton } from "@/components/skeletons";
 
 function dayLabel(d: Date) {
   if (isToday(d)) return "Today";
@@ -81,7 +82,7 @@ export default function CallsPage() {
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-muted">Recent calls</h2>
         {isLoading ? (
-          <div className="h-40 animate-pulse rounded-xl bg-foreground/[0.03]" />
+          <CallRowsSkeleton />
         ) : past.length ? (
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
             {past.map((c) => (

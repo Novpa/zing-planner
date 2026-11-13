@@ -18,6 +18,7 @@ import { isOverdue } from "@/components/tasks/due-label";
 import { TimeSuggestionsCard } from "@/components/time/suggestions-card";
 import { ViewOptions } from "@/components/calendar/view-options";
 import { useGoogleSyncOnView } from "@/lib/integrations";
+import { TaskListSkeleton } from "@/components/skeletons";
 
 function greeting(hour: number) {
   if (hour < 12) return "Good morning";
@@ -113,7 +114,7 @@ export default function TodayPage() {
 
         <div ref={listRef} className="space-y-5">
           {isLoading ? (
-            Array.from({ length: 3 }, (_, i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-foreground/[0.04]" />)
+            <TaskListSkeleton groups={1} />
           ) : openCount === 0 ? (
             <EmptyState icon={<CheckCircle2 className="size-8" />} title="You're all clear for today">
               Add something above, or pull work in from your task list.

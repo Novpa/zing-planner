@@ -28,6 +28,7 @@ import { useUpdateTask } from "@/lib/tasks";
 import { cn } from "@/lib/cn";
 import { ItemDialog, type ItemDialogState } from "./item-dialog";
 import { ItemIcon, ProgressRing } from "./ui";
+import { SpaceTreeSkeleton } from "@/components/skeletons";
 
 /** Sortable ids: "s:<spaceId>", "f:<folderId>", "l:<listId>". Drop zones on headers: "cs:<spaceId>", "cf:<folderId>". */
 type Parsed = { type: "s" | "f" | "l" | "cs" | "cf"; id: string };
@@ -83,7 +84,7 @@ const collision: CollisionDetection = (args) => {
 };
 
 export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () => void }) {
-  const { data } = useSpaces();
+  const { data, isLoading } = useSpaces();
   const [spaces, setSpaces] = useState<SpaceDTO[]>([]);
   useEffect(() => {
     if (data) setSpaces(data);
@@ -199,7 +200,8 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
         </button>
       </div>
 
-      {spaces.length === 0 && (
+      {isLoading && <SpaceTreeSkeleton />}
+      {!isLoading && spaces.length === 0 && (
         <button onClick={() => setDialog({ kind: "space", mode: "create" })} className="mx-2.5 w-[calc(100%-1.25rem)] rounded-lg border border-dashed border-border px-2 py-3 text-left text-xs text-muted hover:border-accent hover:text-foreground">
           Create your first space to group lists, e.g. 📣 Marketing.
         </button>

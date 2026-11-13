@@ -12,6 +12,7 @@ import { entryMinutesWithin, useDeleteTimeEntry, useNow, useTimeEntries, useUpda
 import { cn } from "@/lib/cn";
 import { Button, EmptyState } from "@/components/ui";
 import { useOpenTask } from "@/components/tasks/use-open-task";
+import { TimeEntriesSkeleton } from "@/components/skeletons";
 
 const SOURCE_ICON = { TIMER: Timer, CALENDAR: CalendarCheck2, MANUAL: PenLine } as const;
 const SOURCE_LABEL = { TIMER: "Timer", CALENDAR: "From calendar", MANUAL: "Manual" } as const;
@@ -183,7 +184,7 @@ export default function TimePage() {
       </div>
 
       {isLoading ? (
-        <div className="h-40 animate-pulse rounded-xl bg-foreground/[0.04]" />
+        <TimeEntriesSkeleton />
       ) : !entries.length ? (
         <EmptyState icon={<Timer className="size-8" />} title="No time tracked this week">
           Start a timer from the sidebar or any task, or log a finished calendar block from the Today page.

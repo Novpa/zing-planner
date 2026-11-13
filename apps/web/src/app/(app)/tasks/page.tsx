@@ -12,6 +12,7 @@ import { Kanban } from "@/components/tasks/kanban";
 import { ItemDialog } from "@/components/spaces/item-dialog";
 import { QuickAddInput } from "@/components/tasks/quick-add";
 import { TaskList, type GroupBy } from "@/components/tasks/task-list";
+import { BoardSkeleton, TaskListSkeleton } from "@/components/skeletons";
 
 function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: React.ReactNode }[] }) {
   return (
@@ -128,11 +129,7 @@ export default function TasksPage() {
       <QuickAddInput className="mb-6" defaults={projectId && projectId !== "none" ? { projectId } : undefined} />
 
       {isLoading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="h-14 animate-pulse rounded-xl bg-foreground/[0.04]" />
-          ))}
-        </div>
+        view === "board" ? <BoardSkeleton /> : <TaskListSkeleton />
       ) : !tasks?.length ? (
         <EmptyState icon={<CheckSquare className="size-8" />} title={filtered ? "No matching tasks" : "Nothing here yet"}>
           {filtered ? "Try a different search or list." : "Add your first task above, or press N anywhere."}

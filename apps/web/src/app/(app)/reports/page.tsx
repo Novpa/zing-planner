@@ -13,6 +13,7 @@ import { ChartCard } from "@/components/reports/chart-card";
 import { Meter, StatTile } from "@/components/reports/stat-tile";
 import { HoursChart, HoursTable } from "@/components/reports/hours-chart";
 import { EstimateBars, EstimateTable, ProjectBars, ProjectTable, TeamTable } from "@/components/reports/breakdowns";
+import { ReportsSkeleton } from "@/components/skeletons";
 
 function pctChange(now: number, before: number) {
   if (!before) return null;
@@ -80,11 +81,7 @@ export default function ReportsPage() {
 
       {error && <p className="mb-4 text-sm text-danger">{error.message}</p>}
       {isLoading || !report || !t ? (
-        <div className="grid gap-4 md:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="h-28 animate-pulse rounded-xl bg-foreground/[0.04]" />
-          ))}
-        </div>
+        <ReportsSkeleton />
       ) : (
         <div className={cn("space-y-4 transition-opacity", isFetching && isPlaceholderData && "opacity-60")}>
           {/* Headline + KPIs */}

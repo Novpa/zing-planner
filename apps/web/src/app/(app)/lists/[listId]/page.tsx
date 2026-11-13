@@ -16,6 +16,7 @@ import { ItemIcon, ProgressRing } from "@/components/spaces/ui";
 import { Kanban } from "@/components/tasks/kanban";
 import { QuickAddInput } from "@/components/tasks/quick-add";
 import { TaskList } from "@/components/tasks/task-list";
+import { BoardSkeleton, ListHeaderSkeleton, TaskListSkeleton } from "@/components/skeletons";
 
 function dueThisWeek(tasks: TaskDTO[]) {
   const now = Date.now();
@@ -62,7 +63,13 @@ export default function ListPage() {
       </div>
     );
   }
-  if (!list) return <div className="h-48 animate-pulse rounded-3xl bg-foreground/[0.04]" />;
+  if (!list)
+    return (
+      <div className="mx-auto max-w-6xl">
+        <ListHeaderSkeleton />
+        <TaskListSkeleton groups={1} />
+      </div>
+    );
 
   const color = list.color;
   return (
@@ -153,11 +160,7 @@ export default function ListPage() {
       {!list.archived && <QuickAddInput className="mb-6" defaults={{ projectId: list.id }} placeholder={`Add a task to ${list.name}… try “Draft post tomorrow 3pm 1h @name”`} />}
 
       {isLoading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="h-14 animate-pulse rounded-xl bg-foreground/[0.04]" />
-          ))}
-        </div>
+        view === "board" ? <BoardSkeleton /> : <TaskListSkeleton groups={1} />
       ) : !tasks?.length ? (
         <EmptyState icon={<CheckSquare className="size-8" />} title="Nothing here yet">
           Add the first task above. Drag tasks from other lists onto this list in the sidebar to move them here.

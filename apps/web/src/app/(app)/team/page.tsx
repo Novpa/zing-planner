@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
 import { Avatar, Button, Input, Label } from "@/components/ui";
+import { PersonRowSkeleton } from "@/components/skeletons";
 
 function InviteForm() {
   const qc = useQueryClient();
@@ -117,7 +118,7 @@ export default function TeamPage() {
       {isAdmin && <InviteForm />}
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
         {isLoading &&
-          Array.from({ length: 3 }, (_, i) => <div key={i} className="h-16 animate-pulse bg-foreground/[0.03]" />)}
+          Array.from({ length: 3 }, (_, i) => <PersonRowSkeleton key={i} i={i} />)}
         {users?.map((u) => (
           <div key={u.id} className="flex items-center gap-3 px-4 py-3">
             <Avatar name={u.name} color={u.avatarColor} size={34} />

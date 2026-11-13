@@ -2,7 +2,7 @@
 
 import { CalendarCheck2, ListChecks, Timer } from "lucide-react";
 import type { TaskDTO } from "@orbit/shared";
-import { useUpdateTask } from "@/lib/tasks";
+import { isPendingTask, useUpdateTask } from "@/lib/tasks";
 import { TASK_DRAG_TYPE } from "@/lib/spaces";
 import { formatDue, formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
@@ -17,19 +17,21 @@ export function TaskRow({ task, showProject = true }: { task: TaskDTO; showProje
   const update = useUpdateTask();
   const { openTask, openTaskId } = useOpenTask();
   const done = task.status === "DONE";
+  const pending = isPendingTask(task); // still saving: shown, but not clickable yet
 
   return (
     <div
       role="button"
       tabIndex={0}
-      onClick={() => openTask(task.id)}
-      onKeyDown={(e) => e.key === "Enter" && openTask(task.id)}
+      onClick={() => !pending && openTask(task.id)}
+      onKeyDown={(e) => e.key === "Enter" && !pending && openTask(task.id)}
+      aria-busy={pending || undefined}
       // Lets the row be dragged onto a calendar (see useTaskDraggable).
       data-task-id={task.id}
       data-task-title={task.title}
       data-task-duration={task.estimateMin ?? 60}
       // …or onto a list in the sidebar. Inside a calendar drag area the calendar's own drag wins.
-      draggable
+      draggable={!pending}
       onDragStart={(e) => {
         if (e.currentTarget.closest("[data-calendar-drag]")) {
           e.preventDefault();
@@ -40,6 +42,7 @@ export function TaskRow({ task, showProject = true }: { task: TaskDTO; showProje
       }}
       className={cn(
         "group flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-foreground/[0.03]",
+        pending && "pointer-events-none opacity-60",
         openTaskId === task.id && "bg-accent/5",
       )}
     >

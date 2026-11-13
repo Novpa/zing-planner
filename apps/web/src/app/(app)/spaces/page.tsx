@@ -10,6 +10,7 @@ import { useUsers } from "@/lib/users";
 import { Avatar, Button, EmptyState } from "@/components/ui";
 import { ItemDialog } from "@/components/spaces/item-dialog";
 import { ProgressRing } from "@/components/spaces/ui";
+import { SpacesGridSkeleton } from "@/components/skeletons";
 
 function SpaceCard({ space }: { space: SpaceDTO }) {
   const { data: users = [] } = useUsers();
@@ -72,11 +73,7 @@ export default function SpacesPage() {
       </div>
 
       {isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 3 }, (_, i) => (
-            <div key={i} className="h-36 animate-pulse rounded-2xl bg-foreground/[0.04]" />
-          ))}
-        </div>
+        <SpacesGridSkeleton />
       ) : spaces?.length ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {spaces.map((s) => (

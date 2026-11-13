@@ -11,6 +11,7 @@ import { Avatar, Button } from "@/components/ui";
 import { ListCard, NewCard } from "@/components/spaces/cards";
 import { ItemDialog, type ItemDialogState } from "@/components/spaces/item-dialog";
 import { ProgressRing } from "@/components/spaces/ui";
+import { SpacePageSkeleton } from "@/components/skeletons";
 
 export default function SpacePage() {
   const { spaceId } = useParams<{ spaceId: string }>();
@@ -20,7 +21,7 @@ export default function SpacePage() {
   const router = useRouter();
   const space = spaces?.find((s) => s.id === spaceId);
 
-  if (isLoading) return <div className="h-40 animate-pulse rounded-2xl bg-foreground/[0.04]" />;
+  if (isLoading) return <SpacePageSkeleton />;
   if (!space) {
     return (
       <div className="mx-auto max-w-md space-y-2 py-16 text-center">

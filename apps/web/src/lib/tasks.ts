@@ -7,6 +7,7 @@ import type {
   ListTasksQuery,
   ProjectDTO,
   PublicUser,
+  SpaceDTO,
   TaskDetailDTO,
   TaskDTO,
   UpdateTaskInput,
@@ -57,11 +58,81 @@ function invalidateTaskData(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ["projects"] });
 }
 
+/** Placeholder tasks shown while the server saves them (see useCreateTask). */
+export const isPendingTask = (t: Pick<TaskDTO, "id">) => t.id.startsWith("temp-");
+
+/** Would a task list fetched with `filters` include this task? Used to place an optimistic task. */
+function matchesFilters(task: TaskDTO, filters: TaskFilters | undefined, meId: string | undefined) {
+  if (!filters) return true;
+  if (filters.q || filters.dueFrom || filters.dueTo || filters.parentId) return false; // let the server decide
+  if (filters.projectId && (filters.projectId === "none" ? task.projectId !== null : task.projectId !== filters.projectId)) return false;
+  if (filters.assigneeId && (filters.assigneeId === "me" ? task.assigneeId !== meId : task.assigneeId !== filters.assigneeId)) return false;
+  if (filters.status && !filters.status.split(",").includes(task.status)) return false;
+  return true;
+}
+
+/**
+ * Creating a task shows it right away: a placeholder goes into every cached list it belongs to (and the
+ * sidebar count), then the saved task replaces it. If saving fails, everything rolls back.
+ */
 export function useCreateTask() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateTaskInput) => api<{ task: TaskDTO }>("/tasks", { method: "POST", json: input }).then((r) => r.task),
-    onSettled: () => invalidateTaskData(qc),
+    onMutate: async (input) => {
+      if (input.parentId) return { snapshot: [] as [readonly unknown[], unknown][], tempId: null }; // subtasks: drawer refetches
+      await qc.cancelQueries({ queryKey: ["tasks"] });
+      const snapshot = [...qc.getQueriesData({ queryKey: ["tasks"] }), ...qc.getQueriesData({ queryKey: ["spaces"] })];
+      const me = qc.getQueryData<{ id: string }>(["me"]);
+      const users = qc.getQueryData<PublicUser[]>(["users"]) ?? [];
+      const project = qc.getQueryData<ProjectDTO[]>(["projects"])?.find((p) => p.id === input.projectId);
+      const assigneeId = input.assigneeId === undefined ? (me?.id ?? null) : input.assigneeId;
+      const now = new Date().toISOString();
+      const temp: TaskDTO = {
+        id: `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        title: input.title,
+        description: input.description ?? null,
+        status: input.status ?? "TODO",
+        priority: input.priority ?? "MEDIUM",
+        dueAt: input.dueAt ? new Date(input.dueAt).toISOString() : null,
+        dueHasTime: input.dueHasTime ?? false,
+        estimateMin: input.estimateMin ?? null,
+        position: Number.MAX_SAFE_INTEGER, // last, like the server does
+        projectId: input.projectId ?? null,
+        project: project ? { id: project.id, name: project.name, color: project.color } : null,
+        assigneeId,
+        assignee: users.find((u) => u.id === assigneeId) ?? null,
+        creatorId: me?.id ?? "",
+        parentId: null,
+        completedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        subtaskCount: { total: 0, done: 0 },
+        trackedMin: 0,
+        nextBlock: null,
+      };
+      for (const [key, list] of qc.getQueriesData<TaskDTO[]>({ queryKey: ["tasks"] })) {
+        if (list && matchesFilters(temp, key[1] as TaskFilters | undefined, me?.id)) qc.setQueryData(key, [...list, temp]);
+      }
+      if (temp.projectId) {
+        qc.setQueryData<SpaceDTO[]>(["spaces"], (spaces) =>
+          spaces?.map((s) => {
+            const bump = (l: SpaceDTO["lists"][number]) => (l.id === temp.projectId ? { ...l, openCount: l.openCount + 1 } : l);
+            return { ...s, lists: s.lists.map(bump), folders: s.folders.map((f) => ({ ...f, lists: f.lists.map(bump) })) };
+          }),
+        );
+      }
+      return { snapshot, tempId: temp.id };
+    },
+    onSuccess: (task, _input, ctx) => {
+      // Swap the placeholder for the saved task, so there's no flicker before the refetch.
+      if (ctx?.tempId) qc.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (list) => list?.map((t) => (t.id === ctx.tempId ? task : t)));
+    },
+    onError: (_err, _input, ctx) => ctx?.snapshot.forEach(([key, data]) => qc.setQueryData(key, data)),
+    onSettled: () => {
+      invalidateTaskData(qc);
+      qc.invalidateQueries({ queryKey: ["spaces"] });
+    },
   });
 }
 
