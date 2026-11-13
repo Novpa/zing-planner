@@ -7,10 +7,11 @@ import type { EmailContent } from "../emails/templates";
 import { toNotificationDTO } from "../mappers/notification.mapper";
 import { sendEmail } from "./email.service";
 import { emitToUser } from "../lib/realtime";
+import { messageFor, pushToUser } from "./push.service";
 
 /**
- * Records an in-app notification and, if the user allows email, sends `email` too.
- * Every notification in the app should go through here.
+ * Records an in-app notification, pushes it to the person's phones/laptops (if they turned that on),
+ * and, if they allow email, sends `email` too. Every notification in the app should go through here.
  */
 export async function notify<T extends NotificationType>(
   userId: string,
@@ -22,6 +23,7 @@ export async function notify<T extends NotificationType>(
   if (!user?.active) return;
   const notification = await prisma.notification.create({ data: { userId, type, payload: payload as Prisma.InputJsonValue } });
   emitToUser(userId, "notification:new", toNotificationDTO(notification)); // instant bell + toast
+  await pushToUser(userId, messageFor(type, payload, user.timezone));
   if (email && user.emailNotifications) await sendEmail(user.email, email);
 }
 

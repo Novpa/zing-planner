@@ -134,6 +134,12 @@ JAAS_PRIVATE_KEY="<paste: the one-line key, starts with -----BEGIN PRIVATE KEY--
 # Recordings are saved on the volume from Step 5
 RECORDINGS_DIR=/data/recordings
 
+# Phone & laptop notifications (Web Push). Generate once on your Mac: npx web-push generate-vapid-keys
+# Keep the same pair forever: changing it disconnects every device that turned notifications on.
+VAPID_PUBLIC_KEY=<public key>
+VAPID_PRIVATE_KEY=<private key>
+VAPID_SUBJECT=mailto:dev@gaynav.com
+
 # Email through your Hostinger mailbox. Write the @ in the address as %40.
 SMTP_URL=smtps://you%40yourdomain.com:<mailbox-password>@smtp.hostinger.com:465
 MAIL_FROM="Orbit <you@yourdomain.com>"

@@ -156,7 +156,12 @@ describe("connecting", () => {
     expect(await prisma.reminder.count({ where: { targetId: { in: imported.map((e) => e.id) } } })).toBe(0); // Google reminds about its own
 
     const pushed = google.calls.find((c) => c.method === "POST" && c.path.endsWith("/events"));
-    expect(pushed?.body).toMatchObject({ summary: "Deep work", extendedProperties: { private: { orbitEventId: block.id } } });
+    expect(pushed?.body).toMatchObject({
+      summary: "Deep work",
+      extendedProperties: { private: { orbitEventId: block.id } },
+      // The Google Calendar app reminds them too, at their Orbit lead time (default 15 min).
+      reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 15 }] },
+    });
     expect((await prisma.event.findUniqueOrThrow({ where: { id: block.id } })).externalId).toMatch(/^g\d+$/);
 
     const status = (await s.agent.get("/api/v1/integrations").expect(200)).body.google;

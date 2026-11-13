@@ -338,7 +338,7 @@ async function applyInbound(item: google.GoogleEvent, user: User): Promise<boole
 
 // ---------- Push: Orbit → Google
 
-function toGoogle(event: Event & { task: { id: string } | null }, tz: string): Partial<google.GoogleEvent> & Record<string, unknown> {
+function toGoogle(event: Event & { task: { id: string } | null }, tz: string, leadMin: number): Partial<google.GoogleEvent> & Record<string, unknown> {
   const date = (d: Date) => format(new TZDate(d.getTime(), tz), "yyyy-MM-dd");
   return {
     summary: event.title,
@@ -348,6 +348,8 @@ function toGoogle(event: Event & { task: { id: string } | null }, tz: string): P
     extendedProperties: { private: { orbitEventId: event.id } },
     // null clears a color set earlier (back to the calendar's default)
     colorId: googleColorId(event.color) ?? null,
+    // The Google Calendar app on your phone reminds you too, at the same lead time as Orbit.
+    reminders: leadMin > 0 && !event.allDay ? { useDefault: false, overrides: [{ method: "popup", minutes: leadMin }] } : { useDefault: true },
   };
 }
 
@@ -362,7 +364,7 @@ export async function pushEvent(eventId: string) {
   const account = await accountFor(event.ownerId);
   if (!account) return;
   const token = await accessToken(account);
-  const body = toGoogle(event, safeTz(account.user.timezone));
+  const body = toGoogle(event, safeTz(account.user.timezone), account.user.reminderLeadMin);
 
   let saved: google.GoogleEvent;
   if (event.externalId) {

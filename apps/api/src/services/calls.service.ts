@@ -10,6 +10,7 @@ import { appendRecordingChunk, recordingPath, removeRecordingFile } from "../lib
 import type { AccessClaims } from "../lib/tokens";
 import { callInclude, recordingInclude, toCallDTO, toRecordingDTO, type CallWithDetails } from "../mappers/call.mapper";
 import * as chatService from "./chat.service";
+import { pushToUser } from "./push.service";
 
 /** The call page pings every ~25s; someone silent for this long has closed the tab or lost connection. */
 export const PARTICIPANT_TIMEOUT_MS = 75_000;
@@ -117,6 +118,11 @@ export async function startCall(auth: AccessClaims, input: StartCallInput): Prom
   if (input.channelId) await chatService.sendMessage(auth, input.channelId, `📹 Started a video call: ${env.webOrigin}/calls/${id}`);
   const call = await publish(id);
   ringIds.forEach((userId) => emitToUser(userId, "call:ringing", call));
+  // Ring phones and laptops too, even with Orbit closed. Not awaited: starting the call shouldn't wait on push services.
+  const ringBody = call.title.startsWith("#") ? `Started a call in ${call.title}` : "is calling you";
+  for (const userId of ringIds) {
+    void pushToUser(userId, { title: me.name, body: ringBody, url: `/calls/${call.id}`, tag: `call-${call.id}`, requireInteraction: true }).catch(() => {});
+  }
   return { call, created: true };
 }
 

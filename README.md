@@ -109,6 +109,20 @@ Tokens are encrypted at rest (AES-256-GCM); disconnecting revokes Orbit's access
 Opening Calendar or Today (or returning to the tab) also triggers a sync, throttled to once every 20 seconds.
 Block colors use Google Calendar's 11 event colors, so they match in both apps.
 
+## Reminders on phones and laptops (optional)
+
+Reminders (blocks starting, tasks due), @mentions, new assignments, the morning summary and incoming calls
+are sent as **system notifications** through Web Push, so they appear even when Orbit is closed.
+Each person turns it on per device in **Settings → Phone & laptop notifications**, with a **Send a test** button.
+Reminder notifications have **Snooze 10 min** and **Mark done** buttons (desktop and Android).
+
+- Laptops: Chrome, Edge, Firefox, Safari (the browser must be running).
+- Android: Chrome. iPhone/iPad: add Orbit to the Home Screen first (Share → Add to Home Screen, iOS 16.4+).
+- Server: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (generate with `npx web-push generate-vapid-keys`) and
+  `VAPID_SUBJECT=mailto:…`. Without them the feature is hidden.
+- Orbit blocks copied to Google Calendar carry a Google reminder at the person's lead time, so the Google
+  Calendar app on their phone alerts too.
+
 ## Spaces, folders & lists
 
 Work is organised like a tidy file system, three levels deep and never deeper:
@@ -174,3 +188,4 @@ npm test   # API integration tests against the orbit_test database
 10. ✅ Two-way Google Calendar sync (encrypted tokens, incremental sync, push or 2-minute polling)
 11. ✅ Video calls on 8x8 JaaS (chat, calendar, ringing) with free in-browser recording; next: AI summaries
 12. ✅ Spaces › folders › lists with private spaces, emoji/colors, drag & drop, progress and celebrations
+13. ✅ Team calendar, calendar zoom, blocks → list tasks, push notifications with snooze, Google reminders

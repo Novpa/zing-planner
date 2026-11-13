@@ -9,6 +9,9 @@ export default defineConfig({
       GOOGLE_CLIENT_ID: "test-client-id",
       GOOGLE_CLIENT_SECRET: "test-client-secret",
       RECORDINGS_DIR: "storage/test-recordings",
+      // Throwaway Web Push keys for tests only (the push call itself is faked).
+      VAPID_PUBLIC_KEY: "BDoF0kgBDyinUnbj8hkQy8i9_IMJKI9leMRbj4IpH9Cj0Lo-Grhr7rFaYRBZQuK_fVv-b8T9hn0lU0Rf1nOIrwI",
+      VAPID_PRIVATE_KEY: "zbuHHXSfU1NVrbSwwRZIGqlhIfNdynzbantvQ-nKa1o",
     },
     globalSetup: "./test/global-setup.ts",
     fileParallelism: false,

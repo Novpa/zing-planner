@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
-import { AlertTriangle, CalendarDays, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Bell, BellOff, CalendarDays, CheckCircle2, Loader2, RefreshCw, X } from "lucide-react";
 import { connectGoogle, useDisconnectGoogle, useIntegrations, useSyncGoogle } from "@/lib/integrations";
 import { REMINDER_LEAD_OPTIONS } from "@orbit/shared";
 import { useMe, useUpdateMe } from "@/lib/auth";
+import { useDevicePush, usePushStatus, useRemoveDevice, useSendTestPush } from "@/lib/push";
 import { cn } from "@/lib/cn";
 import { Avatar, Button, Input, Label } from "@/components/ui";
 
@@ -46,6 +47,104 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
       {/* Pinned to the left edge (buttons center their content), then slid: 2px gap off, 2px gap on. */}
       <span className={cn("absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
     </button>
+  );
+}
+
+/** System notifications (Web Push) for this browser, plus every device of yours that has them on. */
+function DeviceNotifications() {
+  const { data: status } = usePushStatus();
+  const { state, endpoint, enable, disable } = useDevicePush();
+  const test = useSendTestPush();
+  const remove = useRemoveDevice();
+  if (status && !status.enabled) return null; // server has no push keys yet
+
+  const error = (enable.error ?? disable.error ?? test.error) as Error | null;
+  const thisDevice = status?.devices.find((d) => d.endpoint === endpoint);
+
+  return (
+    <Card title="Phone & laptop notifications" description="Reminders, mentions, new tasks and incoming calls pop up on this device, even when Orbit is closed.">
+      <Row
+        label="This device"
+        hint={
+          state === "on"
+            ? "On. You'll get notifications here."
+            : state === "off"
+              ? "Off. Turn it on to get reminders here."
+              : state === "blocked"
+                ? "Blocked in this browser's settings."
+                : state === "ios-install"
+                  ? "On iPhone and iPad, add Orbit to your Home Screen first."
+                  : state === "unsupported"
+                    ? "This browser can't show notifications."
+                    : "Checking…"
+        }
+      >
+        <div className="flex flex-wrap gap-2">
+          {state === "off" && (
+            <Button onClick={() => enable.mutate()} disabled={enable.isPending}>
+              <Bell className="size-4" /> {enable.isPending ? "Turning on…" : "Turn on"}
+            </Button>
+          )}
+          {state === "on" && (
+            <>
+              <Button variant="outline" onClick={() => test.mutate()} disabled={test.isPending}>
+                {test.isSuccess ? "Sent ✓" : "Send a test"}
+              </Button>
+              <Button variant="ghost" onClick={() => disable.mutate()} disabled={disable.isPending}>
+                <BellOff className="size-4" /> Turn off
+              </Button>
+            </>
+          )}
+        </div>
+      </Row>
+
+      {state === "ios-install" && (
+        <div className="px-5 py-3.5 text-sm">
+          <ol className="list-decimal space-y-1 pl-5 text-muted">
+            <li>
+              In Safari, tap <b className="text-foreground">Share</b> (the square with an arrow) → <b className="text-foreground">Add to Home Screen</b>.
+            </li>
+            <li>Open Orbit from the new icon on your Home Screen and sign in.</li>
+            <li>
+              Come back here (Settings) and tap <b className="text-foreground">Turn on</b>. Needs iOS 16.4 or newer.
+            </li>
+          </ol>
+        </div>
+      )}
+      {state === "blocked" && (
+        <p className="px-5 py-3.5 text-sm text-muted">
+          Click the icon at the left of the address bar (🔒 or ⓘ) → <b className="text-foreground">Notifications</b> → <b className="text-foreground">Allow</b>, then reload this page.
+          On a Mac, also check System Settings → Notifications → your browser.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="px-5 py-3 text-sm text-danger">
+          {error.message}
+        </p>
+      )}
+
+      {!!status?.devices.length && (
+        <div className="px-5 py-3.5">
+          <p className="mb-2 text-sm font-medium">Your devices</p>
+          <ul className="space-y-1.5">
+            {status.devices.map((d) => (
+              <li key={d.id} className="flex items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">
+                  {d.label ?? "Device"}
+                  {thisDevice?.id === d.id && <span className="ml-1.5 text-xs text-accent">(this one)</span>}
+                  <span className="ml-2 text-xs text-muted">
+                    {d.lastSuccessAt ? `last notified ${formatDistanceToNowStrict(new Date(d.lastSuccessAt))} ago` : `added ${formatDistanceToNowStrict(new Date(d.createdAt))} ago`}
+                  </span>
+                </span>
+                <button onClick={() => remove.mutate(d.id)} className="rounded p-1.5 text-muted hover:bg-foreground/5 hover:text-danger" aria-label={`Remove ${d.label ?? "device"}`}>
+                  <X className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -216,6 +315,7 @@ export default function SettingsPage() {
           <Toggle label="Morning summary" checked={me.dailyDigest} onChange={(v) => update.mutate({ dailyDigest: v })} />
         </Row>
       </Card>
+      <DeviceNotifications />
       <Integrations />
       {update.error && <p className="text-sm text-danger">{update.error.message}</p>}
     </div>

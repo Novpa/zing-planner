@@ -76,6 +76,7 @@ model User {
   recordings         CallRecording[]
   createdSpaces      Space[]           @relation("SpaceCreator")
   spaceMemberships   SpaceMember[]
+  pushSubscriptions  PushSubscription[]
 }
 
 model RefreshToken {
@@ -433,4 +434,22 @@ model CallRecording {
 
   @@index([callId])
   @@index([status, lastChunkAt])
+}
+
+/// One browser/device that agreed to receive push notifications (Web Push).
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String
+  /// The push service URL for this device (unique per browser install)
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  /// e.g. "Chrome on macOS", shown in Settings
+  deviceLabel   String?
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

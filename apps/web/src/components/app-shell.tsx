@@ -18,6 +18,7 @@ import { NotificationToasts } from "./notifications/notification-toasts";
 import { RealtimeProvider } from "./realtime-provider";
 import { IncomingCalls } from "./calls/incoming-call";
 import { SpaceTree } from "./spaces/space-tree";
+import { useKeepPushRegistered } from "@/lib/push";
 import { AssistantProvider, useAssistant } from "./assistant/assistant-panel";
 import { CommandPaletteProvider, useCommandPalette } from "./command-palette";
 import { modKey, ShortcutsProvider, useShortcuts } from "./shortcuts";
@@ -213,6 +214,7 @@ function MobileBar() {
 function Shell({ children }: { children: React.ReactNode }) {
   useAutoTimezone();
   const { data: me } = useMe();
+  useKeepPushRegistered(!!me);
 
   return (
     <div className="min-h-dvh md:flex">

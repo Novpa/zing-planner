@@ -5,6 +5,7 @@ import { createApp } from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { testOutbox } from "../src/lib/mailer";
 import { testEmits } from "../src/lib/realtime";
+import { testPushes } from "../src/lib/push";
 
 // Safety net: these tests wipe every table. Without the vitest config's DATABASE_URL, Prisma would
 // silently fall back to apps/api/.env and empty the development database instead.
@@ -18,6 +19,8 @@ export const app = createApp();
 export async function resetDb() {
   testOutbox.length = 0;
   testEmits.length = 0;
+  testPushes.length = 0;
+  await prisma.pushSubscription.deleteMany();
   await prisma.callRecording.deleteMany();
   await prisma.call.deleteMany();
   await prisma.calendarAccount.deleteMany();

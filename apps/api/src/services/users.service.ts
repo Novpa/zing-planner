@@ -5,6 +5,7 @@ import { env } from "../lib/env";
 import { randomToken, sha256 } from "../lib/tokens";
 import { revokeAllSessions } from "./auth.service";
 import { resyncUserReminders } from "./reminders.service";
+import { queueGoogleJob } from "./google-calendar.service";
 import { sendEmail } from "./email.service";
 import { inviteEmail } from "../emails/templates";
 
@@ -18,7 +19,12 @@ export function listActive() {
 export async function updateProfile(userId: string, data: UpdateProfileInput) {
   const before = await prisma.user.findUnique({ where: { id: userId }, select: { reminderLeadMin: true } });
   const user = await prisma.user.update({ where: { id: userId }, data });
-  if (data.reminderLeadMin !== undefined && data.reminderLeadMin !== before?.reminderLeadMin) await resyncUserReminders(userId);
+  if (data.reminderLeadMin !== undefined && data.reminderLeadMin !== before?.reminderLeadMin) {
+    await resyncUserReminders(userId);
+    // Upcoming Orbit blocks already in Google get the new reminder time too.
+    const upcoming = await prisma.event.findMany({ where: { ownerId: userId, source: { not: "google" }, externalId: { not: null }, startAt: { gt: new Date() } }, select: { id: true } });
+    for (const e of upcoming) await queueGoogleJob({ type: "push", eventId: e.id });
+  }
   return user;
 }
 

@@ -60,7 +60,7 @@ export async function resyncUserReminders(userId: string) {
   for (const t of tasks) await syncTaskReminder(t);
 }
 
-type ClaimedReminder = { id: string; userId: string; kind: ReminderKind; targetId: string };
+type ClaimedReminder = { id: string; userId: string; kind: ReminderKind; targetId: string; remindAt: Date };
 
 /**
  * Delivers every reminder that is due. Rows are claimed atomically (FOR UPDATE SKIP LOCKED),
@@ -76,7 +76,7 @@ export async function dispatchDue(now = new Date()): Promise<number> {
       LIMIT ${BATCH_SIZE}
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING id, "userId", kind, "targetId"`;
+    RETURNING id, "userId", kind, "targetId", "remindAt"`;
 
   let delivered = 0;
   for (const r of claimed) {
@@ -89,13 +89,15 @@ export async function dispatchDue(now = new Date()): Promise<number> {
   return delivered;
 }
 
-const relative = (at: Date, now: Date) => (at > now ? `in ${formatDistanceStrict(at, now)}` : "now");
+const relative = (at: Date, now: Date) => (at > now ? `in ${formatDistanceStrict(at, now)}` : `${formatDistanceStrict(now, at)} ago`);
 
 async function deliver(r: ClaimedReminder, now: Date): Promise<boolean> {
+  // Way past its time (e.g. the worker was down): skip rather than ping late. Snoozed reminders are re-timed, so they pass.
+  if (now.getTime() - new Date(r.remindAt).getTime() > STALE_AFTER_MS) return false;
   if (r.kind === "EVENT_START") {
     const event = await prisma.event.findFirst({ where: { id: r.targetId, ownerId: r.userId } });
-    if (!event || now.getTime() - event.startAt.getTime() > STALE_AFTER_MS) return false;
-    const when = `starts ${relative(event.startAt, now)}`;
+    if (!event || event.endAt <= now) return false; // over already
+    const when = event.startAt > now ? `starts ${relative(event.startAt, now)}` : `started ${relative(event.startAt, now)}`;
     await notify(
       r.userId,
       "event.starting",
@@ -106,12 +108,13 @@ async function deliver(r: ClaimedReminder, now: Date): Promise<boolean> {
   }
 
   const task = await prisma.task.findFirst({ where: { id: r.targetId, assigneeId: r.userId, status: { in: ["TODO", "IN_PROGRESS"] } } });
-  if (!task?.dueAt || now.getTime() - task.dueAt.getTime() > STALE_AFTER_MS) return false;
+  if (!task?.dueAt) return false; // done, reassigned or no longer due
+  const when = task.dueAt > now ? `is due ${relative(task.dueAt, now)}` : `was due ${relative(task.dueAt, now)}`;
   await notify(
     r.userId,
     "task.due",
     { taskId: task.id, title: task.title, dueAt: task.dueAt.toISOString() },
-    reminderEmail({ title: task.title, whenText: `is due ${relative(task.dueAt, now)}`, path: `/tasks?task=${task.id}` }),
+    reminderEmail({ title: task.title, whenText: when, path: `/tasks?task=${task.id}` }),
   );
   return true;
 }
