@@ -7,7 +7,7 @@ import { Hash, Keyboard, MessageSquare, Play, Plus, Search, Sparkles, Square } f
 import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
 import { useTasks } from "@/lib/tasks";
-import { useChannels, useOpenDm } from "@/lib/chat";
+import { findDm, useChannels, useOpenDm } from "@/lib/chat";
 import { allLists, useSpaces } from "@/lib/spaces";
 import { useCurrentTimer, useStartTimer, useStopTimer } from "@/lib/time";
 import { navFor } from "@/lib/nav";
@@ -163,12 +163,10 @@ function Palette({ onClose }: { onClose: () => void }) {
                   value={`message dm ${u.name} ${u.email}`}
                   // mutateAsync, not mutate(…, { onSuccess }): the menu unmounts as it closes, and React Query
                   // drops per-call callbacks of unmounted components, so we'd never navigate.
-                  onSelect={run(() =>
-                    openDm
-                      .mutateAsync(u.id)
-                      .then((c) => router.push(`/chat/${c.id}`))
-                      .catch(() => router.push("/chat")),
-                  )}
+                  onSelect={run(() => {
+                    const existing = findDm(channels, u.id);
+                    return (existing ? Promise.resolve(existing) : openDm.mutateAsync(u.id)).then((c) => router.push(`/chat/${c.id}`)).catch(() => router.push("/chat"));
+                  })}
                 >
                   <Avatar name={u.name} color={u.avatarColor} size={18} /> {u.name}
                   <MessageSquare className="ml-auto size-3.5 text-muted" aria-hidden />

@@ -82,9 +82,8 @@ async function assertMember(auth: AccessClaims, channelId: string) {
 }
 
 export async function listChannels(auth: AccessClaims): Promise<ChannelDTO[]> {
-  await ensureDefaultMemberships(auth.sub);
   const [channels, unread] = await Promise.all([
-    prisma.channel.findMany({ where: { members: { some: { userId: auth.sub } } }, include: channelInclude }),
+    ensureDefaultMemberships(auth.sub).then(() => prisma.channel.findMany({ where: { members: { some: { userId: auth.sub } } }, include: channelInclude })),
     unreadCounts(auth.sub),
   ]);
   return channels.map((c) => toChannelDTO(c, auth.sub, unread));
@@ -96,7 +95,8 @@ export async function browseChannels(auth: AccessClaims): Promise<ChannelDTO[]> 
 }
 
 export async function getChannel(auth: AccessClaims, id: string): Promise<ChannelDTO> {
-  return toChannelDTO(await loadChannel(id, auth), auth.sub, await unreadCounts(auth.sub));
+  const [channel, unread] = await Promise.all([loadChannel(id, auth), unreadCounts(auth.sub)]);
+  return toChannelDTO(channel, auth.sub, unread);
 }
 
 export async function createChannel(auth: AccessClaims, { name, topic }: CreateChannelInput) {
@@ -134,24 +134,36 @@ export async function leave(auth: AccessClaims, channelId: string) {
 /** Returns the one DM between the caller and `userId`, creating it on first use. */
 export async function openDm(auth: AccessClaims, userId: string): Promise<ChannelDTO> {
   if (userId === auth.sub) throw new HttpError(400, "You can't message yourself", "self_dm");
-  const other = await prisma.user.findFirst({ where: { id: userId, active: true } });
-  if (!other) throw notFound("User");
   const dmKey = [auth.sub, userId].sort().join(":");
-  try {
-    await prisma.channel.create({
-      data: { type: "DIRECT", dmKey, members: { create: [{ userId: auth.sub }, { userId }] } },
-    });
-  } catch (err) {
-    // Already exists (possibly created concurrently by the other person): just open it.
-    if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
+  // Usually the DM already exists, so look it up alongside the other reads instead of always attempting a create.
+  const [other, existing, unread] = await Promise.all([
+    prisma.user.findFirst({ where: { id: userId, active: true }, select: { id: true } }),
+    prisma.channel.findUnique({ where: { dmKey }, include: channelInclude }),
+    unreadCounts(auth.sub),
+  ]);
+  if (!other) throw notFound("User");
+  let channel = existing;
+  if (!channel) {
+    try {
+      channel = await prisma.channel.create({
+        data: { type: "DIRECT", dmKey, members: { create: [{ userId: auth.sub }, { userId }] } },
+        include: channelInclude,
+      });
+    } catch (err) {
+      // Created concurrently by the other person: just open it.
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
+      channel = await prisma.channel.findUniqueOrThrow({ where: { dmKey }, include: channelInclude });
+    }
   }
-  const channel = await prisma.channel.findUniqueOrThrow({ where: { dmKey }, include: channelInclude });
-  [auth.sub, userId].forEach((id) => joinChannelRoom(id, channel.id));
-  return toChannelDTO(channel, auth.sub, await unreadCounts(auth.sub));
+  const id = channel.id;
+  [auth.sub, userId].forEach((u) => joinChannelRoom(u, id));
+  return toChannelDTO(channel, auth.sub, unread);
 }
 
 export async function listMessages(auth: AccessClaims, channelId: string, { before, limit }: ListQuery) {
-  await assertMember(auth, channelId);
+  // One cheap lookup for members (the common case); the full check only to pick the right error.
+  const membership = await prisma.channelMember.findUnique({ where: { channelId_userId: { channelId, userId: auth.sub } }, select: { userId: true } });
+  if (!membership) await assertMember(auth, channelId);
   let cursor: Prisma.MessageWhereInput = {};
   if (before) {
     const anchor = await prisma.message.findFirst({ where: { id: before, channelId } });

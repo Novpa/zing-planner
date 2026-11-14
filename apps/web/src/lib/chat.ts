@@ -37,16 +37,23 @@ export function usePresence() {
   });
 }
 
+const messagesQuery = (channelId: string) => ({
+  queryKey: chatKeys.messages(channelId),
+  queryFn: ({ pageParam }: { pageParam: string }) =>
+    api<MessagePage>(`/chat/channels/${channelId}/messages?limit=50${pageParam ? `&before=${pageParam}` : ""}`),
+  initialPageParam: "",
+  // Pages go backwards in time: the "next" page is older messages.
+  getNextPageParam: (last: MessagePage) => (last.hasMore ? last.messages[0]?.id : undefined),
+  staleTime: Infinity, // live updates arrive over the socket
+});
+
 export function useMessages(channelId: string) {
-  return useInfiniteQuery({
-    queryKey: chatKeys.messages(channelId),
-    queryFn: ({ pageParam }) =>
-      api<MessagePage>(`/chat/channels/${channelId}/messages?limit=50${pageParam ? `&before=${pageParam}` : ""}`),
-    initialPageParam: "",
-    // Pages go backwards in time: the "next" page is older messages.
-    getNextPageParam: (last) => (last.hasMore ? last.messages[0]?.id : undefined),
-    staleTime: Infinity, // live updates arrive over the socket
-  });
+  return useInfiniteQuery(messagesQuery(channelId));
+}
+
+/** Start loading a conversation before it's opened (hover/press), so it appears with its messages. */
+export function prefetchMessages(qc: QueryClient, channelId: string) {
+  void qc.prefetchInfiniteQuery(messagesQuery(channelId));
 }
 
 /** Messages oldest → newest across all loaded pages. */
@@ -90,6 +97,9 @@ export function bumpUnread(qc: QueryClient, message: MessageDTO) {
 export function setRead(qc: QueryClient, channelId: string, lastReadAt = new Date().toISOString()) {
   patchChannel(qc, channelId, (c) => ({ ...c, unreadCount: 0, lastReadAt }));
 }
+
+/** The existing DM with `userId`, if it's already in your list. */
+export const findDm = (channels: ChannelDTO[] | undefined, userId: string) => channels?.find((c) => c.type === "DIRECT" && c.otherUser?.id === userId);
 
 // ---------- Mutations
 
@@ -200,6 +210,11 @@ export function useOpenDm() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (userId: string) => api<{ channel: ChannelDTO }>("/chat/dm", { method: "POST", json: { userId } }).then((r) => r.channel),
-    onSuccess: () => qc.invalidateQueries({ queryKey: chatKeys.channels }),
+    onSuccess: (channel) => {
+      // Put it in the list right away so the conversation opens without another round trip.
+      qc.setQueryData<ChannelDTO[]>(chatKeys.channels, (list) => list && (list.some((c) => c.id === channel.id) ? list : [...list, channel]));
+      prefetchMessages(qc, channel.id);
+      qc.invalidateQueries({ queryKey: chatKeys.channels });
+    },
   });
 }

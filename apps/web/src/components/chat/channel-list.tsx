@@ -6,7 +6,8 @@ import { Hash, Plus, Search } from "lucide-react";
 import type { ChannelDTO } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
-import { useBrowseChannels, useChannels, useCreateChannel, useJoinChannel, useOpenDm, usePresence } from "@/lib/chat";
+import { useQueryClient } from "@tanstack/react-query";
+import { findDm, prefetchMessages, useBrowseChannels, useChannels, useCreateChannel, useJoinChannel, useOpenDm, usePresence } from "@/lib/chat";
 import { cn } from "@/lib/cn";
 import { Avatar, Button, Input, Label } from "@/components/ui";
 import { Modal } from "@/components/modal";
@@ -91,6 +92,7 @@ function NewDmDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: st
   const { data: online } = usePresence();
   const [q, setQ] = useState("");
   const openDm = useOpenDm();
+  const { data: channels } = useChannels();
   const people = users.filter((u) => u.id !== me?.id && u.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <Dialog title="New message" onClose={onClose}>
@@ -103,7 +105,11 @@ function NewDmDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: st
           <li key={u.id}>
             <button
               disabled={openDm.isPending}
-              onClick={() => openDm.mutate(u.id, { onSuccess: (c) => onDone(c.id) })}
+              onClick={() => {
+                const existing = findDm(channels, u.id);
+                if (existing) onDone(existing.id);
+                else openDm.mutate(u.id, { onSuccess: (c) => onDone(c.id) });
+              }}
               className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-foreground/[0.04]"
             >
               <span className="relative">
@@ -125,10 +131,15 @@ function NewDmDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: st
 }
 
 function Row({ channel, active, online }: { channel: ChannelDTO; active: boolean; online: boolean }) {
+  const qc = useQueryClient();
   const unread = channel.unreadCount > 0;
+  const prefetch = () => prefetchMessages(qc, channel.id);
   return (
     <Link
       href={`/chat/${channel.id}`}
+      onMouseEnter={prefetch}
+      onFocus={prefetch}
+      onTouchStart={prefetch}
       className={cn(
         "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
         active ? "bg-accent/10 text-accent" : unread ? "font-semibold text-foreground hover:bg-foreground/5" : "text-muted hover:bg-foreground/5 hover:text-foreground",
