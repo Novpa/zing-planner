@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck2, ListChecks, Timer } from "lucide-react";
+import { AlignLeft, CalendarCheck2, ListChecks, Timer } from "lucide-react";
 import type { TaskDTO } from "@orbit/shared";
 import { isPendingTask, useUpdateTask } from "@/lib/tasks";
 import { TASK_DRAG_TYPE } from "@/lib/spaces";
@@ -81,6 +81,12 @@ export function TaskRow({ task, showProject = true }: { task: TaskDTO; showProje
             </span>
           )}
           {showProject && <ProjectTag project={task.project} />}
+          {task.description?.trim() && (
+            <span className="inline-flex min-w-0 max-w-xs items-center gap-1 text-xs text-muted" title={task.description}>
+              <AlignLeft className="size-3.5 shrink-0" aria-label="Has a description" />
+              <span className="truncate">{task.description.trim().split("\n")[0]}</span>
+            </span>
+          )}
         </div>
       </div>
       {!done && <TaskTimerButton taskId={task.id} />}

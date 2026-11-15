@@ -233,6 +233,21 @@ describe("two-way sync", () => {
     expect(user).toBeTruthy();
   });
 
+  it("syncs descriptions both ways, keeping Orbit's link line out of the text", async () => {
+    const { agent, account } = await connected();
+    const block = (await agent.post("/api/v1/events").send({ title: "Plan", description: "Agenda:\n- budget", startAt: inHours(8), endAt: inHours(9) }).expect(201)).body.event;
+    const gid = (await prisma.event.findUniqueOrThrow({ where: { id: block.id } })).externalId!;
+    expect(google.events.get(gid)?.description).toBe("Agenda:\n- budget\n\nPlanned in Orbit");
+
+    // Edited in Google (HTML, as Google's web app writes it): Orbit gets the plain text back, minus its footer.
+    google.events.set(gid, { ...google.events.get(gid)!, description: "Agenda:<br>- budget<br>- hiring &amp; roles<br><br>Planned in Orbit", updated: new Date(Date.now() + 5000).toISOString() });
+    google.touch(gid);
+    google.add({ id: "m2", summary: "Sync", description: "Dial-in: <b>123</b>", start: { dateTime: inHours(3) }, end: { dateTime: inHours(4) } });
+    await runSync(account.id);
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: block.id } })).description).toBe("Agenda:\n- budget\n- hiring & roles");
+    expect((await prisma.event.findFirstOrThrow({ where: { externalId: "m2" } })).description).toBe("Dial-in: 123");
+  });
+
   it("keeps block colors in step with Google's event colors", async () => {
     const { agent, account } = await connected();
     const block = (await agent.post("/api/v1/events").send({ title: "Gym", startAt: inHours(40), endAt: inHours(41), color: "#33b679" }).expect(201)).body.event;

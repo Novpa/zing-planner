@@ -64,6 +64,7 @@ function Card({ task, overlay }: { task: TaskDTO; overlay?: boolean }) {
         <p className={cn("flex-1 text-sm", task.status === "DONE" && "text-muted line-through")}>{task.title}</p>
         <PriorityFlag priority={task.priority} />
       </div>
+      {task.description?.trim() && <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs text-muted">{task.description.trim()}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <DueLabel task={task} />
         {task.subtaskCount.total > 0 && (

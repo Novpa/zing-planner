@@ -20,6 +20,7 @@ export function toEventDTO(event: EventWithRelations): EventDTO {
   return {
     id: event.id,
     title: event.title,
+    description: event.description,
     startAt: event.startAt.toISOString(),
     endAt: event.endAt.toISOString(),
     allDay: event.allDay,
@@ -36,5 +37,5 @@ export function toEventDTO(event: EventWithRelations): EventDTO {
 
 /** Viewing someone else's calendar: keep the time, hide what it is. */
 export function toBusyDTO(event: EventWithRelations): EventDTO {
-  return { ...toEventDTO(event), title: "Busy", color: null, externalUrl: null, taskId: null, task: null, busy: true };
+  return { ...toEventDTO(event), title: "Busy", description: null, color: null, externalUrl: null, taskId: null, task: null, busy: true };
 }

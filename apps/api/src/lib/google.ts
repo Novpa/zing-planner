@@ -2,6 +2,7 @@ import { env } from "./env";
 
 /** The subset of a Google Calendar event we read and write. */
 export interface GoogleEvent {
+  description?: string;
   id: string;
   status?: "confirmed" | "tentative" | "cancelled";
   summary?: string;

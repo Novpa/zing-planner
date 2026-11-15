@@ -57,10 +57,11 @@ function assertEditable(event: { source: string }) {
 }
 
 /** "Add to list": a block becomes planned work, i.e. a task in that list, scheduled by this block. */
-async function taskFromBlock(auth: AccessClaims, listId: string, block: { title: string; startAt: Date; endAt: Date; allDay: boolean }) {
+async function taskFromBlock(auth: AccessClaims, listId: string, block: { title: string; description?: string | null; startAt: Date; endAt: Date; allDay: boolean }) {
   const minutes = Math.round((block.endAt.getTime() - block.startAt.getTime()) / 60_000);
   const task = await tasksService.create(auth, {
     title: block.title,
+    description: block.description || null,
     projectId: listId,
     assigneeId: auth.sub,
     estimateMin: block.allDay ? null : Math.min(Math.max(minutes, 1), 24 * 60 * 7),
@@ -74,11 +75,12 @@ export async function create(auth: AccessClaims, { listId, ...input }: CreateEve
     const task = await tasksService.findVisible(auth, input.taskId);
     title ??= task.title;
   } else if (listId) {
-    input.taskId = await taskFromBlock(auth, listId, { title: title!, startAt: input.startAt, endAt: input.endAt, allDay: input.allDay ?? false });
+    input.taskId = await taskFromBlock(auth, listId, { title: title!, description: input.description, startAt: input.startAt, endAt: input.endAt, allDay: input.allDay ?? false });
   }
   const event = await prisma.event.create({
     data: {
       title: title!,
+      description: input.description?.trim() || null,
       startAt: input.startAt,
       endAt: input.endAt,
       allDay: input.allDay ?? false,
@@ -103,10 +105,11 @@ export async function update(auth: AccessClaims, id: string, { listId, ...input 
   if (input.taskId) await tasksService.findVisible(auth, input.taskId);
   if (listId && !input.taskId && !existing.taskId) {
     const allDay = input.allDay ?? existing.allDay;
-    input.taskId = await taskFromBlock(auth, listId, { title: input.title ?? existing.title, startAt, endAt, allDay });
+    input.taskId = await taskFromBlock(auth, listId, { title: input.title ?? existing.title, description: input.description ?? existing.description, startAt, endAt, allDay });
   }
 
-  const event = await prisma.event.update({ where: { id }, data: input, include: eventInclude });
+  const data = { ...input, ...(input.description !== undefined && { description: input.description?.trim() || null }) };
+  const event = await prisma.event.update({ where: { id }, data, include: eventInclude });
   await remindersService.syncEventReminder(event);
   await queueGoogleJob({ type: "push", eventId: event.id });
   return toEventDTO(event);

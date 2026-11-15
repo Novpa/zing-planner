@@ -243,6 +243,8 @@ model Task {
 model Event {
   id         String   @id @default(cuid())
   title      String
+  /// Notes/agenda for the block (synced with the Google event's description)
+  description String?
   startAt    DateTime
   endAt      DateTime
   allDay     Boolean  @default(false)

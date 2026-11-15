@@ -80,7 +80,7 @@ describe("events", () => {
 
     await alice.agent.post("/api/v1/events").send({ title: "Design review", ...at10 }).expect(201);
     await prisma.event.create({
-      data: { title: "Doctor", ownerId: alice.user.id, source: "google", externalId: "g1", externalUrl: "https://calendar.google.com/x", startAt: new Date(at(10, 11)), endAt: new Date(at(10, 12)) },
+      data: { title: "Doctor", description: "Room 4, bring results", ownerId: alice.user.id, source: "google", externalId: "g1", externalUrl: "https://calendar.google.com/x", startAt: new Date(at(10, 11)), endAt: new Date(at(10, 12)) },
     });
     // A block for a task in a private space the manager isn't in.
     const secret = await prisma.space.create({ data: { name: "Secret", isPrivate: true, members: { create: [{ userId: bob.user.id }] } } });
@@ -92,7 +92,7 @@ describe("events", () => {
     await alice.agent.get(`/api/v1/events?${range(10, 11)}&team=1`).expect(403); // members: own calendar only
 
     const team = (await manager.agent.get(`/api/v1/events?${range(10, 11)}&team=1`).expect(200)).body.events as {
-      title: string; busy: boolean; externalUrl: string | null; task: unknown; owner: { name: string };
+      title: string; busy: boolean; externalUrl: string | null; task: unknown; description: string | null; owner: { name: string };
     }[];
     const byTitle = (owner: string) => team.filter((e) => e.owner.name === owner).map((e) => e.title).sort();
     expect(byTitle("alice")).toEqual(["Busy", "Design review"]);
@@ -100,7 +100,7 @@ describe("events", () => {
     expect(byTitle("boss")).toEqual(["Gym"]); // your own Google events stay visible to you
     const busy = team.filter((e) => e.busy);
     expect(busy).toHaveLength(2);
-    expect(busy.every((e) => e.externalUrl === null && e.task === null)).toBe(true);
+    expect(busy.every((e) => e.externalUrl === null && e.task === null && e.description === null)).toBe(true); // notes stay private too
 
     // The single-person view hides the same things.
     const aliceCal = (await manager.agent.get(`/api/v1/events?${range(10, 11)}&userId=${alice.user.id}`).expect(200)).body.events;
@@ -118,11 +118,15 @@ describe("events", () => {
 
     const created = (await alice.agent
       .post("/api/v1/events")
-      .send({ title: "Write press release", startAt: at(10, 9), endAt: at(10, 10), listId: list.id })
+      .send({ title: "Write press release", description: "Quote from the CEO", startAt: at(10, 9), endAt: at(10, 10), listId: list.id })
       .expect(201)).body.event;
-    expect(created.task).toMatchObject({ title: "Write press release", project: { id: list.id } });
+    expect(created).toMatchObject({ description: "Quote from the CEO", task: { title: "Write press release", project: { id: list.id } } });
     const task = (await alice.agent.get(`/api/v1/tasks/${created.taskId}`).expect(200)).body.task;
-    expect(task).toMatchObject({ estimateMin: 60, assignee: { id: alice.user.id } });
+    expect(task).toMatchObject({ estimateMin: 60, assignee: { id: alice.user.id }, description: "Quote from the CEO" }); // the block's notes come along
+
+    // Descriptions can be edited and cleared.
+    expect((await alice.agent.patch(`/api/v1/events/${created.id}`).send({ description: "  Draft v2  " }).expect(200)).body.event.description).toBe("Draft v2");
+    expect((await alice.agent.patch(`/api/v1/events/${created.id}`).send({ description: "" }).expect(200)).body.event.description).toBeNull();
 
     // An existing plain block can be added later.
     const plain = (await alice.agent.post("/api/v1/events").send({ title: "Prep slides", startAt: at(11, 14), endAt: at(11, 15) }).expect(201)).body.event;

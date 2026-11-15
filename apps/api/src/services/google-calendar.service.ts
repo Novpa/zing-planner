@@ -297,6 +297,30 @@ export function toOrbitTimes(item: google.GoogleEvent, tz: string): Pick<Event, 
 }
 
 /** Applies one Google change. Returns true if Orbit's data changed. */
+/** The line Orbit appends to the Google copy (a link back), so it can be told apart from the person's own text. */
+const orbitFooter = (event: { task: { id: string } | null }) => (event.task ? `Orbit task: ${env.webOrigin}/tasks?task=${event.task.id}` : "Planned in Orbit");
+
+/** Google descriptions may be HTML; keep readable plain text, without Orbit's own footer. */
+export function descriptionFromGoogle(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const text = raw
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .split("\n")
+    .filter((line) => !/^\s*(Orbit task: \S+|Planned in Orbit)\s*$/.test(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return text ? text.slice(0, 10_000) : null;
+}
+
 async function applyInbound(item: google.GoogleEvent, user: User): Promise<boolean> {
   const existing = await prisma.event.findUnique({ where: { ownerId_externalId: { ownerId: user.id, externalId: item.id } } });
   const declined = item.attendees?.some((a) => a.self && a.responseStatus === "declined");
@@ -315,7 +339,7 @@ async function applyInbound(item: google.GoogleEvent, user: User): Promise<boole
   if (existing) {
     // Our own push echoing back, or nothing newer than what we already applied.
     if (existing.externalUpdatedAt && updated <= existing.externalUpdatedAt) return false;
-    const event = await prisma.event.update({ where: { id: existing.id }, data: { title: item.summary?.trim() || existing.title, ...times, ...external } });
+    const event = await prisma.event.update({ where: { id: existing.id }, data: { title: item.summary?.trim() || existing.title, description: descriptionFromGoogle(item.description), ...times, ...external } });
     await syncEventReminder(event);
     return true;
   }
@@ -331,7 +355,7 @@ async function applyInbound(item: google.GoogleEvent, user: User): Promise<boole
   }
 
   await prisma.event.create({
-    data: { title: item.summary?.trim() || "(No title)", ...times, ownerId: user.id, source: SOURCE, externalId: item.id, ...external },
+    data: { title: item.summary?.trim() || "(No title)", description: descriptionFromGoogle(item.description), ...times, ownerId: user.id, source: SOURCE, externalId: item.id, ...external },
   });
   return true;
 }
@@ -344,7 +368,8 @@ function toGoogle(event: Event & { task: { id: string } | null }, tz: string, le
     summary: event.title,
     start: event.allDay ? { date: date(event.startAt) } : { dateTime: event.startAt.toISOString(), timeZone: tz },
     end: event.allDay ? { date: date(event.endAt) } : { dateTime: event.endAt.toISOString(), timeZone: tz },
-    description: event.task ? `Orbit task: ${env.webOrigin}/tasks?task=${event.task.id}` : "Planned in Orbit",
+    // Their notes, then a link back to Orbit (stripped again when the event syncs back).
+    description: [event.description?.trim(), orbitFooter(event)].filter(Boolean).join("\n\n"),
     extendedProperties: { private: { orbitEventId: event.id } },
     // null clears a color set earlier (back to the calendar's default)
     colorId: googleColorId(event.color) ?? null,

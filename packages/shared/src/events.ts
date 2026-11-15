@@ -25,6 +25,8 @@ const eventColorSchema = z.enum(EVENT_COLORS.map((c) => c.hex) as [EventColor, .
 
 const eventFields = z.object({
   title: z.string().trim().min(1).max(300),
+  /** Notes, agenda, links. Empty = none. */
+  description: z.string().max(10_000).nullable(),
   startAt: z.coerce.date(),
   endAt: z.coerce.date(),
   allDay: z.boolean(),
@@ -41,7 +43,7 @@ const listId = z.string().min(1).nullish();
 
 /** A title is optional when scheduling a task: it defaults to the task's title. */
 export const createEventSchema = eventFields
-  .extend({ title: eventFields.shape.title.optional(), allDay: z.boolean().optional(), taskId: z.string().nullish(), color: eventColorSchema.nullish(), listId })
+  .extend({ title: eventFields.shape.title.optional(), description: eventFields.shape.description.optional(), allDay: z.boolean().optional(), taskId: z.string().nullish(), color: eventColorSchema.nullish(), listId })
   .refine(endAfterStart, endAfterStartIssue)
   .refine((e) => e.title || e.taskId, { message: "Title is required", path: ["title"] });
 export type CreateEventInput = z.input<typeof createEventSchema>;
@@ -68,6 +70,7 @@ export type ListEventsQuery = z.input<typeof listEventsQuerySchema>;
 export interface EventDTO {
   id: string;
   title: string;
+  description: string | null;
   startAt: string;
   endAt: string;
   allDay: boolean;

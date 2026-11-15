@@ -181,29 +181,31 @@ function BlockForm({
   extra,
   showList = false,
 }: {
-  initial: { title: string; when: When; color: string | null };
+  initial: { title: string; description: string; when: When; color: string | null };
   autoColor: string;
   submitLabel: string;
-  onSubmit: (v: { title: string; when: When; color: EventColor | null; listId: string | null }) => void;
+  onSubmit: (v: { title: string; description: string | null; when: When; color: EventColor | null; listId: string | null }) => void;
   onCancel: () => void;
   extra?: React.ReactNode;
   /** Offer "Add to list" (blocks that aren't a task yet). */
   showList?: boolean;
 }) {
   const [title, setTitle] = useState(initial.title);
+  const [description, setDescription] = useState(initial.description);
   const [when, setWhen] = useState(initial.when);
   const [color, setColor] = useState(initial.color as EventColor | null);
   const [listId, setListId] = useState("");
-  const dirty = !!listId || title !== initial.title || color !== initial.color || +when.start !== +initial.when.start || +when.end !== +initial.when.end || when.allDay !== initial.when.allDay;
+  const dirty = !!listId || title !== initial.title || description !== initial.description || color !== initial.color || +when.start !== +initial.when.start || +when.end !== +initial.when.end || when.allDay !== initial.when.allDay;
   const valid = !!title.trim() && when.end > when.start;
   const titleId = useId();
+  const descriptionId = useId();
 
   return (
     <form
       className="space-y-5 px-5 pb-5 pt-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) onSubmit({ title: title.trim(), when, color, listId: listId || null });
+        if (valid) onSubmit({ title: title.trim(), description: description.trim() || null, when, color, listId: listId || null });
       }}
     >
       <div>
@@ -211,6 +213,18 @@ function BlockForm({
         <Input id={titleId} data-autofocus placeholder="e.g. Focus time" value={title} onChange={(e) => setTitle(e.target.value)} className="h-11 text-base" />
       </div>
       <WhenEditor value={when} onChange={setWhen} />
+      <div>
+        <Label htmlFor={descriptionId}>Description</Label>
+        <textarea
+          id={descriptionId}
+          rows={3}
+          maxLength={10_000}
+          placeholder="Agenda, notes, links…"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          className="block max-h-60 min-h-20 w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-sm leading-relaxed placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+        />
+      </div>
       {showList && <ListPicker value={listId} onChange={setListId} />}
       <ColorPicker value={color} onChange={setColor} autoColor={autoColor} />
       {extra}
@@ -223,6 +237,23 @@ function BlockForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** A block's notes, read-only (e.g. a Google meeting's dial-in and agenda). Links are clickable. */
+function Description({ text }: { text: string }) {
+  return (
+    <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-foreground/[0.03] px-3 py-2 text-sm leading-relaxed">
+      {text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) =>
+        i % 2 ? (
+          <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-accent underline-offset-2 hover:underline">
+            {part}
+          </a>
+        ) : (
+          part
+        ),
+      )}
+    </p>
   );
 }
 
@@ -310,6 +341,7 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
             </span>
           </p>
         )}
+        {event.description && <Description text={event.description} />}
         <TaskCard event={event} onClose={onClose} readOnly />
         <ExternalLinkRow event={event} />
         <EventCallRow event={event} onClose={onClose} />
@@ -325,13 +357,13 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
 
   return (
     <BlockForm
-      initial={{ title: event.title, when, color: event.color }}
+      initial={{ title: event.title, description: event.description ?? "", when, color: event.color }}
       autoColor={autoColor}
       submitLabel="Save"
       onCancel={onClose}
       showList={!event.task}
-      onSubmit={({ title, when: w, color, listId }) => {
-        update.mutate({ id: event.id, patch: { title, startAt: w.start, endAt: w.end, allDay: w.allDay, color, ...(listId && { listId }) } });
+      onSubmit={({ title, description, when: w, color, listId }) => {
+        update.mutate({ id: event.id, patch: { title, description, startAt: w.start, endAt: w.end, allDay: w.allDay, color, ...(listId && { listId }) } });
         onClose();
       }}
       extra={
@@ -363,13 +395,13 @@ export function EventDialog({ state, onClose }: { state: EventDialogState | null
     return (
       <Modal title="New block" onClose={onClose}>
         <BlockForm
-          initial={{ title: "", when: { start: state.start, end: state.end, allDay: state.allDay }, color: null }}
+          initial={{ title: "", description: "", when: { start: state.start, end: state.end, allDay: state.allDay }, color: null }}
           autoColor={AUTO_COLOR}
           submitLabel="Create"
           onCancel={onClose}
           showList
-          onSubmit={({ title, when, color, listId }) => {
-            create.mutate({ title, startAt: when.start, endAt: when.end, allDay: when.allDay, color, listId });
+          onSubmit={({ title, description, when, color, listId }) => {
+            create.mutate({ title, description, startAt: when.start, endAt: when.end, allDay: when.allDay, color, listId });
             onClose();
           }}
         />

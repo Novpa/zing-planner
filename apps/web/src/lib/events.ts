@@ -52,6 +52,7 @@ export function useCreateEvent() {
       const temp: EventDTO = {
         id: `temp-${Date.now()}`,
         title: input.title ?? task?.title ?? "",
+        description: input.description ?? null,
         startAt: toISO(input.startAt as Date)!,
         endAt: toISO(input.endAt as Date)!,
         allDay: input.allDay ?? false,
