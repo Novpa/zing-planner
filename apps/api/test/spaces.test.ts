@@ -34,7 +34,7 @@ describe("spaces, folders and lists", () => {
     await agent.post("/api/v1/projects").send({ name: "Bad", spaceId: other, folderId: folder.id }).expect(400);
   });
 
-  it("keeps private spaces, their lists and their tasks hidden from non-members (admins see all)", async () => {
+  it("keeps private spaces, their lists and their tasks hidden from non-members, admins included", async () => {
     const alice = await signedIn("alice@x.io");
     const bob = await signedIn("bob@x.io");
     const carol = await signedIn("carol@x.io", "MANAGER");
@@ -47,7 +47,11 @@ describe("spaces, folders and lists", () => {
     expect(names(await tree(bob.agent))).toEqual(["Leadership"]);
     expect((await tree(bob.agent))[0].memberIds.sort()).toEqual([alice.user.id, bob.user.id].sort());
     expect(await tree(carol.agent)).toEqual([]); // managers aren't special here
-    expect(names(await tree(admin.agent))).toEqual(["Leadership"]);
+    // Private means private: admins who aren't members don't see it either.
+    expect(await tree(admin.agent)).toEqual([]);
+    await admin.agent.get(`/api/v1/projects/${list.id}`).expect(404);
+    await admin.agent.get(`/api/v1/tasks/${task.id}`).expect(404);
+    expect((await admin.agent.get("/api/v1/tasks").expect(200)).body.tasks).toEqual([]);
 
     await carol.agent.get(`/api/v1/projects/${list.id}`).expect(404);
     await carol.agent.get(`/api/v1/tasks/${task.id}`).expect(404);

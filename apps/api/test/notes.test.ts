@@ -117,17 +117,20 @@ describe("notes", () => {
     expect(restored.map((n: { id: string }) => n.id).sort()).toEqual([note.id, sub.id].sort());
     expect(restored[0].createdById).toBe(alice.user.id);
 
-    // Permanent delete: admins only.
+    // Admins outside the private space can't see or delete its notes; members can't delete for good.
     await alice.agent.delete(`/api/v1/notes/${note.id}`).expect(403);
     const admin = await signedIn("admin@x.io", "ADMIN");
-    await admin.agent.delete(`/api/v1/notes/${note.id}`).expect(204);
-    expect(await prisma.note.count()).toBe(0);
+    await admin.agent.get(`/api/v1/notes/${note.id}`).expect(404);
+    await admin.agent.delete(`/api/v1/notes/${note.id}`).expect(404);
 
     // Managers can archive anyone's note in a space they can see.
     const open = await newNote(alice.agent, {
       spaceId: await newSpace(alice.agent, { name: "Public" }),
     });
     await carol.agent.post(`/api/v1/notes/${open.id}/archive`).expect(204);
+    // …and admins can delete a note for good (in a space they can see).
+    await admin.agent.delete(`/api/v1/notes/${open.id}`).expect(204);
+    expect(await prisma.note.count({ where: { id: open.id } })).toBe(0);
   });
 });
 

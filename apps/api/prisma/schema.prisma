@@ -110,7 +110,7 @@ model TeamMember {
   @@id([teamId, userId])
 }
 
-/// A top-level area of work (e.g. "Marketing"). Private spaces are only visible to their members (and admins).
+/// A top-level area of work (e.g. "Marketing"). Private spaces are only visible to their members (admins included: private means private).
 model Space {
   id          String   @id @default(cuid())
   name        String

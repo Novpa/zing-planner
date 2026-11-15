@@ -201,7 +201,7 @@ export function ItemDialog({ state, onClose, onSaved, onDeleted }: { state: Item
                 <span className="flex items-center gap-1.5 text-sm font-medium">
                   <Lock className="size-3.5" /> Private space
                 </span>
-                <span className="block text-xs text-muted">Only the people you pick (and admins) can see it and its lists.</span>
+                <span className="block text-xs text-muted">Only you and the people you pick can see it, its lists and notes. Not even admins.</span>
               </span>
             </label>
             {isPrivate && (

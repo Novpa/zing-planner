@@ -18,20 +18,18 @@ const LIST_LIMIT = 500;
 const orderBy = [{ position: "asc" }, { createdAt: "asc" }] satisfies Prisma.TaskOrderByWithRelationInput[];
 
 /**
- * Admins see every task. Everyone sees tasks assigned to or created by them, and every task in a
- * list in a space they can see (public spaces, or private ones they're a member of). Tasks outside
- * any list are personal: managers see them all, members only their own (and their teams' lists).
+ * Everyone sees tasks assigned to or created by them, and every task in a list in a space they can see
+ * (public spaces, or private ones they're a member of; admins included, private means private).
+ * Tasks outside any list are personal: admins and managers see them all, members only their own
+ * (and their teams' lists).
  */
 export function visibleWhere(auth: AccessClaims): Prisma.TaskWhereInput {
-  if (auth.role === "ADMIN") return {};
   return {
     OR: [
       { assigneeId: auth.sub },
       { creatorId: auth.sub },
       { project: { space: visibleSpaceWhere(auth) } },
-      ...(auth.role === "MANAGER"
-        ? [{ projectId: null }]
-        : [{ project: { team: { members: { some: { userId: auth.sub } } } } }]),
+      ...(auth.role === "MEMBER" ? [{ project: { team: { members: { some: { userId: auth.sub } } } } }] : [{ projectId: null }]),
     ],
   };
 }

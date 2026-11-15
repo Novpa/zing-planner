@@ -9,9 +9,8 @@ import { moveFolderNotes } from "./notes.service";
 
 const DEFAULT_SPACE = { name: "General", emoji: "🏠", color: "#6366f1" };
 
-/** Admins see every space; everyone else sees public spaces plus private ones they belong to. */
+/** Public spaces, plus private ones you're a member of. Private means private: admins aren't an exception. */
 export function visibleSpaceWhere(auth: AccessClaims): Prisma.SpaceWhereInput {
-  if (auth.role === "ADMIN") return {};
   return { OR: [{ isPrivate: false }, { members: { some: { userId: auth.sub } } }] };
 }
 

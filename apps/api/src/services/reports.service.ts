@@ -58,9 +58,8 @@ export function capacityMinutes(user: Pick<User, "timezone" | "workStartMin" | "
 
 const PRIVATE = { id: "private", name: "🔒 Private lists", color: "#94a3b8" };
 
-/** Lists in private spaces the caller isn't in: team reports count their time but don't name them. */
+/** Lists in private spaces the caller isn't in (admins too): team reports count their time but don't name them. */
 async function hiddenListIds(auth: AccessClaims): Promise<Set<string>> {
-  if (auth.role === "ADMIN") return new Set();
   const hidden = await prisma.project.findMany({ where: { NOT: { space: visibleSpaceWhere(auth) } }, select: { id: true } });
   return new Set(hidden.map((p) => p.id));
 }
