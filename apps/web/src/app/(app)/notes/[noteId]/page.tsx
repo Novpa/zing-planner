@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArchiveRestore, CloudOff, Download, FileText, FolderInput, ImagePlus, Loader2, MoreHorizontal, Palette, Plus, SmilePlus, Trash2, X } from "lucide-react";
 import { noteTitle } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
+import { ApiError } from "@/lib/api";
 import { useUsers } from "@/lib/users";
 import { useSpaces } from "@/lib/spaces";
 import { canAddSubpage, canDeleteNote, notePath, subpagesOf, useCreateNote, useDeleteNote, useNote, useRestoreNote, useTrashNote, useUpdateNote } from "@/lib/notes";
@@ -146,10 +147,11 @@ export default function NotePage() {
   };
 
   if (error) {
+    const missing = error instanceof ApiError && error.status === 404;
     return (
       <div className="mx-auto max-w-md space-y-2 py-16 text-center">
-        <h1 className="text-lg font-semibold">Note not found</h1>
-        <p className="text-sm text-muted">It may be in a private space, or it was deleted.</p>
+        <h1 className="text-lg font-semibold">{missing ? "Note not found" : "Couldn't open this note"}</h1>
+        <p className="text-sm text-muted">{missing ? "It may be in a private space, or it was deleted." : error.message}</p>
         <Link href="/spaces" className="text-sm text-accent hover:underline">
           All spaces
         </Link>

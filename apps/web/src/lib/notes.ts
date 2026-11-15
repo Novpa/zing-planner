@@ -17,12 +17,22 @@ const newId = () => "n" + crypto.randomUUID().replace(/-/g, "");
 
 /** Notes being created right now: the editor waits for these before joining the live session. */
 const creating = new Map<string, Promise<unknown>>();
-export const whenCreated = (id: string) => creating.get(id) ?? Promise.resolve();
+/** Resolves once a note being created exists (or creating it failed: callers then get the API's answer themselves). */
+export const whenCreated = (id: string) => (creating.get(id) ?? Promise.resolve()).then(
+  () => {},
+  () => {},
+);
 
 export function useNote(id: string) {
   return useQuery({
     queryKey: noteKeys.note(id),
-    queryFn: () => api<{ note: NoteDTO }>(`/notes/${id}`).then((r) => r.note),
+    // A note opened the instant it was created: ask for it only once it exists, or the answer is "not found".
+    queryFn: async () => {
+      await creating.get(id)?.catch((e: Error) => {
+        throw new Error(`Creating it failed: ${e.message}`);
+      });
+      return api<{ note: NoteDTO }>(`/notes/${id}`).then((r) => r.note);
+    },
   });
 }
 
@@ -98,10 +108,9 @@ export function useCreateNote() {
     ...mutation,
     create: (input: CreateNoteInput) => {
       const id = newId();
-      creating.set(
-        id,
-        mutation.mutateAsync({ ...input, id }).catch(() => {}),
-      );
+      const created = mutation.mutateAsync({ ...input, id });
+      created.catch(() => {}); // failures are shown by the note page (useNote rethrows them)
+      creating.set(id, created);
       return id;
     },
   };
