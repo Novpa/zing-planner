@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { format, isSameDay, isToday, isYesterday } from "date-fns";
 import { AlertCircle, ArrowDown, Hash, Pencil, Trash2 } from "lucide-react";
-import type { ChannelDTO, MessageDTO } from "@orbit/shared";
+import type { ChannelDTO, MessageDTO, PublicUser } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
 import { activeChannel, getSocket } from "@/lib/socket";
@@ -320,6 +320,39 @@ export function Conversation({ channel }: { channel: ChannelDTO }) {
             }
           }}
         />
+      </div>
+    </div>
+  );
+}
+
+/** Shown the instant you pick someone for a new DM, while the conversation is created. */
+export function OpeningConversation({ user, failed, onRetry }: { user: Pick<PublicUser, "name" | "avatarColor">; failed: boolean; onRetry: () => void }) {
+  return (
+    <div className="flex h-full min-h-0 flex-col" aria-busy={!failed}>
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
+        <Avatar name={user.name} color={user.avatarColor} size={28} />
+        <div className="min-w-0">
+          <h1 className="truncate font-semibold">{user.name}</h1>
+          <p className="truncate text-xs text-muted">{failed ? "Couldn't open" : "Opening…"}</p>
+        </div>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col justify-end px-4 pb-4">
+        {failed ? (
+          <p className="flex items-center gap-2 text-sm text-danger">
+            <AlertCircle className="size-4" /> Couldn&apos;t start the conversation.
+            <button onClick={onRetry} className="font-medium underline">
+              Try again
+            </button>
+          </p>
+        ) : (
+          <>
+            <p className="text-lg font-semibold">{user.name}</p>
+            <p className="text-sm text-muted">This is the start of your conversation with {user.name}.</p>
+          </>
+        )}
+      </div>
+      <div className="shrink-0 px-4 pb-3 pt-5">
+        <div className="h-11 rounded-xl border border-border bg-foreground/[0.02] px-3 py-2.5 text-sm text-muted">Message {user.name}</div>
       </div>
     </div>
   );

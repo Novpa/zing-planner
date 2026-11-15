@@ -3,11 +3,11 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Hash, Plus, Search } from "lucide-react";
-import type { ChannelDTO } from "@orbit/shared";
+import type { ChannelDTO, PublicUser } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
 import { useQueryClient } from "@tanstack/react-query";
-import { findDm, prefetchMessages, useBrowseChannels, useChannels, useCreateChannel, useJoinChannel, useOpenDm, usePresence } from "@/lib/chat";
+import { findDm, prefetchMessages, useBrowseChannels, useChannels, useCreateChannel, useJoinChannel, usePresence } from "@/lib/chat";
 import { cn } from "@/lib/cn";
 import { Avatar, Button, Input, Label } from "@/components/ui";
 import { Modal } from "@/components/modal";
@@ -86,12 +86,12 @@ function BrowseDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: s
   );
 }
 
-function NewDmDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
+function NewDmDialog({ onClose, onDone, onStart }: { onClose: () => void; onDone: (id: string) => void; onStart: (user: PublicUser) => void }) {
   const { data: me } = useMe();
   const { data: users = [] } = useUsers();
   const { data: online } = usePresence();
+  const qc = useQueryClient();
   const [q, setQ] = useState("");
-  const openDm = useOpenDm();
   const { data: channels } = useChannels();
   const people = users.filter((u) => u.id !== me?.id && u.name.toLowerCase().includes(q.toLowerCase()));
   return (
@@ -104,11 +104,15 @@ function NewDmDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: st
         {people.map((u) => (
           <li key={u.id}>
             <button
-              disabled={openDm.isPending}
               onClick={() => {
+                // Existing DM: go straight there. New one: the layout shows it instantly while it's created.
                 const existing = findDm(channels, u.id);
                 if (existing) onDone(existing.id);
-                else openDm.mutate(u.id, { onSuccess: (c) => onDone(c.id) });
+                else onStart(u);
+              }}
+              onMouseEnter={() => {
+                const existing = findDm(channels, u.id);
+                if (existing) prefetchMessages(qc, existing.id);
               }}
               className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-foreground/[0.04]"
             >
@@ -125,7 +129,6 @@ function NewDmDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: st
         ))}
         {!people.length && <li className="px-2 py-6 text-center text-sm text-muted">No one matches “{q}”</li>}
       </ul>
-      {openDm.error && <p className="mt-2 text-sm text-danger">{openDm.error.message}</p>}
     </Dialog>
   );
 }
@@ -165,7 +168,7 @@ function Row({ channel, active, online }: { channel: ChannelDTO; active: boolean
 
 type DialogKind = "channel" | "browse" | "dm" | null;
 
-export function ChannelList({ activeId, onNavigate }: { activeId?: string; onNavigate: (id: string) => void }) {
+export function ChannelList({ activeId, onNavigate, onStartDm }: { activeId?: string; onNavigate: (id: string) => void; onStartDm: (user: PublicUser) => void }) {
   const { data: channels = [], isLoading } = useChannels();
   const { data: online } = usePresence();
   const [dialog, setDialog] = useState<DialogKind>(null);
@@ -213,7 +216,16 @@ export function ChannelList({ activeId, onNavigate }: { activeId?: string; onNav
 
       {dialog === "channel" && <NewChannelDialog onClose={() => setDialog(null)} onDone={done} />}
       {dialog === "browse" && <BrowseDialog onClose={() => setDialog(null)} onDone={done} />}
-      {dialog === "dm" && <NewDmDialog onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === "dm" && (
+        <NewDmDialog
+          onClose={() => setDialog(null)}
+          onDone={done}
+          onStart={(user) => {
+            setDialog(null);
+            onStartDm(user);
+          }}
+        />
+      )}
     </nav>
   );
 }
