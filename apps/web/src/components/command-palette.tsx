@@ -3,12 +3,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { Hash, Keyboard, MessageSquare, Play, Plus, Search, Sparkles, Square } from "lucide-react";
+import { FilePlus, FileText, Hash, Keyboard, MessageSquare, Play, Plus, Search, Sparkles, Square } from "lucide-react";
+import { noteTitle } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
 import { useTasks } from "@/lib/tasks";
 import { findDm, useChannels, useOpenDm } from "@/lib/chat";
 import { allLists, useSpaces } from "@/lib/spaces";
+import { useCreateNote, useNoteSearch } from "@/lib/notes";
 import { useCurrentTimer, useStartTimer, useStopTimer } from "@/lib/time";
 import { navFor } from "@/lib/nav";
 import { Avatar } from "./ui";
@@ -38,6 +40,11 @@ function Palette({ onClose }: { onClose: () => void }) {
   const startTimer = useStartTimer();
   const stopTimer = useStopTimer();
   const openDm = useOpenDm();
+  const createNote = useCreateNote();
+  // Titles are matched right here; the server also searches inside notes (its snippet joins the match text).
+  const { data: noteHits = [] } = useNoteSearch(debounced);
+  const hitText = new Map(noteHits.map((h) => [h.id, h.snippet]));
+  const notes = spaces.flatMap((space) => space.notes.map((note) => ({ space, note })));
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 200);
@@ -106,6 +113,11 @@ function Palette({ onClose }: { onClose: () => void }) {
                 <Sparkles className="size-4 text-muted" /> Ask Orbit <kbd className="ml-auto text-xs text-muted">{mod} J</kbd>
               </Command.Item>
             )}
+            {spaces.length > 0 && (
+              <Command.Item value="new note page doc write" onSelect={run(() => router.push(`/notes/${createNote.create({ spaceId: spaces[0].id })}`))}>
+                <FilePlus className="size-4 text-muted" /> New note <span className="ml-auto text-xs text-muted">in {spaces[0].name}</span>
+              </Command.Item>
+            )}
             <Command.Item value="keyboard shortcuts help" onSelect={run(openHelp)}>
               <Keyboard className="size-4 text-muted" /> Keyboard shortcuts <kbd className="ml-auto text-xs text-muted">?</kbd>
             </Command.Item>
@@ -130,6 +142,23 @@ function Palette({ onClose }: { onClose: () => void }) {
                 <Command.Item key={p.list.id} value={`list ${p.space.name} ${p.folder?.name ?? ""} ${p.list.name}`} onSelect={run(() => router.push(`/lists/${p.list.id}`))}>
                   <span className="w-4 text-center" aria-hidden>{p.list.emoji ?? "•"}</span> {p.list.name}
                   <span className="ml-auto text-xs text-muted">{p.folder ? `${p.space.name} › ${p.folder.name}` : p.space.name}</span>
+                </Command.Item>
+              ))}
+            </Command.Group>
+          )}
+
+          {notes.length > 0 && debounced.length >= 1 && (
+            <Command.Group heading="Notes">
+              {notes.map(({ space, note }) => (
+                <Command.Item key={note.id} value={`note ${noteTitle(note)} ${space.name} ${hitText.get(note.id) ?? ""} ${note.id}`} onSelect={run(() => router.push(`/notes/${note.id}`))}>
+                  <span className="w-4 text-center" aria-hidden>
+                    {note.emoji ?? <FileText className="size-4 text-muted" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{noteTitle(note)}</span>
+                    {hitText.get(note.id) && <span className="block truncate text-xs text-muted">{hitText.get(note.id)}</span>}
+                  </span>
+                  <span className="ml-auto shrink-0 text-xs text-muted">{space.name}</span>
                 </Command.Item>
               ))}
             </Command.Group>

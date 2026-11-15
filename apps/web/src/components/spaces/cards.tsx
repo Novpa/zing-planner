@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
-import { listProgress, type ListSummaryDTO } from "@orbit/shared";
+import { formatDistanceToNowStrict } from "date-fns";
+import { FileText, Plus } from "lucide-react";
+import { listProgress, noteTitle, type ListSummaryDTO, type NoteSummaryDTO } from "@orbit/shared";
 import { cn } from "@/lib/cn";
 import { ItemIcon, ProgressRing } from "./ui";
 
@@ -33,6 +34,25 @@ export function ListCard({ list }: { list: ListSummaryDTO }) {
           </span>
         )}
       </div>
+    </Link>
+  );
+}
+
+/** A note as a page-like tile: icon, title, how many sub-pages, when it last changed. */
+export function NoteCard({ note, subpages }: { note: NoteSummaryDTO; subpages: number }) {
+  return (
+    <Link
+      href={`/notes/${note.id}`}
+      className="group relative flex min-h-28 flex-col justify-between overflow-hidden rounded-2xl border border-border bg-surface p-4 transition-all hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      {note.color && <span className="absolute inset-x-0 top-0 h-8 opacity-80" style={{ background: `linear-gradient(135deg, ${note.color}, ${note.color}55)` }} aria-hidden />}
+      <div className={cn("flex items-start gap-2.5", note.color && "mt-4")}>
+        {note.emoji ? <span className="text-3xl leading-none">{note.emoji}</span> : <FileText className="size-7 shrink-0 text-muted" />}
+        <p className={cn("min-w-0 flex-1 font-semibold leading-tight", !note.title.trim() && "italic text-muted")}>{noteTitle(note)}</p>
+      </div>
+      <p className="mt-3 text-xs text-muted">
+        {subpages > 0 && `${subpages} sub-page${subpages === 1 ? "" : "s"} · `}Edited {formatDistanceToNowStrict(new Date(note.updatedAt), { addSuffix: true })}
+      </p>
     </Link>
   );
 }

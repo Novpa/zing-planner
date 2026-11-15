@@ -3,6 +3,7 @@ import { createApp } from "./app";
 import { env } from "./lib/env";
 import { closeQueues } from "./lib/queue";
 import { closeRealtime, initRealtime } from "./lib/realtime";
+import { flushNotes } from "./lib/notes-collab";
 import { prisma } from "./lib/prisma";
 import { startBackgroundJobs } from "./jobs";
 
@@ -16,6 +17,7 @@ const stopJobs = env.runWorkers ? await startBackgroundJobs() : async () => {};
 
 async function shutdown(signal: string) {
   console.log(`[api] ${signal} received, shutting down`);
+  await flushNotes(); // unsaved live edits
   await closeRealtime();
   server.close();
   await stopJobs();

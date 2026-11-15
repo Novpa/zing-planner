@@ -2,13 +2,15 @@ import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
 import { createAdapter } from "@socket.io/redis-adapter";
 import IORedis from "ioredis";
-import type { ClientToServerEvents, ServerToClientEvents } from "@orbit/shared";
+import type { ClientToServerEvents, Role, ServerToClientEvents } from "@orbit/shared";
 import { env } from "./env";
 import { prisma } from "./prisma";
 import { ACCESS_COOKIE } from "./cookies";
 import { verifyAccess, verifySocketToken } from "./tokens";
+import { joinNote, leaveAllNotes, leaveNote, receiveAwareness, receiveSync } from "./notes-collab";
+import { findVisibleNote } from "../services/notes.service";
 
-type SocketData = { userId: string; name: string; lastTypingAt: Map<string, number> };
+type SocketData = { userId: string; name: string; role: Role; lastTypingAt: Map<string, number> };
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type EventName = keyof ServerToClientEvents;
 
@@ -52,22 +54,25 @@ export function initRealtime(server: HttpServer): IO {
       const cookie = readCookie(socket.handshake.headers.cookie, ACCESS_COOKIE);
       if (typeof handshakeToken !== "string" && !cookie) return next(new Error("unauthorized"));
       const sub = typeof handshakeToken === "string" ? verifySocketToken(handshakeToken) : verifyAccess(cookie!).sub;
-      const user = await prisma.user.findUnique({ where: { id: sub }, select: { id: true, name: true, active: true } });
+      const user = await prisma.user.findUnique({ where: { id: sub }, select: { id: true, name: true, role: true, active: true } });
       if (!user?.active) return next(new Error("unauthorized"));
-      socket.data = { userId: user.id, name: user.name, lastTypingAt: new Map() };
+      socket.data = { userId: user.id, name: user.name, role: user.role, lastTypingAt: new Map() };
       next();
     } catch {
       next(new Error("unauthorized")); // expired token: the client refreshes and reconnects
     }
   });
 
-  io.on("connection", async (socket) => {
+  io.on("connection", (socket) => {
     const { userId } = socket.data;
-    const memberships = await prisma.channelMember.findMany({ where: { userId }, select: { channelId: true } });
-    await socket.join([userRoom(userId), ...memberships.map((m) => channelRoom(m.channelId))]);
-
-    // First connection for this user (across all instances) → they just came online.
-    if ((await io!.in(userRoom(userId)).fetchSockets()).length === 1) io!.emit("presence:changed", { userId, online: true });
+    // Handlers are attached first, synchronously: anything the client sends right after connecting
+    // (e.g. joining an open note) would otherwise arrive before they exist and be dropped.
+    void (async () => {
+      const memberships = await prisma.channelMember.findMany({ where: { userId }, select: { channelId: true } });
+      await socket.join([userRoom(userId), ...memberships.map((m) => channelRoom(m.channelId))]);
+      // First connection for this user (across all instances) → they just came online.
+      if ((await io!.in(userRoom(userId)).fetchSockets()).length === 1) io!.emit("presence:changed", { userId, online: true });
+    })().catch((err) => console.error("[realtime] connection setup failed", err));
 
     socket.on("typing", ({ channelId }) => {
       if (typeof channelId !== "string" || !socket.rooms.has(channelRoom(channelId))) return;
@@ -77,7 +82,39 @@ export function initRealtime(server: HttpServer): IO {
       socket.to(channelRoom(channelId)).emit("typing", { channelId, userId, name: socket.data.name });
     });
 
+    // Live note editing: only people who can see the note's space may join its room.
+    const noteRoom = (noteId: string) => `note:${noteId}`;
+    socket.on("note:join", async ({ noteId }, ack) => {
+      if (typeof ack !== "function") return;
+      try {
+        if (typeof noteId !== "string") throw new Error("bad note");
+        await findVisibleNote({ sub: userId, role: socket.data.role }, noteId);
+        await socket.join(noteRoom(noteId));
+        await joinNote(noteId, {
+          id: socket.id,
+          userId,
+          sendSync: (message) => socket.emit("note:sync", { noteId, message }),
+          sendAwareness: (update) => socket.emit("note:awareness", { noteId, update }),
+        });
+        ack({ ok: true });
+      } catch {
+        ack({ ok: false, error: "Note not found" });
+      }
+    });
+    socket.on("note:sync", ({ noteId, message }) => {
+      if (typeof noteId === "string" && message instanceof Uint8Array && socket.rooms.has(noteRoom(noteId))) receiveSync(noteId, socket.id, message);
+    });
+    socket.on("note:awareness", ({ noteId, update }) => {
+      if (typeof noteId === "string" && update instanceof Uint8Array && socket.rooms.has(noteRoom(noteId))) receiveAwareness(noteId, socket.id, update);
+    });
+    socket.on("note:leave", ({ noteId }) => {
+      if (typeof noteId !== "string") return;
+      void socket.leave(noteRoom(noteId));
+      void leaveNote(noteId, socket.id);
+    });
+
     socket.on("disconnect", async () => {
+      void leaveAllNotes(socket.id);
       if (!io) return;
       if ((await io.in(userRoom(userId)).fetchSockets()).length === 0) io.emit("presence:changed", { userId, online: false });
     });
@@ -92,6 +129,12 @@ function emit<E extends EventName>(room: string, event: E, ...args: Parameters<S
   // The public helpers below are typed per event; Socket.IO's own overloads can't follow a generic event name.
   const target = io.to(room) as unknown as { emit: (event: string, ...data: unknown[]) => boolean };
   target.emit(event, ...args);
+}
+
+/** To everyone connected (e.g. "something in the spaces tree changed; refetch what you can see"). */
+export function broadcast<E extends EventName>(event: E, ...args: Parameters<ServerToClientEvents[E]>) {
+  if (env.isTest) testEmits.push({ room: "*", event, data: args[0] });
+  (io as unknown as { emit: (event: string, ...data: unknown[]) => boolean } | null)?.emit(event, ...args);
 }
 
 export const emitToUser = <E extends EventName>(userId: string, event: E, ...args: Parameters<ServerToClientEvents[E]>) =>

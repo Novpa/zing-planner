@@ -34,6 +34,7 @@ export async function resetDb() {
   await prisma.task.deleteMany({ where: { parentId: { not: null } } });
   await prisma.task.deleteMany();
   await prisma.project.deleteMany();
+  await prisma.note.deleteMany();
   await prisma.folder.deleteMany();
   await prisma.spaceMember.deleteMany();
   await prisma.space.deleteMany();

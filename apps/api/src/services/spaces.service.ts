@@ -4,6 +4,8 @@ import { HttpError, notFound } from "../lib/http";
 import { prisma } from "../lib/prisma";
 import type { AccessClaims } from "../lib/tokens";
 import { toFolderDTO, toListSummaryDTO, toSpaceDTO, type ListCounts } from "../mappers/space.mapper";
+import { noteSummarySelect, toNoteSummaryDTO } from "../mappers/note.mapper";
+import { moveFolderNotes } from "./notes.service";
 
 const DEFAULT_SPACE = { name: "General", emoji: "🏠", color: "#6366f1" };
 
@@ -63,6 +65,7 @@ export async function tree(auth: AccessClaims): Promise<SpaceDTO[]> {
       members: { select: { userId: true } },
       folders: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
       lists: { where: { archived: false }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
+      notes: { where: { archivedAt: null }, select: noteSummarySelect, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
     },
   });
   const counts = await listCounts(spaces.flatMap((s) => s.lists.map((l) => l.id)));
@@ -72,6 +75,7 @@ export async function tree(auth: AccessClaims): Promise<SpaceDTO[]> {
       s,
       s.folders.map((f) => toFolderDTO(f, lists.filter((l) => l.folderId === f.id))),
       lists.filter((l) => !l.folderId),
+      s.notes.map(toNoteSummaryDTO),
     );
   });
 }
@@ -127,6 +131,9 @@ export async function deleteSpace(auth: AccessClaims, id: string) {
   await findVisibleSpace(auth, id);
   const lists = await prisma.project.count({ where: { spaceId: id } });
   if (lists) throw new HttpError(409, `Move its ${lists} list${lists === 1 ? "" : "s"} to another space first (archived ones too)`, "space_not_empty");
+  // Archived notes go with the space; live ones must be moved or archived first.
+  const notes = await prisma.note.count({ where: { spaceId: id, archivedAt: null } });
+  if (notes) throw new HttpError(409, `Move or archive its ${notes} note${notes === 1 ? "" : "s"} first`, "space_not_empty");
   await prisma.space.delete({ where: { id } });
 }
 
@@ -156,15 +163,19 @@ export async function updateFolder(auth: AccessClaims, id: string, input: Update
     prisma.folder.update({ where: { id }, data: { ...input, position } }),
     ...(moving ? [prisma.project.updateMany({ where: { folderId: id }, data: { spaceId: input.spaceId } })] : []),
   ]);
+  if (moving) await moveFolderNotes(id, input.spaceId!);
 }
 
-/** Deleting a folder keeps its lists: they move up into the space. */
+/** Deleting a folder keeps its lists and notes: they move up into the space. */
 export async function deleteFolder(auth: AccessClaims, id: string) {
   const folder = await findVisibleFolder(auth, id);
   const start = await nextPosition({ spaceId: folder.spaceId, folderId: null });
   const lists = await prisma.project.findMany({ where: { folderId: id }, orderBy: { position: "asc" }, select: { id: true } });
+  const noteStart = ((await prisma.note.aggregate({ where: { spaceId: folder.spaceId, folderId: null, parentId: null }, _max: { position: true } }))._max.position ?? 0) + POSITION_STEP;
+  const notes = await prisma.note.findMany({ where: { folderId: id }, orderBy: { position: "asc" }, select: { id: true } });
   await prisma.$transaction([
     ...lists.map((l, i) => prisma.project.update({ where: { id: l.id }, data: { folderId: null, position: start + i * POSITION_STEP } })),
+    ...notes.map((n, i) => prisma.note.update({ where: { id: n.id }, data: { folderId: null, position: noteStart + i * POSITION_STEP } })),
     prisma.folder.delete({ where: { id } }),
   ]);
 }

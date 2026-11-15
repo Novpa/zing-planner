@@ -11,3 +11,4 @@ export * from "./time-entries";
 export * from "./calls";
 export * from "./spaces";
 export * from "./push";
+export * from "./notes";

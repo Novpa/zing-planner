@@ -99,8 +99,17 @@ export interface ServerToClientEvents {
   "call:updated": (call: CallDTO) => void;
   /** Someone started a call you can join: show the incoming-call card. */
   "call:ringing": (call: CallDTO) => void;
+  /** Live note editing (Yjs): a sync-protocol message or an awareness (cursors/presence) update. */
+  "note:sync": (payload: { noteId: string; message: Uint8Array }) => void;
+  "note:awareness": (payload: { noteId: string; update: Uint8Array }) => void;
+  /** A note was added, renamed, moved or archived somewhere: refresh the spaces tree. */
+  "notes:changed": () => void;
 }
 
 export interface ClientToServerEvents {
   typing: (payload: { channelId: string }) => void;
+  "note:join": (payload: { noteId: string }, ack: (result: { ok: true } | { ok: false; error: string }) => void) => void;
+  "note:leave": (payload: { noteId: string }) => void;
+  "note:sync": (payload: { noteId: string; message: Uint8Array }) => void;
+  "note:awareness": (payload: { noteId: string; update: Uint8Array }) => void;
 }

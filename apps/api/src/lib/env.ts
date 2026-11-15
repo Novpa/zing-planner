@@ -68,6 +68,8 @@ export const env = {
   jaasPrivateKey: readPrivateKey(),
   /** Where browser-recorded calls are stored (relative paths: from apps/api). Keep it on a backed-up disk (or sync it to B2/R2). */
   recordingsDir: path.resolve(process.env.RECORDINGS_DIR || "storage/recordings"),
+  /** Images in notes. Defaults next to the recordings (so on the same volume in production). */
+  noteFilesDir: path.resolve(process.env.NOTE_FILES_DIR || path.join(path.dirname(path.resolve(process.env.RECORDINGS_DIR || "storage/recordings")), "note-files")),
   /** Set DISABLE_WORKERS=1 to run the API without background jobs (e.g. when a separate worker runs them). */
   runWorkers: process.env.DISABLE_WORKERS !== "1",
 };

@@ -1,0 +1,39 @@
+/* BlockNote, dressed in Orbit's colors (light and dark come from the app's tokens). */
+.orbit-note.bn-container {
+  --bn-font-family: inherit;
+  --bn-border-radius-small: 6px;
+  --bn-border-radius-medium: 10px;
+  --bn-border-radius-large: 14px;
+  --bn-colors-editor-text: var(--foreground);
+  --bn-colors-editor-background: transparent;
+  --bn-colors-menu-text: var(--foreground);
+  --bn-colors-menu-background: var(--surface);
+  --bn-colors-tooltip-text: var(--background);
+  --bn-colors-tooltip-background: var(--foreground);
+  --bn-colors-hovered-text: var(--foreground);
+  --bn-colors-hovered-background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --bn-colors-selected-text: var(--accent-foreground);
+  --bn-colors-selected-background: var(--accent);
+  --bn-colors-disabled-text: var(--muted);
+  --bn-colors-disabled-background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  --bn-colors-border: var(--border);
+  --bn-colors-side-menu: var(--muted);
+  --bn-colors-shadow: color-mix(in srgb, black 12%, transparent);
+}
+
+/* The drag handles live in a 54px gutter (the page pulls it into its left margin on wide screens). */
+.orbit-note .bn-editor {
+  padding-inline: 54px 0;
+  min-height: 40vh;
+  font-size: 16px;
+}
+@media (max-width: 767px) {
+  .orbit-note .bn-editor {
+    padding-inline: 0;
+  }
+}
+
+/* Empty first line hint, Notion-style. */
+.orbit-note .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  color: color-mix(in srgb, var(--muted) 70%, transparent);
+}

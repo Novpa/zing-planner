@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { NoteSummaryDTO } from "./notes";
 
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, "Must be a hex color like #6366f1");
 /** One emoji (may be several code points, e.g. skin tones or flags). */
@@ -63,6 +64,8 @@ export interface SpaceDTO {
   folders: FolderDTO[];
   /** Lists directly in the space (not in a folder). */
   lists: ListSummaryDTO[];
+  /** Every note in the space (flat): place them with `folderId` / `parentId`. */
+  notes: NoteSummaryDTO[];
 }
 
 /** Ordering: new items go after the last one; moving between two items takes the midpoint. */

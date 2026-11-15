@@ -207,6 +207,27 @@ export function SpaceTreeSkeleton() {
   );
 }
 
+/** Matches the note page: breadcrumb, big icon, title, meta line, then lines of text. */
+export function NotePageSkeleton() {
+  return (
+    <Loading label="Loading note" className="mx-auto max-w-3xl">
+      <div className="mb-4 flex h-8 items-center gap-2">
+        <Bone className="h-3.5 w-28" />
+        <Bone className="ml-auto h-3 w-12" />
+        <Bone className="size-8 rounded-lg" />
+      </div>
+      <Bone className="mb-3 size-16 rounded-2xl" />
+      <Bone className="h-9 w-2/3 max-w-md rounded-lg" />
+      <Bone className="mt-3 h-3 w-32" />
+      <div className="mt-8 space-y-3">
+        {["w-11/12", "w-4/5", "w-full", "w-2/3", "w-3/4"].map((w) => (
+          <Bone key={w} className={cn("h-4", w)} />
+        ))}
+      </div>
+    </Loading>
+  );
+}
+
 /** Matches a person row (Team page): avatar, name + email, role select. */
 export function PersonRowSkeleton({ i = 0 }: { i?: number }) {
   return (

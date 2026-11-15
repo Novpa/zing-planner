@@ -21,17 +21,18 @@ import {
 import type { SyntheticListenerMap } from "@dnd-kit/core/dist/hooks/utilities";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronRight, FolderPlus, GripVertical, Lock, Pencil, Plus } from "lucide-react";
-import { listProgress, positionBetween, type FolderDTO, type ListSummaryDTO, type SpaceDTO } from "@orbit/shared";
+import { ChevronRight, FilePlus, FileText, FolderPlus, GripVertical, Lock, Pencil, Plus } from "lucide-react";
+import { listProgress, noteTitle, positionBetween, type FolderDTO, type ListSummaryDTO, type NoteSummaryDTO, type SpaceDTO } from "@orbit/shared";
 import { TASK_DRAG_TYPE, useSpaces, useUpdateFolder, useUpdateList, useUpdateSpace } from "@/lib/spaces";
+import { canAddSubpage, notesIn, subpagesOf, useCreateNote, useUpdateNote } from "@/lib/notes";
 import { useUpdateTask } from "@/lib/tasks";
 import { cn } from "@/lib/cn";
 import { ItemDialog, type ItemDialogState } from "./item-dialog";
 import { ItemIcon, ProgressRing } from "./ui";
 import { SpaceTreeSkeleton } from "@/components/skeletons";
 
-/** Sortable ids: "s:<spaceId>", "f:<folderId>", "l:<listId>". Drop zones on headers: "cs:<spaceId>", "cf:<folderId>". */
-type Parsed = { type: "s" | "f" | "l" | "cs" | "cf"; id: string };
+/** Sortable ids: "s:<spaceId>", "f:<folderId>", "l:<listId>", "n:<noteId>". Drop zones on headers: "cs:<spaceId>", "cf:<folderId>". */
+type Parsed = { type: "s" | "f" | "l" | "n" | "cs" | "cf"; id: string };
 const parse = (id: string | number): Parsed => {
   const [type, ...rest] = String(id).split(":");
   return { type: type as Parsed["type"], id: rest.join(":") };
@@ -76,6 +77,13 @@ const containerOfList = (spaces: SpaceDTO[], listId: string): Container | null =
   return null;
 };
 const spaceOfFolder = (spaces: SpaceDTO[], folderId: string) => spaces.find((s) => s.folders.some((f) => f.id === folderId))?.id ?? null;
+const findTreeNote = (spaces: SpaceDTO[], id: string) => spaces.flatMap((s) => s.notes).find((n) => n.id === id);
+
+/** Notes sit in a space or folder (top level) or under another note; siblings share all three. */
+type NotePlace = { spaceId: string; folderId: string | null; parentId: string | null };
+const samePlace = (a: NotePlace, b: NotePlace) => a.spaceId === b.spaceId && a.folderId === b.folderId && a.parentId === b.parentId;
+const siblingsAt = (spaces: SpaceDTO[], p: NotePlace) =>
+  (spaces.find((s) => s.id === p.spaceId)?.notes ?? []).filter((n) => samePlace(n, p)).sort((a, b) => a.position - b.position);
 
 /** Prefer what the pointer is over (nested containers), else the nearest item. */
 const collision: CollisionDetection = (args) => {
@@ -97,6 +105,8 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
   const updateSpace = useUpdateSpace();
   const updateFolder = useUpdateFolder();
   const updateList = useUpdateList();
+  const updateNote = useUpdateNote();
+  const createNote = useCreateNote();
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -107,6 +117,10 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
     if (!active) return null;
     if (active.type === "s") return spaces.find((s) => s.id === active.id)?.name;
     if (active.type === "f") return spaces.flatMap((s) => s.folders).find((f) => f.id === active.id)?.name;
+    if (active.type === "n") {
+      const note = findTreeNote(spaces, active.id);
+      return note && `${note.emoji ?? "📄"} ${noteTitle(note)}`;
+    }
     return spaces.flatMap((s) => [...s.lists, ...s.folders.flatMap((f) => f.lists)]).find((l) => l.id === active.id)?.name;
   }, [active, spaces]);
 
@@ -151,6 +165,8 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
       return;
     }
 
+    if (from.type === "n") return moveNote(from.id, to);
+
     // Lists: into another list's spot, or onto a space/folder header (end of that container).
     const source = containerOfList(spaces, from.id);
     const target: Container | null =
@@ -184,10 +200,46 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
     updateList.mutate({ id: from.id, patch: { spaceId: target.spaceId, folderId: target.folderId, position } });
   }
 
+  /** Notes: next to another note (same level), or onto a space/folder header (top level, at the end). */
+  function moveNote(id: string, to: Parsed) {
+    const note = findTreeNote(spaces, id);
+    if (!note) return;
+    const over = to.type === "n" ? findTreeNote(spaces, to.id) : undefined;
+    const target: NotePlace | null = over
+      ? { spaceId: over.spaceId, folderId: over.folderId, parentId: over.parentId }
+      : to.type === "cs" || to.type === "s"
+        ? { spaceId: to.id, folderId: null, parentId: null }
+        : to.type === "cf" || to.type === "f"
+          ? { spaceId: spaceOfFolder(spaces, to.id)!, folderId: to.id, parentId: null }
+          : to.type === "l"
+            ? { ...containerOfList(spaces, to.id)!, parentId: null }
+            : null;
+    if (!target?.spaceId || over?.id === id) return;
+
+    const before = siblingsAt(spaces, target).filter((n) => n.id !== id);
+    let insertAt = before.length;
+    if (over) {
+      const overIndex = before.findIndex((n) => n.id === over.id);
+      const all = siblingsAt(spaces, target);
+      const movingDown = samePlace(note, target) && all.findIndex((n) => n.id === id) < all.findIndex((n) => n.id === over.id);
+      insertAt = movingDown ? overIndex + 1 : overIndex;
+    }
+    const position = positionBetween(before[insertAt - 1]?.position, before[insertAt]?.position);
+    setSpaces(
+      spaces.map((s) => ({
+        ...s,
+        notes: s.notes.filter((n) => n.id !== id).concat(s.id === target.spaceId ? [{ ...note, ...target, position }] : []),
+      })),
+    );
+    const patch = target.parentId ? { parentId: target.parentId, position } : { spaceId: target.spaceId, folderId: target.folderId, parentId: null, position };
+    updateNote.mutate({ id, patch });
+  }
+
   const go = (href: string) => {
     onNavigate?.();
     router.push(href);
   };
+  const newNote = (place: { spaceId?: string; folderId?: string; parentId?: string }) => go(`/notes/${createNote.create(place)}`);
 
   return (
     <div className="mt-4">
@@ -220,6 +272,7 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
                 pathname={pathname}
                 onNavigate={onNavigate}
                 onNewList={(folderId) => setDialog({ kind: "list", mode: "create", spaceId: space.id, folderId })}
+                onNewNote={(place) => newNote({ spaceId: space.id, ...place })}
                 onNewFolder={() => setDialog({ kind: "folder", mode: "create", spaceId: space.id })}
                 onEditFolder={(folder) => setDialog({ kind: "folder", mode: "edit", folder })}
               />
@@ -257,6 +310,7 @@ function SpaceRow({
   pathname,
   onNavigate,
   onNewList,
+  onNewNote,
   onNewFolder,
   onEditFolder,
 }: {
@@ -267,6 +321,7 @@ function SpaceRow({
   pathname: string;
   onNavigate?: () => void;
   onNewList: (folderId: string | null) => void;
+  onNewNote: (place: { folderId?: string; parentId?: string }) => void;
   onNewFolder: () => void;
   onEditFolder: (folder: FolderDTO) => void;
 }) {
@@ -292,6 +347,9 @@ function SpaceRow({
         <button onClick={onNewFolder} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New folder in ${space.name}`}>
           <FolderPlus className="size-3.5" />
         </button>
+        <button onClick={() => onNewNote({})} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New note in ${space.name}`}>
+          <FilePlus className="size-3.5" />
+        </button>
         <button onClick={() => onNewList(null)} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New list in ${space.name}`}>
           <Plus className="size-3.5" />
         </button>
@@ -307,17 +365,36 @@ function SpaceRow({
               ))}
             </ul>
           </SortableContext>
+          <NoteRows space={space} notes={notesIn(space, null)} mobile={mobile} collapsed={collapsed} toggle={toggle} pathname={pathname} onNavigate={onNavigate} onNewNote={onNewNote} />
           <SortableContext items={space.folders.map((f) => `f:${f.id}`)} strategy={verticalListSortingStrategy}>
             <ul>
               {space.folders.map((folder) => (
-                <FolderRow key={folder.id} folder={folder} mobile={mobile} collapsed={collapsed} toggle={toggle} pathname={pathname} onNavigate={onNavigate} onNewList={() => onNewList(folder.id)} onEdit={() => onEditFolder(folder)} />
+                <FolderRow
+                  key={folder.id}
+                  space={space}
+                  folder={folder}
+                  mobile={mobile}
+                  collapsed={collapsed}
+                  toggle={toggle}
+                  pathname={pathname}
+                  onNavigate={onNavigate}
+                  onNewList={() => onNewList(folder.id)}
+                  onNewNote={onNewNote}
+                  onEdit={() => onEditFolder(folder)}
+                />
               ))}
             </ul>
           </SortableContext>
-          {space.lists.length + space.folders.length === 0 && (
-            <button onClick={() => onNewList(null)} className="px-2 py-1 text-xs text-muted hover:text-foreground">
-              + Add a list
-            </button>
+          {space.lists.length + space.folders.length + space.notes.length === 0 && (
+            <p className="px-2 py-1 text-xs text-muted">
+              <button onClick={() => onNewList(null)} className="hover:text-foreground">
+                + Add a list
+              </button>{" "}
+              ·{" "}
+              <button onClick={() => onNewNote({})} className="hover:text-foreground">
+                note
+              </button>
+            </p>
           )}
         </div>
       )}
@@ -326,6 +403,7 @@ function SpaceRow({
 }
 
 function FolderRow({
+  space,
   folder,
   mobile,
   collapsed,
@@ -333,8 +411,10 @@ function FolderRow({
   pathname,
   onNavigate,
   onNewList,
+  onNewNote,
   onEdit,
 }: {
+  space: SpaceDTO;
   folder: FolderDTO;
   mobile?: boolean;
   collapsed: Set<string>;
@@ -342,6 +422,7 @@ function FolderRow({
   pathname: string;
   onNavigate?: () => void;
   onNewList: () => void;
+  onNewNote: (place: { folderId?: string; parentId?: string }) => void;
   onEdit: () => void;
 }) {
   const sortable = useSortable({ id: `f:${folder.id}` });
@@ -366,26 +447,30 @@ function FolderRow({
         <button onClick={onEdit} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`Edit folder ${folder.name}`}>
           <Pencil className="size-3.5" />
         </button>
+        <button onClick={() => onNewNote({ folderId: folder.id })} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New note in ${folder.name}`}>
+          <FilePlus className="size-3.5" />
+        </button>
         <button onClick={onNewList} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New list in ${folder.name}`}>
           <Plus className="size-3.5" />
         </button>
         <Grip listeners={sortable.listeners} attributes={sortable.attributes} label={`Drag to move ${folder.name}`} mobile={mobile} />
       </div>
       {open && (
-        <SortableContext items={folder.lists.map((l) => `l:${l.id}`)} strategy={verticalListSortingStrategy}>
-          <ul className="ml-3 border-l border-border pl-1">
-            {folder.lists.map((list) => (
-              <ListRow key={list.id} list={list} mobile={mobile} pathname={pathname} onNavigate={onNavigate} />
-            ))}
-            {folder.lists.length === 0 && (
-              <li>
-                <button onClick={onNewList} className="px-2 py-1 text-xs text-muted hover:text-foreground">
-                  + Add a list
-                </button>
-              </li>
-            )}
-          </ul>
-        </SortableContext>
+        <div className="ml-3 border-l border-border pl-1">
+          <SortableContext items={folder.lists.map((l) => `l:${l.id}`)} strategy={verticalListSortingStrategy}>
+            <ul>
+              {folder.lists.map((list) => (
+                <ListRow key={list.id} list={list} mobile={mobile} pathname={pathname} onNavigate={onNavigate} />
+              ))}
+            </ul>
+          </SortableContext>
+          <NoteRows space={space} notes={notesIn(space, folder.id)} mobile={mobile} collapsed={collapsed} toggle={toggle} pathname={pathname} onNavigate={onNavigate} onNewNote={onNewNote} />
+          {folder.lists.length === 0 && notesIn(space, folder.id).length === 0 && (
+            <button onClick={onNewList} className="px-2 py-1 text-xs text-muted hover:text-foreground">
+              + Add a list
+            </button>
+          )}
+        </div>
       )}
     </li>
   );
@@ -431,6 +516,75 @@ function ListRow({ list, mobile, pathname, onNavigate }: { list: ListSummaryDTO;
         </Link>
         <Grip listeners={sortable.listeners} attributes={sortable.attributes} label={`Drag to move ${list.name}`} mobile={mobile} />
       </div>
+    </li>
+  );
+}
+
+type NoteRowProps = {
+  space: SpaceDTO;
+  mobile?: boolean;
+  collapsed: Set<string>;
+  toggle: (id: string) => void;
+  pathname: string;
+  onNavigate?: () => void;
+  onNewNote: (place: { folderId?: string; parentId?: string }) => void;
+};
+
+/** One level of notes (sortable among themselves); each can open up to show its sub-pages. */
+function NoteRows({ notes, ...props }: NoteRowProps & { notes: NoteSummaryDTO[] }) {
+  if (!notes.length) return null;
+  return (
+    <SortableContext items={notes.map((n) => `n:${n.id}`)} strategy={verticalListSortingStrategy}>
+      <ul>
+        {notes.map((note) => (
+          <NoteRow key={note.id} note={note} {...props} />
+        ))}
+      </ul>
+    </SortableContext>
+  );
+}
+
+function NoteRow({ note, space, mobile, collapsed, toggle, pathname, onNavigate, onNewNote }: NoteRowProps & { note: NoteSummaryDTO }) {
+  const sortable = useSortable({ id: `n:${note.id}` });
+  const active = pathname === `/notes/${note.id}`;
+  const children = subpagesOf(space, note.id);
+  // Sub-pages start folded, unlike spaces and folders.
+  const open = children.length > 0 && collapsed.has(`open:${note.id}`);
+  const title = noteTitle(note);
+
+  return (
+    <li ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }} className={cn(sortable.isDragging && "opacity-40")}>
+      <div className={cn("group/row flex items-center gap-1 rounded-lg pr-1 text-sm", mobile ? "min-h-11" : "py-1", active && "bg-accent/10")}>
+        {children.length > 0 ? (
+          <button onClick={() => toggle(`open:${note.id}`)} aria-expanded={open} aria-label={open ? `Hide sub-pages of ${title}` : `Show sub-pages of ${title}`} className={cn("rounded text-muted hover:text-foreground", mobile ? "p-2" : "p-0.5")}>
+            <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+          </button>
+        ) : (
+          <span className={mobile ? "w-[34px]" : "w-[18px]"} aria-hidden />
+        )}
+        <Link href={`/notes/${note.id}`} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn("flex min-w-0 flex-1 items-center gap-2", active ? "font-medium text-accent" : "text-muted hover:text-foreground")}>
+          {note.emoji ? <span className="shrink-0 text-sm leading-none">{note.emoji}</span> : <FileText className="size-3.5 shrink-0" />}
+          <span className={cn("truncate", !note.title.trim() && "italic")}>{title}</span>
+        </Link>
+        {canAddSubpage(space, note.id) && (
+          <button
+            onClick={() => {
+              if (!open && children.length) toggle(`open:${note.id}`);
+              onNewNote({ parentId: note.id });
+            }}
+            className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")}
+            aria-label={`New sub-page in ${title}`}
+          >
+            <Plus className="size-3.5" />
+          </button>
+        )}
+        <Grip listeners={sortable.listeners} attributes={sortable.attributes} label={`Drag to move ${title}`} mobile={mobile} />
+      </div>
+      {open && (
+        <div className="ml-3 border-l border-border pl-1">
+          <NoteRows space={space} notes={children} mobile={mobile} collapsed={collapsed} toggle={toggle} pathname={pathname} onNavigate={onNavigate} onNewNote={onNewNote} />
+        </div>
+      )}
     </li>
   );
 }

@@ -77,6 +77,8 @@ model User {
   createdSpaces      Space[]           @relation("SpaceCreator")
   spaceMemberships   SpaceMember[]
   pushSubscriptions  PushSubscription[]
+  createdNotes       Note[]            @relation("NoteCreator")
+  updatedNotes       Note[]            @relation("NoteUpdater")
 }
 
 model RefreshToken {
@@ -123,6 +125,7 @@ model Space {
   members   SpaceMember[]
   folders   Folder[]
   lists     Project[]
+  notes     Note[]
 }
 
 model SpaceMember {
@@ -149,8 +152,39 @@ model Folder {
 
   space Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   lists Project[]
+  notes Note[]
 
   @@index([spaceId])
+}
+
+/// A Notion-like page inside a space (optionally in a folder, or under another note as a sub-page).
+/// The document is a Yjs state (`ydoc`, edited live by several people); `text` is a plain-text copy for search.
+model Note {
+  id          String    @id @default(cuid())
+  spaceId     String
+  folderId    String?
+  parentId    String?
+  title       String    @default("")
+  emoji       String?
+  color       String?
+  position    Float     @default(0)
+  ydoc        Bytes?
+  text        String    @default("")
+  createdById String?
+  updatedById String?
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  space     Space   @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  folder    Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  parent    Note?   @relation("NoteChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Note[]  @relation("NoteChildren")
+  createdBy User?   @relation("NoteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User?   @relation("NoteUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([spaceId, folderId, parentId])
+  @@index([parentId])
 }
 
 /// Shown as a "List" in the app: tasks live here. Sits in a space, optionally inside a folder.

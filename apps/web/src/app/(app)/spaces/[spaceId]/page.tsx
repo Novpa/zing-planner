@@ -3,12 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, FolderPlus, Lock, Pencil, Plus } from "lucide-react";
-import type { FolderDTO } from "@orbit/shared";
+import { ChevronLeft, FilePlus, FolderPlus, Lock, Pencil, Plus } from "lucide-react";
+import type { FolderDTO, SpaceDTO } from "@orbit/shared";
 import { spaceCounts, useSpaces } from "@/lib/spaces";
+import { notesIn, subpagesOf, useCreateNote } from "@/lib/notes";
 import { useUsers } from "@/lib/users";
 import { Avatar, Button } from "@/components/ui";
-import { ListCard, NewCard } from "@/components/spaces/cards";
+import { ListCard, NewCard, NoteCard } from "@/components/spaces/cards";
 import { ItemDialog, type ItemDialogState } from "@/components/spaces/item-dialog";
 import { ProgressRing } from "@/components/spaces/ui";
 import { SpacePageSkeleton } from "@/components/skeletons";
@@ -19,6 +20,7 @@ export default function SpacePage() {
   const { data: users = [] } = useUsers();
   const [dialog, setDialog] = useState<ItemDialogState | null>(null);
   const router = useRouter();
+  const createNote = useCreateNote();
   const space = spaces?.find((s) => s.id === spaceId);
 
   if (isLoading) return <SpacePageSkeleton />;
@@ -38,6 +40,7 @@ export default function SpacePage() {
   const total = open + done;
   const members = space.isPrivate ? users.filter((u) => space.memberIds.includes(u.id)) : [];
   const newList = (folderId: string | null) => setDialog({ kind: "list", mode: "create", spaceId: space.id, folderId });
+  const newNote = (folderId: string | null) => router.push(`/notes/${createNote.create({ spaceId: space.id, folderId })}`);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -85,6 +88,9 @@ export default function SpacePage() {
             <Button variant="outline" className="h-11 md:h-9" onClick={() => setDialog({ kind: "folder", mode: "create", spaceId: space.id })}>
               <FolderPlus className="size-4" /> Folder
             </Button>
+            <Button variant="outline" className="h-11 md:h-9" onClick={() => newNote(null)}>
+              <FilePlus className="size-4" /> Note
+            </Button>
             <Button className="h-11 md:h-9" onClick={() => newList(null)}>
               <Plus className="size-4" /> List
             </Button>
@@ -101,8 +107,10 @@ export default function SpacePage() {
         </div>
       </section>
 
+      <NotesSection space={space} folderId={null} onNew={() => newNote(null)} />
+
       {space.folders.map((folder) => (
-        <FolderSection key={folder.id} folder={folder} onEdit={() => setDialog({ kind: "folder", mode: "edit", folder })} onNewList={() => newList(folder.id)} />
+        <FolderSection key={folder.id} space={space} folder={folder} onEdit={() => setDialog({ kind: "folder", mode: "edit", folder })} onNewList={() => newList(folder.id)} onNewNote={() => newNote(folder.id)} />
       ))}
 
       {dialog && (
@@ -117,7 +125,24 @@ export default function SpacePage() {
   );
 }
 
-function FolderSection({ folder, onEdit, onNewList }: { folder: FolderDTO; onEdit: () => void; onNewList: () => void }) {
+/** Notes at the top level of a space or folder (sub-pages show on their parent's card). */
+function NotesSection({ space, folderId, onNew, heading = true }: { space: SpaceDTO; folderId: string | null; onNew: () => void; heading?: boolean }) {
+  const notes = notesIn(space, folderId);
+  if (!notes.length && folderId) return null;
+  return (
+    <section className="mb-8">
+      {heading && <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Notes</h2>}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {notes.map((n) => (
+          <NoteCard key={n.id} note={n} subpages={subpagesOf(space, n.id).length} />
+        ))}
+        <NewCard label="New note" onClick={onNew} />
+      </div>
+    </section>
+  );
+}
+
+function FolderSection({ space, folder, onEdit, onNewList, onNewNote }: { space: SpaceDTO; folder: FolderDTO; onEdit: () => void; onNewList: () => void; onNewNote: () => void }) {
   const total = folder.lists.reduce((n, l) => n + l.openCount + l.doneCount, 0);
   const done = folder.lists.reduce((n, l) => n + l.doneCount, 0);
   return (
@@ -140,6 +165,9 @@ function FolderSection({ folder, onEdit, onNewList }: { folder: FolderDTO; onEdi
           <ListCard key={l.id} list={l} />
         ))}
         <NewCard label={`New list in ${folder.name}`} onClick={onNewList} />
+      </div>
+      <div className="mt-4">
+        <NotesSection space={space} folderId={folder.id} onNew={onNewNote} heading={false} />
       </div>
     </section>
   );

@@ -68,6 +68,7 @@ export function RealtimeProvider({ userId }: { userId: string }) {
     });
     socket.on("call:updated", (call) => applyCallUpdate(qc, call));
     socket.on("timer:changed", () => qc.invalidateQueries({ queryKey: ["timer"] }));
+    socket.on("notes:changed", () => qc.invalidateQueries({ queryKey: ["spaces"] }));
     socket.on("events:changed", () => {
       qc.invalidateQueries({ queryKey: ["events"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });

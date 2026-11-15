@@ -86,6 +86,10 @@ export function messageFor<T extends NotificationType>(type: T, p: NotificationP
       const title = m.channelName === m.byName ? m.byName : `${m.byName} in ${m.channelName}`;
       return { title, body: m.preview, url: `/chat/${m.channelId}`, tag: `mention-${m.messageId}` };
     }
+    case "note.mention": {
+      const m = p as NotificationPayloads["note.mention"];
+      return { title: `${m.byName} mentioned you`, body: `in “${m.title}”`, url: `/notes/${m.noteId}`, tag: `note-mention-${m.noteId}` };
+    }
     default: {
       const d = p as NotificationPayloads["digest"];
       const parts = [d.dueToday && `${d.dueToday} due today`, d.overdue && `${d.overdue} overdue`, d.events && `${d.events} on your calendar`].filter(Boolean);
