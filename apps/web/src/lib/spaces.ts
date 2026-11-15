@@ -25,7 +25,11 @@ export const spaceKeys = {
 
 /** The whole sidebar tree: spaces → folders → lists, with progress counts. */
 export function useSpaces() {
-  return useQuery({ queryKey: spaceKeys.tree, queryFn: () => api<{ spaces: SpaceDTO[] }>("/spaces").then((r) => r.spaces) });
+  return useQuery({
+    queryKey: spaceKeys.tree,
+    // `notes ?? []`: the website can deploy before the API that adds notes; don't crash in between.
+    queryFn: () => api<{ spaces: SpaceDTO[] }>("/spaces").then((r) => r.spaces.map((s) => ({ ...s, notes: s.notes ?? [] }))),
+  });
 }
 
 export function useList(id: string) {
