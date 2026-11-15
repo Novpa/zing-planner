@@ -30,6 +30,7 @@ export type UpdateNoteInput = z.input<typeof updateNoteSchema>;
 export const listNotesQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   archived: z.enum(["true", "false"]).optional(),
+  spaceId: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
@@ -44,6 +45,8 @@ export interface NoteSummaryDTO {
   parentId: string | null;
   position: number;
   updatedAt: string;
+  /** Who can delete it: its creator, or an admin/manager. */
+  createdById: string | null;
 }
 
 export interface NoteDTO extends NoteSummaryDTO {

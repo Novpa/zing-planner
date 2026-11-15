@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, CloudOff, Download, FileText, FolderInput, ImagePlus, Loader2, MoreHorizontal, Palette, Plus, SmilePlus, Trash2 } from "lucide-react";
+import { ArchiveRestore, CloudOff, Download, FileText, FolderInput, ImagePlus, Loader2, MoreHorizontal, Palette, Plus, SmilePlus, Trash2, X } from "lucide-react";
 import { noteTitle } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
 import { useSpaces } from "@/lib/spaces";
-import { canAddSubpage, notePath, subpagesOf, useArchiveNote, useCreateNote, useDeleteNote, useNote, useRestoreNote, useUpdateNote } from "@/lib/notes";
+import { canAddSubpage, canDeleteNote, notePath, subpagesOf, useCreateNote, useDeleteNote, useNote, useRestoreNote, useTrashNote, useUpdateNote } from "@/lib/notes";
 import type { NoteSyncStatus } from "@/lib/note-provider";
 import { exportNote, type ExportFormat } from "@/lib/notes-export";
 import { cn } from "@/lib/cn";
@@ -89,7 +89,7 @@ export default function NotePage() {
   const { data: users = [] } = useUsers();
   const update = useUpdateNote();
   const create = useCreateNote();
-  const archive = useArchiveNote();
+  const trash = useTrashNote();
   const restore = useRestoreNote();
   const remove = useDeleteNote();
 
@@ -120,7 +120,10 @@ export default function NotePage() {
   const folder = space && path[0]?.folderId ? space.folders.find((f) => f.id === path[0].folderId) : null;
   const subpages = space ? subpagesOf(space, noteId) : [];
   const archived = !!note?.archivedAt;
-  const canArchive = !!me && !!note && (me.role !== "MEMBER" || note.createdBy?.id === me.id);
+  const canDelete = !!note && canDeleteNote(me, note);
+  const [confirmForever, setConfirmForever] = useState(false);
+  // After deleting, go up a level: the parent page, or the space.
+  const upHref = note?.parentId ? `/notes/${note.parentId}` : space ? `/spaces/${space.id}` : "/spaces";
 
   const download = async (format: ExportFormat) => {
     if (!editor || !note) return;
@@ -241,16 +244,17 @@ export default function NotePage() {
                   Restore
                 </MenuItem>
               ) : (
-                canArchive && (
+                canDelete && (
                   <MenuItem
-                    icon={Archive}
-                    onClick={() =>
-                      archive.mutate(noteId, {
-                        onSuccess: () => router.push(space ? `/spaces/${space.id}` : "/spaces"),
-                      })
-                    }
+                    icon={Trash2}
+                    danger
+                    onClick={() => {
+                      close();
+                      trash.mutate({ id: noteId, title: noteTitle({ title: shownTitle }) });
+                      router.push(upHref);
+                    }}
                   >
-                    Archive
+                    Delete{subpages.length ? " (with sub-pages)" : ""}
                   </MenuItem>
                 )
               )}
@@ -258,13 +262,9 @@ export default function NotePage() {
                 <MenuItem
                   icon={Trash2}
                   danger
-                  onClick={() =>
-                    remove.mutate(noteId, {
-                      onSuccess: () => router.push(space ? `/spaces/${space.id}` : "/spaces"),
-                    })
-                  }
+                  onClick={() => (confirmForever ? remove.mutate(noteId, { onSuccess: () => router.push(upHref) }) : setConfirmForever(true))}
                 >
-                  Delete forever
+                  {confirmForever ? "Click again: can't be undone" : "Delete forever"}
                 </MenuItem>
               )}
             </div>
@@ -274,7 +274,7 @@ export default function NotePage() {
 
       {archived && (
         <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
-          <Archive className="size-4 shrink-0" /> This note is archived. Restore it to edit it again.
+          <Trash2 className="size-4 shrink-0" /> This note is in the Trash. Restore it to edit it again.
           <Button variant="outline" className="ml-auto h-8" onClick={() => restore.mutate(noteId)} disabled={restore.isPending}>
             <ArchiveRestore className="size-4" /> Restore
           </Button>
@@ -351,14 +351,22 @@ export default function NotePage() {
       {(subpages.length > 0 || (!archived && space && canAddSubpage(space, noteId))) && (
         <div className="mt-5 flex flex-wrap gap-2">
           {subpages.map((p) => (
-            <Link
-              key={p.id}
-              href={`/notes/${p.id}`}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm hover:border-accent/50 hover:bg-accent/5"
-            >
-              <span aria-hidden>{p.emoji ?? <FileText className="size-4 text-muted" />}</span>
-              <span className="truncate">{noteTitle(p)}</span>
-            </Link>
+            <span key={p.id} className="group/sub inline-flex max-w-full items-center rounded-lg border border-border bg-surface text-sm hover:border-accent/50 hover:bg-accent/5">
+              <Link href={`/notes/${p.id}`} className="inline-flex min-w-0 items-center gap-1.5 py-1.5 pl-2.5 pr-2.5 group-hover/sub:pr-1">
+                <span aria-hidden>{p.emoji ?? <FileText className="size-4 text-muted" />}</span>
+                <span className="truncate">{noteTitle(p)}</span>
+              </Link>
+              {!archived && canDeleteNote(me, p) && (
+                <button
+                  onClick={() => trash.mutate({ id: p.id, title: noteTitle(p) })}
+                  className="mr-1 hidden rounded p-0.5 text-muted hover:bg-danger/10 hover:text-danger focus-visible:inline-flex group-hover/sub:inline-flex max-md:inline-flex"
+                  aria-label={`Delete ${noteTitle(p)}`}
+                  title="Delete (moves to Trash)"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </span>
           ))}
           {!archived && space && canAddSubpage(space, noteId) && (
             <button

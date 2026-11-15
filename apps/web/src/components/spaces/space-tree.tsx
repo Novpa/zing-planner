@@ -21,10 +21,11 @@ import {
 import type { SyntheticListenerMap } from "@dnd-kit/core/dist/hooks/utilities";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronRight, FilePlus, FileText, FolderPlus, GripVertical, Lock, Pencil, Plus } from "lucide-react";
+import { ChevronRight, FilePlus, FileText, FolderPlus, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import { listProgress, noteTitle, positionBetween, type FolderDTO, type ListSummaryDTO, type NoteSummaryDTO, type SpaceDTO } from "@orbit/shared";
 import { TASK_DRAG_TYPE, useSpaces, useUpdateFolder, useUpdateList, useUpdateSpace } from "@/lib/spaces";
-import { canAddSubpage, notesIn, subpagesOf, useCreateNote, useUpdateNote } from "@/lib/notes";
+import { canAddSubpage, canDeleteNote, notePath, notesIn, subpagesOf, useCreateNote, useTrashNote, useUpdateNote } from "@/lib/notes";
+import { useMe } from "@/lib/auth";
 import { useUpdateTask } from "@/lib/tasks";
 import { cn } from "@/lib/cn";
 import { ItemDialog, type ItemDialogState } from "./item-dialog";
@@ -546,6 +547,15 @@ function NoteRows({ notes, ...props }: NoteRowProps & { notes: NoteSummaryDTO[] 
 
 function NoteRow({ note, space, mobile, collapsed, toggle, pathname, onNavigate, onNewNote }: NoteRowProps & { note: NoteSummaryDTO }) {
   const sortable = useSortable({ id: `n:${note.id}` });
+  const { data: me } = useMe();
+  const trash = useTrashNote();
+  const router = useRouter();
+  const remove = () => {
+    // Viewing it (or one of its sub-pages)? Step out to where it lived.
+    const openId = pathname.startsWith("/notes/") ? pathname.slice("/notes/".length) : null;
+    if (openId && notePath(space, openId).some((n) => n.id === note.id)) router.push(note.parentId ? `/notes/${note.parentId}` : `/spaces/${space.id}`);
+    trash.mutate({ id: note.id, title: noteTitle(note) });
+  };
   const active = pathname === `/notes/${note.id}`;
   const children = subpagesOf(space, note.id);
   // Sub-pages start folded, unlike spaces and folders.
@@ -576,6 +586,16 @@ function NoteRow({ note, space, mobile, collapsed, toggle, pathname, onNavigate,
             aria-label={`New sub-page in ${title}`}
           >
             <Plus className="size-3.5" />
+          </button>
+        )}
+        {canDeleteNote(me, note) && (
+          <button
+            onClick={remove}
+            className={cn("rounded text-muted hover:bg-danger/10 hover:text-danger", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")}
+            aria-label={`Delete ${title}`}
+            title="Delete (moves to Trash)"
+          >
+            <Trash2 className="size-3.5" />
           </button>
         )}
         <Grip listeners={sortable.listeners} attributes={sortable.attributes} label={`Drag to move ${title}`} mobile={mobile} />

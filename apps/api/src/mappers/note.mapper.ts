@@ -12,6 +12,7 @@ export const noteSummarySelect = {
   parentId: true,
   position: true,
   updatedAt: true,
+  createdById: true,
 } as const;
 
 export function toNoteSummaryDTO(n: Pick<Note, keyof typeof noteSummarySelect>): NoteSummaryDTO {
@@ -25,6 +26,7 @@ export function toNoteSummaryDTO(n: Pick<Note, keyof typeof noteSummarySelect>):
     parentId: n.parentId,
     position: n.position,
     updatedAt: n.updatedAt.toISOString(),
+    createdById: n.createdById,
   };
 }
 

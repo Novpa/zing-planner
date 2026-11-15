@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { NOTE_MAX_DEPTH, type CreateNoteInput, type MeDTO, type NoteDTO, type NoteSearchHitDTO, type NoteSummaryDTO, type SpaceDTO, type UpdateNoteInput } from "@orbit/shared";
 import { api } from "./api";
 import { spaceKeys } from "./spaces";
+import { showUndo } from "./undo";
 
 export const noteKeys = {
   note: (id: string) => ["notes", id] as const,
@@ -33,13 +34,17 @@ export function useNoteSearch(q: string) {
   });
 }
 
-export function useArchivedNotes(enabled = true) {
+/** A space's Trash: deleted notes, newest first. */
+export function useTrash(spaceId: string, enabled = true) {
   return useQuery({
-    queryKey: noteKeys.archived,
-    queryFn: () => api<{ notes: NoteSearchHitDTO[] }>("/notes?archived=true&limit=50").then((r) => r.notes),
+    queryKey: [...noteKeys.archived, spaceId],
+    queryFn: () => api<{ notes: NoteSearchHitDTO[] }>(`/notes?archived=true&spaceId=${spaceId}&limit=50`).then((r) => r.notes),
     enabled,
   });
 }
+
+/** Its creator, or an admin/manager, can delete a note. */
+export const canDeleteNote = (me: Pick<MeDTO, "id" | "role"> | undefined, note: Pick<NoteSummaryDTO, "createdById">) => !!me && (me.role !== "MEMBER" || note.createdById === me.id);
 
 function patchTreeNote(qc: QueryClient, id: string, patch: (n: NoteSummaryDTO) => NoteSummaryDTO | null) {
   qc.setQueryData<SpaceDTO[]>(spaceKeys.tree, (spaces) =>
@@ -75,6 +80,7 @@ export function useCreateNote() {
         updatedAt: now,
         createdAt: now,
         createdBy: me ? { id: me.id, name: me.name } : null,
+        createdById: me?.id ?? null,
         updatedBy: null,
         archivedAt: null,
       };
@@ -130,15 +136,21 @@ export function useUpdateNote() {
   });
 }
 
-export function useArchiveNote() {
+/** Delete = move to the space's Trash (with its sub-pages), with an Undo right after. */
+export function useTrashNote() {
   const qc = useQueryClient();
+  const refresh = (id: string) => {
+    qc.invalidateQueries({ queryKey: spaceKeys.tree });
+    qc.invalidateQueries({ queryKey: noteKeys.note(id) });
+    qc.invalidateQueries({ queryKey: noteKeys.archived });
+  };
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/notes/${id}/archive`, { method: "POST" }),
-    onMutate: (id) => {
-      // It and its sub-pages leave the tree.
+    mutationFn: ({ id }: { id: string; title: string }) => api<void>(`/notes/${id}/archive`, { method: "POST" }),
+    onMutate: ({ id }) => {
+      // It and its sub-pages leave the tree right away.
       const notes = qc.getQueryData<SpaceDTO[]>(spaceKeys.tree)?.flatMap((s) => s.notes) ?? [];
       const gone = new Set([id]);
-      for (let grew = true; grew;) {
+      for (let grew = true; grew; ) {
         grew = false;
         for (const n of notes) {
           if (n.parentId && gone.has(n.parentId) && !gone.has(n.id)) {
@@ -147,18 +159,13 @@ export function useArchiveNote() {
           }
         }
       }
-      qc.setQueryData<SpaceDTO[]>(spaceKeys.tree, (spaces) =>
-        spaces?.map((s) => ({
-          ...s,
-          notes: s.notes.filter((n) => !gone.has(n.id)),
-        })),
-      );
+      qc.setQueryData<SpaceDTO[]>(spaceKeys.tree, (spaces) => spaces?.map((s) => ({ ...s, notes: s.notes.filter((n) => !gone.has(n.id)) })));
     },
-    onSettled: (_r, _e, id) => {
-      qc.invalidateQueries({ queryKey: spaceKeys.tree });
-      qc.invalidateQueries({ queryKey: noteKeys.note(id) });
-      qc.invalidateQueries({ queryKey: noteKeys.archived });
-    },
+    onSuccess: (_r, { id, title }) =>
+      showUndo(`Moved “${title}” to Trash`, () => {
+        api(`/notes/${id}/restore`, { method: "POST" }).finally(() => refresh(id));
+      }),
+    onSettled: (_r, _e, { id }) => refresh(id),
   });
 }
 

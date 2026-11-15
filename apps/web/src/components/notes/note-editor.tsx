@@ -85,7 +85,10 @@ export default function NoteEditor({
   const dark = useMediaQuery("(prefers-color-scheme: dark)");
   // One document + connection per note; torn down when you leave the note.
   const provider = useMemo(() => new NoteProvider(noteId, new Y.Doc()), [noteId]);
-  useEffect(() => () => provider.destroy(), [provider]);
+  useEffect(() => {
+    provider.connect();
+    return () => provider.disconnect();
+  }, [provider]);
   const editor = useNoteEditor(noteId, provider, {
     name: me.name,
     color: me.avatarColor,

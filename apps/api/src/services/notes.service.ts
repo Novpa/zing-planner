@@ -198,7 +198,7 @@ export async function updateNote(auth: AccessClaims, id: string, input: UpdateNo
 export async function archiveNote(auth: AccessClaims, id: string) {
   const note = await findVisibleNote(auth, id);
   if (auth.role === "MEMBER" && note.createdById !== auth.sub) {
-    throw new HttpError(403, "Only the person who created this note, or an admin or manager, can archive it", "forbidden");
+    throw new HttpError(403, "Only the person who created this note, or an admin or manager, can delete it", "forbidden");
   }
   const ids = [id, ...(await descendantIds([id]))];
   await prisma.note.updateMany({
@@ -252,10 +252,11 @@ export async function deleteNote(auth: AccessClaims, id: string) {
 }
 
 /** Search (title and text), or the archive. */
-export async function listNotes(auth: AccessClaims, { q, archived, limit }: ListQuery) {
+export async function listNotes(auth: AccessClaims, { q, archived, spaceId, limit }: ListQuery) {
   const notes = await prisma.note.findMany({
     where: {
       ...visibleNoteWhere(auth),
+      ...(spaceId && { spaceId }),
       archivedAt: archived === "true" ? { not: null } : null,
       ...(q && {
         OR: [{ title: { contains: q, mode: "insensitive" } }, { text: { contains: q, mode: "insensitive" } }],

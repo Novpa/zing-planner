@@ -24,7 +24,8 @@ export class NoteProvider {
   private socket: OrbitSocket;
   private listeners = new Set<(status: NoteSyncStatus) => void>();
   private joined = false;
-  private destroyed = false;
+  /** Whether the editor is on screen; joins that finish after it left are ignored. */
+  private active = false;
 
   constructor(
     private noteId: string,
@@ -32,7 +33,16 @@ export class NoteProvider {
   ) {
     this.awareness = new awarenessProtocol.Awareness(doc);
     this.socket = getSocket();
-    doc.on("update", this.onDocUpdate);
+  }
+
+  /**
+   * Start syncing. Pairs with `disconnect()`, and the pair can repeat: React mounts, unmounts and mounts again
+   * (always in development), so the provider must survive that rather than be destroyed for good.
+   */
+  connect() {
+    if (this.active) return;
+    this.active = true;
+    this.doc.on("update", this.onDocUpdate);
     this.awareness.on("update", this.onAwarenessUpdate);
     this.socket.on("connect", this.join);
     this.socket.on("disconnect", this.onDisconnect);
@@ -55,13 +65,17 @@ export class NoteProvider {
 
   private join = async () => {
     await whenCreated(this.noteId); // a brand-new note must exist before we can join it
-    if (this.destroyed) return;
+    if (!this.active) return;
     this.setStatus("connecting");
     const result = await this.socket
       .timeout(10_000)
       .emitWithAck("note:join", { noteId: this.noteId })
       .catch(() => null);
-    if (this.destroyed) return;
+    if (!this.active) {
+      // Left while the join was in flight: don't stay in the room.
+      if (result?.ok) this.socket.emit("note:leave", { noteId: this.noteId });
+      return;
+    }
     if (!result?.ok) return this.setStatus(result ? "missing" : "offline");
     this.joined = true;
     // Tell the server what we have (it replies with what we're missing) and where our cursor is.
@@ -84,7 +98,7 @@ export class NoteProvider {
     // Everyone else's cursor is stale now.
     const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID);
     awarenessProtocol.removeAwarenessStates(this.awareness, others, this);
-    if (!this.destroyed) this.setStatus("offline");
+    if (this.active) this.setStatus("offline");
   };
 
   private onSync = ({ noteId, message }: { noteId: string; message: Uint8Array }) => {
@@ -123,9 +137,10 @@ export class NoteProvider {
       });
   };
 
-  destroy() {
-    this.destroyed = true;
-    awarenessProtocol.removeAwarenessStates(this.awareness, [this.doc.clientID], "local");
+  /** Stop syncing (the server drops our cursor). Keeps the document, so `connect()` can pick up again. */
+  disconnect() {
+    if (!this.active) return;
+    this.active = false;
     if (this.joined) this.socket.emit("note:leave", { noteId: this.noteId });
     this.joined = false;
     this.socket.off("connect", this.join);
@@ -134,7 +149,9 @@ export class NoteProvider {
     this.socket.off("note:awareness", this.onAwareness);
     this.doc.off("update", this.onDocUpdate);
     this.awareness.off("update", this.onAwarenessUpdate);
-    this.awareness.destroy();
-    this.listeners.clear();
+    // Others' cursors are stale until we rejoin.
+    const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID);
+    awarenessProtocol.removeAwarenessStates(this.awareness, others, this);
+    this.setStatus("connecting");
   }
 }

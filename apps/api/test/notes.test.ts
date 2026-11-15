@@ -109,8 +109,13 @@ describe("notes", () => {
     await alice.agent.post(`/api/v1/notes/${note.id}/archive`).expect(204);
     expect((await tree(alice.agent))[0].notes).toEqual([]); // sub-page archived with it
     expect((await alice.agent.get("/api/v1/notes?archived=true").expect(200)).body.notes).toHaveLength(2);
+    // A space's Trash only lists that space; tree entries say who created them (for the delete button).
+    expect((await alice.agent.get(`/api/v1/notes?archived=true&spaceId=${secret}`).expect(200)).body.notes).toHaveLength(2);
+    expect((await alice.agent.get(`/api/v1/notes?archived=true&spaceId=${await newSpace(alice.agent, { name: "Empty" })}`).expect(200)).body.notes).toHaveLength(0);
     await alice.agent.post(`/api/v1/notes/${note.id}/restore`).expect(200);
-    expect((await tree(alice.agent))[0].notes.map((n: { id: string }) => n.id).sort()).toEqual([note.id, sub.id].sort());
+    const restored = (await tree(alice.agent)).find((sp: { id: string }) => sp.id === secret).notes;
+    expect(restored.map((n: { id: string }) => n.id).sort()).toEqual([note.id, sub.id].sort());
+    expect(restored[0].createdById).toBe(alice.user.id);
 
     // Permanent delete: admins only.
     await alice.agent.delete(`/api/v1/notes/${note.id}`).expect(403);

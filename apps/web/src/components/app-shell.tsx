@@ -15,6 +15,7 @@ import { TaskDrawer } from "./tasks/task-drawer";
 import { TimerPill, TimerWidget } from "./time/timer-widget";
 import { NotificationBell } from "./notifications/notification-bell";
 import { NotificationToasts } from "./notifications/notification-toasts";
+import { UndoBar } from "./undo-bar";
 import { RealtimeProvider } from "./realtime-provider";
 import { IncomingCalls } from "./calls/incoming-call";
 import { SpaceTree } from "./spaces/space-tree";
@@ -243,6 +244,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <TimerPill />
       <Suspense>
         <NotificationToasts />
+        <UndoBar />
         {me && <IncomingCalls meId={me.id} />}
       </Suspense>
     </div>

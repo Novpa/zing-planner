@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, FilePlus, FolderPlus, Lock, Pencil, Plus } from "lucide-react";
+import { ChevronLeft, FilePlus, FolderPlus, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import type { FolderDTO, SpaceDTO } from "@orbit/shared";
 import { spaceCounts, useSpaces } from "@/lib/spaces";
 import { notesIn, subpagesOf, useCreateNote } from "@/lib/notes";
@@ -13,6 +13,7 @@ import { ListCard, NewCard, NoteCard } from "@/components/spaces/cards";
 import { ItemDialog, type ItemDialogState } from "@/components/spaces/item-dialog";
 import { ProgressRing } from "@/components/spaces/ui";
 import { SpacePageSkeleton } from "@/components/skeletons";
+import { TrashDialog } from "@/components/notes/trash-dialog";
 
 export default function SpacePage() {
   const { spaceId } = useParams<{ spaceId: string }>();
@@ -21,6 +22,7 @@ export default function SpacePage() {
   const [dialog, setDialog] = useState<ItemDialogState | null>(null);
   const router = useRouter();
   const createNote = useCreateNote();
+  const [trashOpen, setTrashOpen] = useState(false);
   const space = spaces?.find((s) => s.id === spaceId);
 
   if (isLoading) return <SpacePageSkeleton />;
@@ -112,6 +114,11 @@ export default function SpacePage() {
       {space.folders.map((folder) => (
         <FolderSection key={folder.id} space={space} folder={folder} onEdit={() => setDialog({ kind: "folder", mode: "edit", folder })} onNewList={() => newList(folder.id)} onNewNote={() => newNote(folder.id)} />
       ))}
+
+      <button onClick={() => setTrashOpen(true)} className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground">
+        <Trash2 className="size-4" /> Trash
+      </button>
+      {trashOpen && <TrashDialog spaceId={space.id} spaceName={space.name} onClose={() => setTrashOpen(false)} />}
 
       {dialog && (
         <ItemDialog
