@@ -10,6 +10,7 @@ import { useTasks } from "@/lib/tasks";
 import { entryMinutesWithin, useNow, useTimeEntries } from "@/lib/time";
 import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
+import { useHydrated } from "@/lib/use-hydrated";
 import { EmptyState } from "@/components/ui";
 import { OrbitCalendar, useCalendarActions, useTaskDraggable } from "@/components/calendar";
 import { QuickAddInput } from "@/components/tasks/quick-add";
@@ -57,6 +58,7 @@ function Section({ title, tasks, tone }: { title: string; tasks: TaskDTO[]; tone
 export default function TodayPage() {
   const { data: me } = useMe();
   const [now] = useState(() => new Date());
+  const hydrated = useHydrated();
   const today = useMemo(() => startOfDay(now), [now]);
   const tomorrow = useMemo(() => addDays(today, 1), [today]);
   const listRef = useRef<HTMLDivElement>(null);
@@ -95,9 +97,10 @@ export default function TodayPage() {
   return (
     <div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
       <div className="min-w-0">
-        <p className="text-sm text-muted">{now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
-        <h1 className="mb-5 text-2xl font-semibold">
-          {greeting(now.getHours())}
+        {/* Date and greeting use this device's clock and language, which the server doesn't know: shown once hydrated. */}
+        <p className={cn("text-sm text-muted", !hydrated && "invisible")}>{hydrated ? now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "Today"}</p>
+        <h1 className={cn("mb-5 text-2xl font-semibold", !hydrated && "invisible")}>
+          {hydrated ? greeting(now.getHours()) : "Hello"}
           {me ? `, ${me.name.split(" ")[0]}` : ""}
         </h1>
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/lib/use-hydrated";
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMe } from "@/lib/auth";
@@ -10,6 +11,11 @@ const ShortcutsContext = createContext<{ openHelp: () => void }>({ openHelp: () 
 export const useShortcuts = () => useContext(ShortcutsContext);
 
 export const modKey = () => (typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl");
+
+/** `modKey()` for rendering: the server can't know the keyboard, so it says "Ctrl" until hydration is done. */
+export function useModKey() {
+  return useHydrated() ? modKey() : "Ctrl";
+}
 
 /** `keys` pressed together (combo) or one after another (sequence). */
 type Shortcut = { label: string; keys: string[]; sequence?: boolean };
@@ -60,7 +66,7 @@ export function ShortcutsProvider({ children }: { children: React.ReactNode }) {
   }, [items, router]);
 
   const openHelp = useCallback(() => setHelp(true), []);
-  const mod = modKey();
+  const mod = useModKey();
   const sections: [string, Shortcut[]][] = [
     [
       "General",

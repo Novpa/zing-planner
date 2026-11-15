@@ -18,7 +18,7 @@ import { Modal } from "./modal";
 import { useQuickAdd } from "./tasks/quick-add";
 import { useOpenTask } from "./tasks/use-open-task";
 import { useAssistant } from "./assistant/assistant-panel";
-import { modKey, useShortcuts } from "./shortcuts";
+import { useModKey, useShortcuts } from "./shortcuts";
 
 const PaletteContext = createContext<{ openPalette: () => void }>({ openPalette: () => {} });
 export const useCommandPalette = () => useContext(PaletteContext);
@@ -75,7 +75,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     onClose();
     fn();
   };
-  const mod = modKey();
+  const mod = useModKey();
 
   return (
     <Modal title="Command menu" bare onClose={onClose} className="max-w-xl overflow-hidden">

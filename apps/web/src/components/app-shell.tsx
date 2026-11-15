@@ -22,7 +22,7 @@ import { SpaceTree } from "./spaces/space-tree";
 import { useKeepPushRegistered } from "@/lib/push";
 import { AssistantProvider, useAssistant } from "./assistant/assistant-panel";
 import { CommandPaletteProvider, useCommandPalette } from "./command-palette";
-import { modKey, ShortcutsProvider, useShortcuts } from "./shortcuts";
+import { ShortcutsProvider, useModKey, useShortcuts } from "./shortcuts";
 
 /** New accounts start on UTC; adopt the browser's time zone once so reminders land at the right local time. */
 function useAutoTimezone() {
@@ -67,7 +67,7 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
   const assistant = useAssistant();
   const { data: channels } = useChannels();
   const chatUnread = channels?.reduce((n, c) => n + c.unreadCount, 0) ?? 0;
-  const mod = modKey();
+  const mod = useModKey();
   const row = cn("flex items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors", mobile ? "min-h-11" : "py-1.5");
   const act = (fn: () => void) => () => {
     onNavigate?.();
