@@ -6,6 +6,7 @@ import type { AccessClaims } from "../lib/tokens";
 import { toFolderDTO, toListSummaryDTO, toSpaceDTO, type ListCounts } from "../mappers/space.mapper";
 import { noteSummarySelect, toNoteSummaryDTO } from "../mappers/note.mapper";
 import { moveFolderNotes } from "./notes.service";
+import { queueDriveAll } from "./google-calendar.service";
 
 const DEFAULT_SPACE = { name: "General", emoji: "🏠", color: "#6366f1" };
 
@@ -122,6 +123,7 @@ export async function updateSpace(auth: AccessClaims, id: string, input: UpdateS
         ]
       : []),
   ]);
+  void queueDriveAll(); // names, places or who can see it changed: Drive copies follow
 }
 
 /** Only admins and managers delete spaces, and only empty ones: lists (even archived) must be moved out first. */
@@ -163,6 +165,7 @@ export async function updateFolder(auth: AccessClaims, id: string, input: Update
     ...(moving ? [prisma.project.updateMany({ where: { folderId: id }, data: { spaceId: input.spaceId } })] : []),
   ]);
   if (moving) await moveFolderNotes(id, input.spaceId!);
+  void queueDriveAll(); // names, places or who can see it changed: Drive copies follow
 }
 
 /** Deleting a folder keeps its lists and notes: they move up into the space. */
@@ -177,6 +180,7 @@ export async function deleteFolder(auth: AccessClaims, id: string) {
     ...notes.map((n, i) => prisma.note.update({ where: { id: n.id }, data: { folderId: null, position: noteStart + i * POSITION_STEP } })),
     prisma.folder.delete({ where: { id } }),
   ]);
+  void queueDriveAll(); // names, places or who can see it changed: Drive copies follow
 }
 
 /** Validates where a list should live and returns its space (a folder decides the space). */

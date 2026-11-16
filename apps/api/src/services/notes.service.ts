@@ -13,6 +13,7 @@ import {
 import { HttpError, notFound } from "../lib/http";
 import { prisma } from "../lib/prisma";
 import { broadcast } from "../lib/realtime";
+import { queueGoogleJob } from "./google-calendar.service";
 import { MIME_BY_EXT, noteFilePath, saveNoteFile } from "../lib/note-files";
 import { notify } from "./notifications.service";
 import type { AccessClaims } from "../lib/tokens";
@@ -40,7 +41,11 @@ export async function findVisibleNote(auth: AccessClaims, id: string, { archived
   return note;
 }
 
-const changed = () => broadcast("notes:changed");
+/** The tree changed (everyone refreshes it), and this note's Google Drive copies need updating. */
+const changed = (noteId: string) => {
+  broadcast("notes:changed");
+  void queueGoogleJob({ type: "drive-note", noteId });
+};
 
 /** 1 for a top-level note, 2 for its sub-page, … */
 async function depthOf(id: string) {
@@ -132,7 +137,7 @@ export async function createNote(auth: AccessClaims, input: CreateNoteInput) {
     },
     include: people,
   });
-  changed();
+  changed(note.id);
   return toNoteDTO(note);
 }
 
@@ -190,7 +195,7 @@ export async function updateNote(auth: AccessClaims, id: string, input: UpdateNo
         ]
       : []),
   ]);
-  changed();
+  changed(id);
   return getNote(auth, id);
 }
 
@@ -205,7 +210,7 @@ export async function archiveNote(auth: AccessClaims, id: string) {
     where: { id: { in: ids }, archivedAt: null },
     data: { archivedAt: new Date() },
   });
-  changed();
+  changed(id);
 }
 
 export async function restoreNote(auth: AccessClaims, id: string) {
@@ -239,7 +244,7 @@ export async function restoreNote(auth: AccessClaims, id: string) {
         ]
       : []),
   ]);
-  changed();
+  changed(id);
   return getNote(auth, id);
 }
 
@@ -248,7 +253,7 @@ export async function deleteNote(auth: AccessClaims, id: string) {
   if (auth.role !== "ADMIN") throw new HttpError(403, "Only admins can delete notes for good. Archive it instead.", "forbidden");
   await findVisibleNote(auth, id, { archived: true });
   await prisma.note.delete({ where: { id } });
-  changed();
+  changed(id);
 }
 
 /** Search (title and text), or the archive. */

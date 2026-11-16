@@ -37,6 +37,28 @@ export function useDisconnectGoogle() {
   });
 }
 
+/** Turn the notes → Google Drive copy on/off. The first time, Google asks for Drive access (we redirect there). */
+export function useDriveNotes() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const res = await api<IntegrationsStatusDTO | { url: string }>("/integrations/google/drive", { method: "POST", json: { enabled } });
+      if ("url" in res) window.location.href = res.url;
+      return res;
+    },
+    onSuccess: (res) => !("url" in res) && qc.setQueryData(["integrations"], res),
+  });
+}
+
+export function useSyncDriveNotes() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<IntegrationsStatusDTO>("/integrations/google/drive/sync", { method: "POST" }),
+    onSuccess: (res) => qc.setQueryData(["integrations"], res),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["integrations"] }),
+  });
+}
+
 const VIEW_SYNC_MIN_MS = 20_000;
 let lastViewSync = 0;
 

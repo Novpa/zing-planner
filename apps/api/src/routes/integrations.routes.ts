@@ -12,3 +12,5 @@ integrationsRoutes.get("/", requireAuth, integrations.status);
 integrationsRoutes.get("/google/connect", requireAuth, integrations.googleConnect);
 integrationsRoutes.post("/google/sync", requireAuth, integrations.googleSync);
 integrationsRoutes.delete("/google", requireAuth, integrations.googleDisconnect);
+integrationsRoutes.post("/google/drive", requireAuth, integrations.googleDrive);
+integrationsRoutes.post("/google/drive/sync", requireAuth, integrations.googleDriveSync);

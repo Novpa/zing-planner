@@ -42,6 +42,8 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@blocknote/core": "^0.57.0",
+    "@blocknote/server-util": "^0.57.0",
     "@types/cookie-parser": "^1.4.8",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",

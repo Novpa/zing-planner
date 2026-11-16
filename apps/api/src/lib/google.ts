@@ -40,6 +40,10 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 const API = "https://www.googleapis.com/calendar/v3";
 export const GOOGLE_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar.events"];
+/** Optional, asked for only when someone turns on "copy my notes to Drive": access to files Orbit creates, nothing else. */
+export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const DRIVE = "https://www.googleapis.com/drive/v3/files";
+const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 
 let fetchImpl: typeof fetch = (...args) => fetch(...args);
 /** Tests: route Google HTTP calls to a fake. */
@@ -64,12 +68,12 @@ async function call<T>(url: string, init: RequestInit): Promise<T> {
  * Google's consent screen. No login hint: the Google account to connect (usually a personal Gmail)
  * is often different from the Orbit login email, so people always pick it themselves.
  */
-export function authUrl(state: string) {
+export function authUrl(state: string, { drive = false } = {}) {
   const params = new URLSearchParams({
     client_id: env.googleClientId!,
     redirect_uri: googleRedirectUri(),
     response_type: "code",
-    scope: GOOGLE_SCOPES.join(" "),
+    scope: [...GOOGLE_SCOPES, ...(drive ? [DRIVE_SCOPE] : [])].join(" "),
     access_type: "offline", // we need a refresh token for background sync
     prompt: "select_account consent", // always show the account picker; always return a refresh token
     include_granted_scopes: "true",
@@ -133,3 +137,49 @@ export const watchEvents = (accessToken: string, calendarId: string, channel: { 
 
 export const stopChannel = (accessToken: string, id: string, resourceId: string) =>
   call<void>(`${API}/channels/stop`, { method: "POST", headers: auth(accessToken, { "Content-Type": "application/json" }), body: JSON.stringify({ id, resourceId }) });
+
+// ---------- Drive (notes copies)
+
+export interface DriveFile {
+  id: string;
+  webViewLink?: string;
+}
+
+const FOLDER = "application/vnd.google-apps.folder";
+const DOC = "application/vnd.google-apps.document";
+
+/** Metadata + HTML in one request; Drive converts the HTML into a Google Doc. */
+function multipart(metadata: object, html: string) {
+  const boundary = `orbit${Math.random().toString(36).slice(2)}`;
+  const body = [`--${boundary}`, "Content-Type: application/json; charset=UTF-8", "", JSON.stringify(metadata), `--${boundary}`, "Content-Type: text/html; charset=UTF-8", "", html, `--${boundary}--`, ""].join("\r\n");
+  return { body, contentType: `multipart/related; boundary=${boundary}` };
+}
+
+export const createDriveFolder = (accessToken: string, name: string, parentId?: string) =>
+  call<DriveFile>(`${DRIVE}?fields=id,webViewLink`, {
+    method: "POST",
+    headers: auth(accessToken, { "Content-Type": "application/json" }),
+    body: JSON.stringify({ name, mimeType: FOLDER, ...(parentId && { parents: [parentId] }) }),
+  });
+
+export function createDriveDoc(accessToken: string, name: string, parentId: string, html: string) {
+  const { body, contentType } = multipart({ name, mimeType: DOC, parents: [parentId] }, html);
+  return call<DriveFile>(`${DRIVE_UPLOAD}?uploadType=multipart&fields=id,webViewLink`, { method: "POST", headers: auth(accessToken, { "Content-Type": contentType }), body });
+}
+
+/** Replace a Doc's content (and rename/move it). */
+export function updateDriveDoc(accessToken: string, id: string, { name, html, addParent, removeParent }: { name: string; html: string; addParent?: string; removeParent?: string }) {
+  const { body, contentType } = multipart({ name }, html);
+  const move = new URLSearchParams({ uploadType: "multipart", fields: "id", ...(addParent && { addParents: addParent }), ...(removeParent && { removeParents: removeParent }) });
+  return call<DriveFile>(`${DRIVE_UPLOAD}/${encodeURIComponent(id)}?${move}`, { method: "PATCH", headers: auth(accessToken, { "Content-Type": contentType }), body });
+}
+
+/** Rename, move, trash or untrash a file or folder. */
+export function patchDriveFile(accessToken: string, id: string, changes: { name?: string; trashed?: boolean; addParent?: string; removeParent?: string }) {
+  const { addParent, removeParent, ...meta } = changes;
+  const move = new URLSearchParams({ fields: "id", ...(addParent && { addParents: addParent }), ...(removeParent && { removeParents: removeParent }) });
+  return call<DriveFile>(`${DRIVE}/${encodeURIComponent(id)}?${move}`, { method: "PATCH", headers: auth(accessToken, { "Content-Type": "application/json" }), body: JSON.stringify(meta) });
+}
+
+export const getDriveFile = (accessToken: string, id: string) =>
+  call<DriveFile & { trashed?: boolean }>(`${DRIVE}/${encodeURIComponent(id)}?fields=id,webViewLink,trashed`, { headers: auth(accessToken) });

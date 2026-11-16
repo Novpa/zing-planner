@@ -48,3 +48,13 @@ export const googleWebhook: RequestHandler = async (req, res) => {
   });
   res.status(200).end();
 };
+
+export const googleDrive: RequestHandler = async (req, res) => {
+  const { enabled } = parse(z.object({ enabled: z.boolean() }), req.body);
+  res.json(await googleService.setDriveNotes(getAuth(req), enabled));
+};
+
+export const googleDriveSync: RequestHandler = async (req, res) => {
+  await googleService.syncDriveNow(getAuth(req));
+  res.json(await googleService.status(getAuth(req)));
+};

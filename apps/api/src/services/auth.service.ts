@@ -7,17 +7,28 @@ import { randomToken, REFRESH_TTL_SEC, sha256, signAccess, type SessionTokens } 
 
 const unauthenticated = (message = "Session expired") => new HttpError(401, message, "unauthenticated");
 
-/** Issues an access token and persists a new (hashed) refresh token. */
-export async function createSession(user: Pick<User, "id" | "role">): Promise<SessionTokens> {
+/**
+ * How long a just-rotated refresh token still works. A laptop waking from sleep fires several refreshes
+ * at once (every open tab, the service worker) with the same token; only the first rotates it. The rest
+ * arrive moments later and must not be mistaken for a stolen token, which would log the person out.
+ */
+const REUSE_GRACE_MS = 30_000;
+
+async function issueSession(user: Pick<User, "id" | "role">) {
   const refreshToken = randomToken();
-  await prisma.refreshToken.create({
+  const row = await prisma.refreshToken.create({
     data: {
       userId: user.id,
       tokenHash: sha256(refreshToken),
       expiresAt: new Date(Date.now() + REFRESH_TTL_SEC * 1000),
     },
   });
-  return { accessToken: signAccess({ sub: user.id, role: user.role }), refreshToken };
+  return { id: row.id, tokens: { accessToken: signAccess({ sub: user.id, role: user.role }), refreshToken } satisfies SessionTokens };
+}
+
+/** Issues an access token and persists a new (hashed) refresh token. */
+export async function createSession(user: Pick<User, "id" | "role">): Promise<SessionTokens> {
+  return (await issueSession(user)).tokens;
 }
 
 export async function login({ email, password }: LoginInput) {
@@ -37,13 +48,19 @@ export async function refresh(rawRefreshToken: string | undefined) {
   });
   if (!stored || stored.expiresAt < new Date() || !stored.user.active) throw unauthenticated();
   if (stored.revokedAt) {
-    // A rotated token was reused: likely stolen.
+    // The same browser refreshing twice at once (tabs waking up together): fine, while its replacement is still live.
+    if (stored.replacedById && Date.now() - stored.revokedAt.getTime() < REUSE_GRACE_MS) {
+      const replacement = await prisma.refreshToken.findUnique({ where: { id: stored.replacedById } });
+      if (replacement && !replacement.revokedAt && replacement.expiresAt > new Date()) return { user: stored.user, tokens: await createSession(stored.user) };
+    }
+    // Otherwise a rotated token was reused well after the fact (or after logging out): likely stolen.
     await revokeAllSessions(stored.userId);
     throw unauthenticated();
   }
 
-  await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
-  return { user: stored.user, tokens: await createSession(stored.user) };
+  const next = await issueSession(stored.user);
+  await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date(), replacedById: next.id } });
+  return { user: stored.user, tokens: next.tokens };
 }
 
 export async function logout(rawRefreshToken: string | undefined) {

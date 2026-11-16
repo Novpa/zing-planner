@@ -1,3 +1,4 @@
+import { prisma } from "../src/lib/prisma";
 import { beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { app, createUser, resetDb } from "./helpers";
@@ -30,9 +31,22 @@ describe("auth", () => {
     const refreshed = await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(200);
     const newRefresh = refreshCookie(refreshed);
 
-    // Reusing the old token is treated as theft: it fails and kills the new one too.
+    // Moments later, the same old token again (another tab waking up together): still let through.
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(200);
+
+    // Well after the fact it's treated as theft: it fails and kills the newer sessions too.
+    await prisma.refreshToken.updateMany({ where: { replacedById: { not: null } }, data: { revokedAt: new Date(Date.now() - 60_000) } });
     await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(401);
     await request(app).post("/api/v1/auth/refresh").set("Cookie", newRefresh).expect(401);
+  });
+
+  it("doesn't let a just-rotated token back in after logging out", async () => {
+    await createUser("a@x.io");
+    const login = await request(app).post("/api/v1/auth/login").send({ email: "a@x.io", password: "password123" });
+    const oldRefresh = refreshCookie(login);
+    const newRefresh = refreshCookie(await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(200));
+    await request(app).post("/api/v1/auth/logout").set("Cookie", newRefresh).expect(204);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(401);
   });
 
   it("clears a stale session flag when refresh has no token", async () => {

@@ -10,13 +10,16 @@ export class ApiError extends Error {
 
 let refreshing: Promise<boolean> | null = null;
 
-/** One refresh at a time, however many requests hit an expired token concurrently. */
+const doRefresh = () => fetch("/api/v1/auth/refresh", { method: "POST", credentials: "include" }).then((r) => r.ok);
+
+/**
+ * One refresh at a time, however many requests hit an expired token concurrently: within this tab, and
+ * across tabs (a Web Lock), since all tabs share the session cookie and wake up together after sleep.
+ */
 function refreshSession(): Promise<boolean> {
-  refreshing ??= fetch("/api/v1/auth/refresh", { method: "POST", credentials: "include" })
-    .then((r) => r.ok)
-    .finally(() => {
-      refreshing = null;
-    });
+  refreshing ??= (async () => (typeof navigator !== "undefined" && navigator.locks ? await navigator.locks.request("orbit-session-refresh", doRefresh) : await doRefresh()))().finally(() => {
+    refreshing = null;
+  });
   return refreshing;
 }
 

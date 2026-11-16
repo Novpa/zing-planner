@@ -5,6 +5,7 @@ import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { NOTE_FRAGMENT } from "@orbit/shared";
 import { prisma } from "./prisma";
+import { queueGoogleJob } from "../services/google-calendar.service";
 
 /**
  * Live note editing. Each open note has one in-memory Yjs document here; people's edits (Yjs sync
@@ -71,6 +72,7 @@ async function save(room: Room) {
         updatedById: room.lastEditor ?? undefined,
       },
     })
+    .then(() => queueGoogleJob({ type: "drive-note", noteId: room.noteId })) // refresh Drive copies (collapsed to one a minute)
     .catch((err) => {
       // Deleted meanwhile: nothing to save. Anything else: try again with the next change.
       if ((err as { code?: string }).code !== "P2025") {

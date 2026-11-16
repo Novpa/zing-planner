@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import * as driveNotes from "./drive-notes.service";
+import { driveGranted } from "./drive-notes.service";
 import jwt from "jsonwebtoken";
 import { TZDate } from "@date-fns/tz";
 import { addDays, format } from "date-fns";
@@ -25,7 +27,16 @@ const ON_VIEW_MIN_INTERVAL_MS = 20_000;
 const colorFromGoogle = (colorId: string | null | undefined) => EVENT_COLORS.find((c) => c.googleId === colorId)?.hex ?? null;
 const googleColorId = (hex: string | null) => EVENT_COLORS.find((c) => c.hex === hex)?.googleId;
 
-export type GoogleJob = { type: "sync"; accountId: string } | { type: "push"; eventId: string } | { type: "delete"; ownerId: string; externalId: string };
+export type GoogleJob =
+  | { type: "sync"; accountId: string }
+  | { type: "push"; eventId: string }
+  | { type: "delete"; ownerId: string; externalId: string }
+  /** Notes → Google Drive copies (drive-notes.service). */
+  | { type: "drive-note"; noteId: string }
+  | { type: "drive-all"; accountId: string };
+
+/** How long after an edit the Drive copy is refreshed (edits in between are collapsed into one upload). */
+const DRIVE_NOTE_DELAY_MS = 60_000;
 
 // ---------- Status, connect, callback, disconnect
 
@@ -40,6 +51,13 @@ export async function status(auth: AccessClaims): Promise<IntegrationsStatusDTO>
       status: (account?.status as "active" | "error" | undefined) ?? null,
       lastError: account?.lastError ?? null,
       realtime: !!env.googleWebhookBaseUrl,
+      drive: {
+        granted: !!account && driveGranted(account),
+        enabled: !!account?.driveNotes,
+        folderUrl: account?.driveRootId ? `https://drive.google.com/drive/folders/${account.driveRootId}` : null,
+        syncedAt: account?.driveSyncedAt?.toISOString() ?? null,
+        error: account?.driveError ?? null,
+      },
     },
   };
 }
@@ -49,10 +67,24 @@ function assertConfigured() {
 }
 
 /** URL of Google's consent screen. `state` is a short-lived signed token naming the user. */
-export async function connectUrl(auth: AccessClaims) {
+export async function connectUrl(auth: AccessClaims, { drive = false } = {}) {
   assertConfigured();
-  const state = jwt.sign({ purpose: "google-connect", nonce: randomBytes(8).toString("hex") }, env.jwtAccessSecret, { subject: auth.sub, expiresIn: "10m" });
-  return google.authUrl(state);
+  const state = jwt.sign({ purpose: "google-connect", drive, nonce: randomBytes(8).toString("hex") }, env.jwtAccessSecret, { subject: auth.sub, expiresIn: "10m" });
+  return google.authUrl(state, { drive });
+}
+
+/**
+ * Turn the notes → Drive copy on or off. Turning it on needs the Drive permission: if it wasn't granted
+ * yet, returns Google's consent URL instead (the callback finishes turning it on).
+ * Turning it off stops updates; the copies already in Drive stay there.
+ */
+export async function setDriveNotes(auth: AccessClaims, enabled: boolean): Promise<{ url: string } | IntegrationsStatusDTO> {
+  const account = await prisma.calendarAccount.findUnique({ where: { userId_provider: { userId: auth.sub, provider: PROVIDER } } });
+  if (!account) throw new HttpError(404, "Connect Google first", "not_connected");
+  if (enabled && !driveGranted(account)) return { url: await connectUrl(auth, { drive: true }) };
+  await prisma.calendarAccount.update({ where: { id: account.id }, data: { driveNotes: enabled, driveError: null } });
+  if (enabled) await queueGoogleJob({ type: "drive-all", accountId: account.id });
+  return status(auth);
 }
 
 /**
@@ -65,10 +97,12 @@ export async function handleCallback(query: { code?: string; state?: string; err
   if (!query.code || !query.state || !google.googleConfigured()) return fail("The sign-in link was incomplete.");
 
   let userId: string;
+  let wantsDrive = false;
   try {
-    const claims = jwt.verify(query.state, env.jwtAccessSecret) as { sub: string; purpose: string };
+    const claims = jwt.verify(query.state, env.jwtAccessSecret) as { sub: string; purpose: string; drive?: boolean };
     if (claims.purpose !== "google-connect") throw new Error("wrong purpose");
     userId = claims.sub;
+    wantsDrive = !!claims.drive;
   } catch {
     return fail("The sign-in link expired. Please try again.");
   }
@@ -85,7 +119,12 @@ export async function handleCallback(query: { code?: string; state?: string; err
   if (!tokens.scope?.includes("calendar.events")) return fail("Calendar access wasn't granted. Tick the calendar permission and try again.");
 
   const email = google.emailFromIdToken(tokens.id_token) ?? "Google account";
+  const scopes = tokens.scope ?? "";
+  const drive = scopes.split(" ").includes(google.DRIVE_SCOPE);
+  if (wantsDrive && !drive) return fail("Google Drive access wasn't granted. Tick the Drive permission to copy your notes there.");
   const data = {
+    scopes,
+    ...(wantsDrive && { driveNotes: true, driveError: null }),
     email,
     accessTokenEnc: encryptSecret(tokens.access_token),
     refreshTokenEnc: encryptSecret(tokens.refresh_token),
@@ -100,7 +139,8 @@ export async function handleCallback(query: { code?: string; state?: string; err
     update: data,
   });
   await queueGoogleJob({ type: "sync", accountId: account.id });
-  return "/settings?google=connected";
+  if (account.driveNotes && drive) await queueGoogleJob({ type: "drive-all", accountId: account.id });
+  return wantsDrive ? "/settings?google=drive" : "/settings?google=connected";
 }
 
 export async function disconnect(auth: AccessClaims) {
@@ -140,14 +180,17 @@ export async function syncNow(auth: AccessClaims, { ifStale = false }: { ifStale
 /** Runs Google work in the background (queued with retries when Redis is available, inline otherwise). Never throws. */
 export async function queueGoogleJob(job: GoogleJob) {
   if (!google.googleConfigured()) return;
-  if (job.type !== "sync") {
+  if (job.type === "drive-note" && !(await prisma.calendarAccount.count({ where: { driveNotes: true } }))) return;
+  if (job.type === "push" || job.type === "delete") {
     const ownerId = job.type === "delete" ? job.ownerId : (await prisma.event.findUnique({ where: { id: job.eventId }, select: { ownerId: true } }))?.ownerId;
     if (!ownerId || !(await prisma.calendarAccount.count({ where: { userId: ownerId, provider: PROVIDER } }))) return;
   }
   const queue = getQueue(QUEUES.google);
   if (queue) {
     await queue.add(job.type, job, {
-      jobId: job.type === "sync" ? `sync-${job.accountId}` : undefined, // collapse duplicate syncs
+      // Collapse duplicates: one sync per account, and one Drive upload per note per minute however much is typed.
+      jobId: job.type === "sync" ? `sync-${job.accountId}` : job.type === "drive-note" ? `drive-note-${job.noteId}` : job.type === "drive-all" ? `drive-all-${job.accountId}` : undefined,
+      delay: job.type === "drive-note" ? DRIVE_NOTE_DELAY_MS : undefined,
       attempts: 5,
       backoff: { type: "exponential", delay: 5_000 },
       removeOnComplete: true,
@@ -160,11 +203,27 @@ export async function queueGoogleJob(job: GoogleJob) {
 
 export async function runGoogleJob(job: GoogleJob) {
   if (job.type === "sync") return runSync(job.accountId);
+  if (job.type === "drive-note") return driveNotes.syncNoteEverywhere(job.noteId);
+  if (job.type === "drive-all") return driveNotes.syncAccount(job.accountId);
   if (job.type === "push") return pushEvent(job.eventId);
   return pushDelete(job.ownerId, job.externalId);
 }
 
 /** Scheduler entry point: queue an incremental sync for every connected account. */
+/** "Update now" in Settings: a full pass of your Drive copy, right away. */
+export async function syncDriveNow(auth: AccessClaims) {
+  const account = await prisma.calendarAccount.findUnique({ where: { userId_provider: { userId: auth.sub, provider: PROVIDER } } });
+  if (!account?.driveNotes) throw new HttpError(409, "Turn on the Drive copy first", "drive_off");
+  await driveNotes.syncAccount(account.id);
+}
+
+/** Scheduler entry point (hourly): full pass over everyone's Drive copy, e.g. after spaces changed privacy. */
+export async function queueDriveAll() {
+  if (!google.googleConfigured()) return;
+  const accounts = await prisma.calendarAccount.findMany({ where: { provider: PROVIDER, driveNotes: true }, select: { id: true } });
+  for (const a of accounts) await queueGoogleJob({ type: "drive-all", accountId: a.id });
+}
+
 export async function queueSyncAll() {
   if (!google.googleConfigured()) return;
   const accounts = await prisma.calendarAccount.findMany({ where: { provider: PROVIDER }, select: { id: true } });
@@ -178,6 +237,7 @@ async function markError(accountId: string, message: string) {
 }
 
 /** A valid access token, refreshed when it's about to expire. */
+export const googleAccessToken = (account: CalendarAccount) => accessToken(account);
 async function accessToken(account: CalendarAccount): Promise<string> {
   if (account.tokenExpiresAt.getTime() - Date.now() > 60_000) return decryptSecret(account.accessTokenEnc);
   try {

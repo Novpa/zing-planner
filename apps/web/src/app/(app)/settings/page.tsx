@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
-import { AlertTriangle, Bell, BellOff, CalendarDays, CheckCircle2, Loader2, RefreshCw, X } from "lucide-react";
-import { connectGoogle, useDisconnectGoogle, useIntegrations, useSyncGoogle } from "@/lib/integrations";
+import { AlertTriangle, Bell, BellOff, CalendarDays, CheckCircle2, ExternalLink, HardDrive, Loader2, RefreshCw, X } from "lucide-react";
+import type { IntegrationsStatusDTO } from "@orbit/shared";
+import { connectGoogle, useDisconnectGoogle, useDriveNotes, useIntegrations, useSyncDriveNotes, useSyncGoogle } from "@/lib/integrations";
 import { REMINDER_LEAD_OPTIONS } from "@orbit/shared";
 import { useMe, useUpdateMe } from "@/lib/auth";
 import { useDevicePush, usePushStatus, useRemoveDevice, useSendTestPush } from "@/lib/push";
@@ -163,6 +164,7 @@ function Integrations() {
   const [notice] = useState(() => {
     const result = params.get("google");
     if (result === "connected") return { ok: true, text: "Google Calendar connected. Your meetings are being imported." };
+    if (result === "drive") return { ok: true, text: "Your notes are being copied to Google Drive, in the “Orbit notes” folder." };
     if (result === "error") return { ok: false, text: params.get("reason") ?? "Couldn't connect Google Calendar." };
     return null;
   });
@@ -235,7 +237,49 @@ function Integrations() {
         )}
       </div>
       {(sync.error || disconnect.error) && <p className="px-5 pb-3 text-sm text-danger">{(sync.error ?? disconnect.error)!.message}</p>}
+      {g?.connected && <DriveNotes drive={g.drive} />}
     </Card>
+  );
+}
+
+/** One-way copy of your notes into your own Google Drive, as Google Docs. */
+function DriveNotes({ drive }: { drive: IntegrationsStatusDTO["google"]["drive"] }) {
+  const toggle = useDriveNotes();
+  const syncNow = useSyncDriveNotes();
+  return (
+    <div className="border-t border-border px-5 py-4">
+      <div className="flex items-start gap-4">
+        <HardDrive className="mt-0.5 size-5 shrink-0 text-muted" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">Copy my notes to Google Drive</p>
+          <p className="text-xs text-muted">
+            Every note you can see, as a Google Doc in an “Orbit notes” folder in your Drive, updated about a minute after changes. Orbit stays the original: edit notes
+            here. Private spaces only reach their members&apos; Drives. Orbit can only touch the files it creates.
+          </p>
+          {drive.enabled && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+              {drive.folderUrl && (
+                <a href={drive.folderUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+                  Open folder <ExternalLink className="size-3" />
+                </a>
+              )}
+              <span>{drive.syncedAt ? `Updated ${formatDistanceToNowStrict(new Date(drive.syncedAt), { addSuffix: true })}` : "First copy in progress…"}</span>
+              <button onClick={() => syncNow.mutate()} disabled={syncNow.isPending} className="inline-flex items-center gap-1 hover:text-foreground disabled:opacity-60">
+                {syncNow.isPending ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />} Update now
+              </button>
+            </div>
+          )}
+          {drive.error && (
+            <p className="mt-1 flex items-start gap-1.5 text-xs text-danger">
+              <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden /> {drive.error}
+            </p>
+          )}
+          {(toggle.error || syncNow.error) && <p className="mt-1 text-xs text-danger">{(toggle.error ?? syncNow.error)!.message}</p>}
+        </div>
+        <Toggle checked={drive.enabled} onChange={(on) => toggle.mutate(on)} label="Copy my notes to Google Drive" />
+      </div>
+      {!drive.granted && !drive.enabled && <p className="mt-2 pl-9 text-xs text-muted">Turning it on asks Google once for permission to create files in your Drive.</p>}
+    </div>
   );
 }
 
