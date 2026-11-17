@@ -3,11 +3,13 @@
 import { useQuery } from "@tanstack/react-query";
 import type { AssistantChatInput, AssistantStatusDTO, AssistantStreamEvent } from "@orbit/shared";
 import { api, ApiError } from "./api";
+import { useFeature } from "./company";
 
 export function useAssistantStatus() {
   return useQuery({
     queryKey: ["assistant", "status"],
     queryFn: () => api<AssistantStatusDTO>("/assistant/status"),
+    enabled: useFeature("assistant"),
     staleTime: 10 * 60_000,
   });
 }

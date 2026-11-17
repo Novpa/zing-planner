@@ -41,6 +41,6 @@ export const socketToken: RequestHandler = (req, res) => {
 };
 
 export const me: RequestHandler = async (req, res) => {
-  const user = await authService.getActiveUser(getAuth(req).sub);
-  res.json({ user: toMeDTO(user) });
+  const { user, company } = await authService.me(getAuth(req).sub);
+  res.json({ user: toMeDTO(user, company) });
 };

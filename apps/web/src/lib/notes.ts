@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { NOTE_MAX_DEPTH, type CreateNoteInput, type MeDTO, type NoteDTO, type NoteSearchHitDTO, type NoteSummaryDTO, type SpaceDTO, type UpdateNoteInput } from "@orbit/shared";
 import { api } from "./api";
+import { useFeature } from "./company";
 import { spaceKeys } from "./spaces";
 import { showUndo } from "./undo";
 
@@ -40,7 +41,7 @@ export function useNoteSearch(q: string) {
   return useQuery({
     queryKey: noteKeys.search(q),
     queryFn: () => api<{ notes: NoteSearchHitDTO[] }>(`/notes?q=${encodeURIComponent(q)}&limit=8`).then((r) => r.notes),
-    enabled: q.length >= 2,
+    enabled: useFeature("notes") && q.length >= 2,
   });
 }
 

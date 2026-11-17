@@ -1,10 +1,10 @@
 import express, { Router } from "express";
 import { NOTE_IMAGE_MAX_BYTES } from "@orbit/shared";
 import * as notes from "../controllers/notes.controller";
-import { requireAuth } from "../middleware/auth";
+import { requireAuth, requireFeature } from "../middleware/auth";
 
 export const notesRoutes = Router();
-notesRoutes.use(requireAuth);
+notesRoutes.use(requireAuth, requireFeature("notes"));
 
 // Visibility follows the note's space (enforced in the notes service). Live editing goes over Socket.IO.
 notesRoutes.get("/", notes.list);

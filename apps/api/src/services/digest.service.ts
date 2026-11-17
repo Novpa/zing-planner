@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, format, startOfDay } from "date-fns";
 import type { User } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { asCompany } from "../lib/tenant";
 import { digestEmail } from "../emails/templates";
 import { notify } from "./notifications.service";
 
@@ -19,7 +20,7 @@ function localNow(user: Pick<User, "timezone">, now: Date) {
 
 /** Sends today's digest to every user whose local morning it is and who hasn't had one yet. Returns how many were sent. */
 export async function sendDueDigests(now = new Date()): Promise<number> {
-  const users = await prisma.user.findMany({ where: { active: true, dailyDigest: true, passwordHash: { not: null } } });
+  const users = await prisma.user.findMany({ where: { active: true, dailyDigest: true, passwordHash: { not: null }, company: { status: "ACTIVE" } } });
   let sent = 0;
   for (const user of users) {
     const local = localNow(user, now);
@@ -34,7 +35,7 @@ export async function sendDueDigests(now = new Date()): Promise<number> {
     if (!count || local.getHours() >= DIGEST_UNTIL_HOUR) continue;
 
     try {
-      if (await sendDigest(user, local)) sent++;
+      if (await asCompany(user.companyId, () => sendDigest(user, local))) sent++;
     } catch (err) {
       console.error(`[digest] failed for ${user.id}`, err);
     }

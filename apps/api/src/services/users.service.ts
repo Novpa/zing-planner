@@ -1,5 +1,7 @@
 import type { InviteUserInput, Role, UpdateProfileInput } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
+import { asCompany, asSystem, currentCompanyId } from "../lib/tenant";
+import { activeCompany, assertSeatAvailable } from "./companies.service";
 import { HttpError, notFound } from "../lib/http";
 import { env } from "../lib/env";
 import { randomToken, sha256 } from "../lib/tokens";
@@ -28,26 +30,37 @@ export async function updateProfile(userId: string, data: UpdateProfileInput) {
   return user;
 }
 
-/** Creates a pending user; returns the one-time invite URL (only its hash is stored). */
-export async function invite(actorId: string, { email, name, role }: InviteUserInput) {
-  const normalized = email.toLowerCase();
-  if (await prisma.user.findUnique({ where: { email: normalized } })) {
-    throw new HttpError(409, "A user with this email already exists", "email_taken");
-  }
-  const token = randomToken();
-  const user = await prisma.user.create({
-    data: {
-      email: normalized,
-      name,
-      role,
-      avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
-      inviteToken: sha256(token),
-      inviteExpiry: new Date(Date.now() + INVITE_TTL_MS),
-    },
-  });
-  const inviteUrl = `${env.webOrigin}/invite/${token}`;
+/** Creates a pending user in the current company; returns the one-time invite URL (only its hash is stored). */
+export async function invite(actorId: string, input: InviteUserInput) {
   const actor = await prisma.user.findUnique({ where: { id: actorId }, select: { name: true } });
-  await sendEmail(user.email, inviteEmail({ name, inviteUrl, invitedBy: actor?.name ?? "Your team" }));
+  return inviteToCompany(currentCompanyId(), actor?.name ?? "Your team", input);
+}
+
+/** Invites someone into a company (by its admin, or by the platform owner for a company's first admins). */
+export async function inviteToCompany(companyId: string, invitedBy: string, { email, name, role }: InviteUserInput) {
+  const normalized = email.toLowerCase();
+  // Emails are unique across Orbit: one person belongs to one company.
+  if (await asSystem(() => prisma.user.findUnique({ where: { email: normalized }, select: { id: true } }))) {
+    throw new HttpError(409, "Someone with this email already has an Orbit account", "email_taken");
+  }
+  const company = await activeCompany(companyId);
+  await assertSeatAvailable(company);
+  const token = randomToken();
+  const user = await asCompany(companyId, () =>
+    prisma.user.create({
+      data: {
+        email: normalized,
+        name,
+        role,
+        timezone: company.timezone,
+        avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
+        inviteToken: sha256(token),
+        inviteExpiry: new Date(Date.now() + INVITE_TTL_MS),
+      },
+    }),
+  );
+  const inviteUrl = `${env.webOrigin}/invite/${token}`;
+  await sendEmail(user.email, inviteEmail({ name, inviteUrl, invitedBy, company: company.name }));
   // Still returned so an admin can share it directly if the email goes astray.
   return { user, inviteUrl };
 }

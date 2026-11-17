@@ -104,6 +104,8 @@ export interface ServerToClientEvents {
   "note:awareness": (payload: { noteId: string; update: Uint8Array }) => void;
   /** A note was added, renamed, moved or archived somewhere: refresh the spaces tree. */
   "notes:changed": () => void;
+  /** The company's name, logo or features changed (platform console): reload "me". */
+  "company:changed": () => void;
 }
 
 export interface ClientToServerEvents {

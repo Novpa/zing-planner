@@ -153,7 +153,7 @@ describe("invites and preferences", () => {
   it("emails the invite link and validates preferences", async () => {
     const { agent } = await signedIn("admin@x.io", "ADMIN");
     const { body } = await agent.post("/api/v1/users/invite").send({ email: "new@x.io", name: "Nina" }).expect(201);
-    expect(testOutbox[0]).toMatchObject({ to: "new@x.io", subject: "admin invited you to Orbit" });
+    expect(testOutbox[0]).toMatchObject({ to: "new@x.io", subject: "admin invited you to Test Co on Orbit" });
     expect(testOutbox[0].text).toContain(body.inviteUrl);
 
     await agent.patch("/api/v1/users/me").send({ reminderLeadMin: 7 }).expect(400);

@@ -48,6 +48,7 @@ export function RealtimeProvider({ userId }: { userId: string }) {
       }
     });
     socket.on("message:updated", (message) => upsertMessage(qc, message));
+    socket.on("company:changed", () => qc.invalidateQueries({ queryKey: ["me"] }));
     socket.on("channel:read", ({ channelId, lastReadAt }) => setRead(qc, channelId, lastReadAt));
     socket.on("channel:updated", () => {
       qc.invalidateQueries({ queryKey: chatKeys.channels });

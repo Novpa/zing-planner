@@ -9,8 +9,10 @@ import { ACCESS_COOKIE } from "./cookies";
 import { verifyAccess, verifySocketToken } from "./tokens";
 import { joinNote, leaveAllNotes, leaveNote, receiveAwareness, receiveSync } from "./notes-collab";
 import { findVisibleNote } from "../services/notes.service";
+import { activeCompany, getCompany, hasFeature } from "../services/companies.service";
+import { asCompany, asSystem, currentCompanyId } from "./tenant";
 
-type SocketData = { userId: string; name: string; role: Role; lastTypingAt: Map<string, number> };
+type SocketData = { userId: string; companyId: string; name: string; role: Role; lastTypingAt: Map<string, number> };
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type EventName = keyof ServerToClientEvents;
 
@@ -22,6 +24,8 @@ export const testEmits: { room: string; event: EventName; data: unknown }[] = []
 
 const userRoom = (userId: string) => `user:${userId}`;
 const channelRoom = (channelId: string) => `channel:${channelId}`;
+/** Everyone online in one company (presence, "the tree changed"): companies never hear each other. */
+const companyRoom = (companyId: string) => `company:${companyId}`;
 const TYPING_THROTTLE_MS = 2000;
 
 function readCookie(header: string | undefined, name: string) {
@@ -54,9 +58,9 @@ export function initRealtime(server: HttpServer): IO {
       const cookie = readCookie(socket.handshake.headers.cookie, ACCESS_COOKIE);
       if (typeof handshakeToken !== "string" && !cookie) return next(new Error("unauthorized"));
       const sub = typeof handshakeToken === "string" ? verifySocketToken(handshakeToken) : verifyAccess(cookie!).sub;
-      const user = await prisma.user.findUnique({ where: { id: sub }, select: { id: true, name: true, role: true, active: true } });
-      if (!user?.active) return next(new Error("unauthorized"));
-      socket.data = { userId: user.id, name: user.name, role: user.role, lastTypingAt: new Map() };
+      const user = await asSystem(() => prisma.user.findUnique({ where: { id: sub }, select: { id: true, companyId: true, name: true, role: true, active: true } }));
+      if (!user?.active || (await getCompany(user.companyId))?.status !== "ACTIVE") return next(new Error("unauthorized"));
+      socket.data = { userId: user.id, companyId: user.companyId, name: user.name, role: user.role, lastTypingAt: new Map() };
       next();
     } catch {
       next(new Error("unauthorized")); // expired token: the client refreshes and reconnects
@@ -64,17 +68,21 @@ export function initRealtime(server: HttpServer): IO {
   });
 
   io.on("connection", (socket) => {
-    const { userId } = socket.data;
+    const { userId, companyId } = socket.data;
+    const room = companyRoom(companyId);
+    // Everything a socket does runs inside its company, like a REST request.
+    const on: typeof socket.on = (event, handler) => socket.on(event, ((...args: never[]) => asCompany(companyId, () => (handler as (...a: never[]) => unknown)(...args))) as never);
     // Handlers are attached first, synchronously: anything the client sends right after connecting
     // (e.g. joining an open note) would otherwise arrive before they exist and be dropped.
-    void (async () => {
+    void socket.join(room); // right away: presence counts this socket from the start
+    void asCompany(companyId, async () => {
       const memberships = await prisma.channelMember.findMany({ where: { userId }, select: { channelId: true } });
       await socket.join([userRoom(userId), ...memberships.map((m) => channelRoom(m.channelId))]);
       // First connection for this user (across all instances) → they just came online.
-      if ((await io!.in(userRoom(userId)).fetchSockets()).length === 1) io!.emit("presence:changed", { userId, online: true });
-    })().catch((err) => console.error("[realtime] connection setup failed", err));
+      if ((await io!.in(userRoom(userId)).fetchSockets()).length === 1) io!.to(room).emit("presence:changed", { userId, online: true });
+    }).catch((err) => console.error("[realtime] connection setup failed", err));
 
-    socket.on("typing", ({ channelId }) => {
+    on("typing", ({ channelId }) => {
       if (typeof channelId !== "string" || !socket.rooms.has(channelRoom(channelId))) return;
       const last = socket.data.lastTypingAt.get(channelId) ?? 0;
       if (Date.now() - last < TYPING_THROTTLE_MS) return;
@@ -84,11 +92,12 @@ export function initRealtime(server: HttpServer): IO {
 
     // Live note editing: only people who can see the note's space may join its room.
     const noteRoom = (noteId: string) => `note:${noteId}`;
-    socket.on("note:join", async ({ noteId }, ack) => {
+    on("note:join", async ({ noteId }, ack) => {
       if (typeof ack !== "function") return;
       try {
         if (typeof noteId !== "string") throw new Error("bad note");
-        await findVisibleNote({ sub: userId, role: socket.data.role }, noteId);
+        if (!hasFeature(await activeCompany(companyId), "notes")) throw new Error("notes are off");
+        await findVisibleNote({ sub: userId, role: socket.data.role, companyId }, noteId);
         await socket.join(noteRoom(noteId));
         await joinNote(noteId, {
           id: socket.id,
@@ -101,22 +110,22 @@ export function initRealtime(server: HttpServer): IO {
         ack({ ok: false, error: "Note not found" });
       }
     });
-    socket.on("note:sync", ({ noteId, message }) => {
+    on("note:sync", ({ noteId, message }) => {
       if (typeof noteId === "string" && message instanceof Uint8Array && socket.rooms.has(noteRoom(noteId))) receiveSync(noteId, socket.id, message);
     });
-    socket.on("note:awareness", ({ noteId, update }) => {
+    on("note:awareness", ({ noteId, update }) => {
       if (typeof noteId === "string" && update instanceof Uint8Array && socket.rooms.has(noteRoom(noteId))) receiveAwareness(noteId, socket.id, update);
     });
-    socket.on("note:leave", ({ noteId }) => {
+    on("note:leave", ({ noteId }) => {
       if (typeof noteId !== "string") return;
       void socket.leave(noteRoom(noteId));
       void leaveNote(noteId, socket.id);
     });
 
-    socket.on("disconnect", async () => {
+    on("disconnect", async () => {
       void leaveAllNotes(socket.id);
       if (!io) return;
-      if ((await io.in(userRoom(userId)).fetchSockets()).length === 0) io.emit("presence:changed", { userId, online: false });
+      if ((await io.in(userRoom(userId)).fetchSockets()).length === 0) io.to(room).emit("presence:changed", { userId, online: false });
     });
   });
 
@@ -131,10 +140,19 @@ function emit<E extends EventName>(room: string, event: E, ...args: Parameters<S
   target.emit(event, ...args);
 }
 
-/** To everyone connected (e.g. "something in the spaces tree changed; refetch what you can see"). */
+/** To everyone online in the current company (e.g. "something in the spaces tree changed; refetch what you can see"). */
 export function broadcast<E extends EventName>(event: E, ...args: Parameters<ServerToClientEvents[E]>) {
-  if (env.isTest) testEmits.push({ room: "*", event, data: args[0] });
-  (io as unknown as { emit: (event: string, ...data: unknown[]) => boolean } | null)?.emit(event, ...args);
+  emit(companyRoom(currentCompanyId()), event, ...args);
+}
+
+/** To everyone online in a given company (the platform console changing it). */
+export function emitToCompany<E extends EventName>(companyId: string, event: E, ...args: Parameters<ServerToClientEvents[E]>) {
+  emit(companyRoom(companyId), event, ...args);
+}
+
+/** A paused company: drop its live connections (they can't reconnect while it stays paused). */
+export function disconnectCompany(companyId: string) {
+  io?.in(companyRoom(companyId)).disconnectSockets(true);
 }
 
 export const emitToUser = <E extends EventName>(userId: string, event: E, ...args: Parameters<ServerToClientEvents[E]>) =>
@@ -152,10 +170,10 @@ export function leaveChannelRoom(userId: string, channelId: string) {
   io?.in(userRoom(userId)).socketsLeave(channelRoom(channelId));
 }
 
-/** Ids of users with at least one live connection. */
+/** Ids of people in the current company with at least one live connection. */
 export async function onlineUserIds(): Promise<string[]> {
   if (!io) return [];
-  const sockets = await io.fetchSockets();
+  const sockets = await io.in(companyRoom(currentCompanyId())).fetchSockets();
   return [...new Set(sockets.map((s) => s.data.userId))];
 }
 

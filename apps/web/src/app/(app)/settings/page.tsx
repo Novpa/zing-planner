@@ -5,12 +5,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
 import { AlertTriangle, Bell, BellOff, CalendarDays, CheckCircle2, ExternalLink, HardDrive, Loader2, RefreshCw, X } from "lucide-react";
 import type { IntegrationsStatusDTO } from "@orbit/shared";
+import { useFeature } from "@/lib/company";
 import { connectGoogle, useDisconnectGoogle, useDriveNotes, useIntegrations, useSyncDriveNotes, useSyncGoogle } from "@/lib/integrations";
 import { REMINDER_LEAD_OPTIONS } from "@orbit/shared";
 import { useMe, useUpdateMe } from "@/lib/auth";
 import { useDevicePush, usePushStatus, useRemoveDevice, useSendTestPush } from "@/lib/push";
 import { cn } from "@/lib/cn";
-import { Avatar, Button, Input, Label } from "@/components/ui";
+import { Avatar, Button, Input, Label, Switch } from "@/components/ui";
 import { SettingsSkeleton } from "@/components/skeletons";
 
 function Card({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
@@ -34,21 +35,6 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
       </div>
       {children}
     </div>
-  );
-}
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors", checked ? "bg-accent" : "bg-foreground/15")}
-    >
-      {/* Pinned to the left edge (buttons center their content), then slid: 2px gap off, 2px gap on. */}
-      <span className={cn("absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
-    </button>
   );
 }
 
@@ -160,6 +146,7 @@ function Integrations() {
   const { data, isLoading } = useIntegrations();
   const sync = useSyncGoogle();
   const disconnect = useDisconnectGoogle();
+  const notesOn = useFeature("notes");
   const [connecting, setConnecting] = useState(false);
   const [notice] = useState(() => {
     const result = params.get("google");
@@ -237,7 +224,7 @@ function Integrations() {
         )}
       </div>
       {(sync.error || disconnect.error) && <p className="px-5 pb-3 text-sm text-danger">{(sync.error ?? disconnect.error)!.message}</p>}
-      {g?.connected && <DriveNotes drive={g.drive} />}
+      {g?.connected && notesOn && <DriveNotes drive={g.drive} />}
     </Card>
   );
 }
@@ -276,7 +263,7 @@ function DriveNotes({ drive }: { drive: IntegrationsStatusDTO["google"]["drive"]
           )}
           {(toggle.error || syncNow.error) && <p className="mt-1 text-xs text-danger">{(toggle.error ?? syncNow.error)!.message}</p>}
         </div>
-        <Toggle checked={drive.enabled} onChange={(on) => toggle.mutate(on)} label="Copy my notes to Google Drive" />
+        <Switch checked={drive.enabled} onChange={(on) => toggle.mutate(on)} label="Copy my notes to Google Drive" />
       </div>
       {!drive.granted && !drive.enabled && <p className="mt-2 pl-9 text-xs text-muted">Turning it on asks Google once for permission to create files in your Drive.</p>}
     </div>
@@ -354,14 +341,14 @@ export default function SettingsPage() {
           </select>
         </Row>
         <Row label="Email notifications" hint="Reminders and new assignments, also sent to your inbox.">
-          <Toggle label="Email notifications" checked={me.emailNotifications} onChange={(v) => update.mutate({ emailNotifications: v })} />
+          <Switch label="Email notifications" checked={me.emailNotifications} onChange={(v) => update.mutate({ emailNotifications: v })} />
         </Row>
         <Row label="Morning summary" hint="A daily email around 8am with what's due, overdue, and on your calendar.">
-          <Toggle label="Morning summary" checked={me.dailyDigest} onChange={(v) => update.mutate({ dailyDigest: v })} />
+          <Switch label="Morning summary" checked={me.dailyDigest} onChange={(v) => update.mutate({ dailyDigest: v })} />
         </Row>
       </Card>
       <DeviceNotifications />
-      <Integrations />
+      {me?.company.features.includes("google") && <Integrations />}
       {update.error && <p className="text-sm text-danger">{update.error.message}</p>}
     </div>
   );

@@ -1,6 +1,7 @@
 import { Worker } from "bullmq";
 import { deliverMail, type MailMessage } from "../lib/mailer";
 import { getQueue, QUEUES, redisConnection } from "../lib/queue";
+import { asSystem } from "../lib/tenant";
 import { dispatchDue } from "../services/reminders.service";
 import { sendDueDigests } from "../services/digest.service";
 import { sweepCalls } from "../services/calls.service";
@@ -14,12 +15,13 @@ const CALL_SWEEP_EVERY_MS = 30_000;
 /** Full check of everyone's notes copy in Google Drive (edits are pushed within a minute anyway). */
 const DRIVE_NOTES_EVERY_MS = 60 * 60_000;
 
+// They work across every company; each one then handles its items inside their own company (lib/tenant.ts).
 const scheduled: Record<string, () => Promise<unknown>> = {
-  "dispatch-reminders": () => dispatchDue(),
-  "daily-digests": () => sendDueDigests(),
-  "google-sync": () => queueSyncAll(),
-  "sweep-calls": () => sweepCalls(),
-  "drive-notes": () => queueDriveAll(),
+  "dispatch-reminders": () => asSystem(() => dispatchDue()),
+  "daily-digests": () => asSystem(() => sendDueDigests()),
+  "google-sync": () => asSystem(() => queueSyncAll()),
+  "sweep-calls": () => asSystem(() => sweepCalls()),
+  "drive-notes": () => asSystem(() => queueDriveAll()),
 };
 
 /**

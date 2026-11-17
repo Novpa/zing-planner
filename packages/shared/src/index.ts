@@ -12,3 +12,4 @@ export * from "./calls";
 export * from "./spaces";
 export * from "./push";
 export * from "./notes";
+export * from "./company";

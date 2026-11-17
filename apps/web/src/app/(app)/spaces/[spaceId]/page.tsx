@@ -7,6 +7,7 @@ import { ChevronLeft, FilePlus, FolderPlus, Lock, Pencil, Plus, Trash2 } from "l
 import type { FolderDTO, SpaceDTO } from "@orbit/shared";
 import { spaceCounts, useSpaces } from "@/lib/spaces";
 import { notesIn, subpagesOf, useCreateNote } from "@/lib/notes";
+import { useFeature } from "@/lib/company";
 import { useUsers } from "@/lib/users";
 import { Avatar, Button } from "@/components/ui";
 import { ListCard, NewCard, NoteCard } from "@/components/spaces/cards";
@@ -22,6 +23,7 @@ export default function SpacePage() {
   const [dialog, setDialog] = useState<ItemDialogState | null>(null);
   const router = useRouter();
   const createNote = useCreateNote();
+  const notesOn = useFeature("notes");
   const [trashOpen, setTrashOpen] = useState(false);
   const space = spaces?.find((s) => s.id === spaceId);
 
@@ -90,9 +92,11 @@ export default function SpacePage() {
             <Button variant="outline" className="h-11 md:h-9" onClick={() => setDialog({ kind: "folder", mode: "create", spaceId: space.id })}>
               <FolderPlus className="size-4" /> Folder
             </Button>
-            <Button variant="outline" className="h-11 md:h-9" onClick={() => newNote(null)}>
-              <FilePlus className="size-4" /> Note
-            </Button>
+            {notesOn && (
+              <Button variant="outline" className="h-11 md:h-9" onClick={() => newNote(null)}>
+                <FilePlus className="size-4" /> Note
+              </Button>
+            )}
             <Button className="h-11 md:h-9" onClick={() => newList(null)}>
               <Plus className="size-4" /> List
             </Button>
@@ -109,15 +113,17 @@ export default function SpacePage() {
         </div>
       </section>
 
-      <NotesSection space={space} folderId={null} onNew={() => newNote(null)} />
+      {notesOn && <NotesSection space={space} folderId={null} onNew={() => newNote(null)} />}
 
       {space.folders.map((folder) => (
         <FolderSection key={folder.id} space={space} folder={folder} onEdit={() => setDialog({ kind: "folder", mode: "edit", folder })} onNewList={() => newList(folder.id)} onNewNote={() => newNote(folder.id)} />
       ))}
 
-      <button onClick={() => setTrashOpen(true)} className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground">
-        <Trash2 className="size-4" /> Trash
-      </button>
+      {notesOn && (
+        <button onClick={() => setTrashOpen(true)} className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground">
+          <Trash2 className="size-4" /> Trash
+        </button>
+      )}
       {trashOpen && <TrashDialog spaceId={space.id} spaceName={space.name} onClose={() => setTrashOpen(false)} />}
 
       {dialog && (
@@ -152,6 +158,7 @@ function NotesSection({ space, folderId, onNew, heading = true }: { space: Space
 function FolderSection({ space, folder, onEdit, onNewList, onNewNote }: { space: SpaceDTO; folder: FolderDTO; onEdit: () => void; onNewList: () => void; onNewNote: () => void }) {
   const total = folder.lists.reduce((n, l) => n + l.openCount + l.doneCount, 0);
   const done = folder.lists.reduce((n, l) => n + l.doneCount, 0);
+  const notesOn = useFeature("notes");
   return (
     <section className="mb-8">
       <div className="mb-3 flex items-center gap-2">
@@ -173,9 +180,11 @@ function FolderSection({ space, folder, onEdit, onNewList, onNewNote }: { space:
         ))}
         <NewCard label={`New list in ${folder.name}`} onClick={onNewList} />
       </div>
-      <div className="mt-4">
-        <NotesSection space={space} folderId={folder.id} onNew={onNewNote} heading={false} />
-      </div>
+      {notesOn && (
+        <div className="mt-4">
+          <NotesSection space={space} folderId={folder.id} onNew={onNewNote} heading={false} />
+        </div>
+      )}
     </section>
   );
 }

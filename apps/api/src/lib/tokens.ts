@@ -9,6 +9,8 @@ export const REFRESH_TTL_SEC = 7 * 24 * 60 * 60;
 export interface AccessClaims {
   sub: string;
   role: Role;
+  /** Every request runs inside this company (lib/tenant.ts). */
+  companyId: string;
 }
 
 export interface SessionTokens {

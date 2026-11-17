@@ -1,7 +1,11 @@
 import bcrypt from "bcryptjs";
-import { PrismaClient, type Role } from "@prisma/client";
+import type { Role } from "@prisma/client";
+import { FEATURE_KEYS } from "@orbit/shared";
+import { prisma } from "../src/lib/prisma";
+import { asCompany } from "../src/lib/tenant";
 
-const prisma = new PrismaClient();
+/** Local demo data goes in the first company (created by the companies migration). */
+const COMPANY = { id: "gaynav", name: "gaynav", slug: "gaynav" };
 const PASSWORD = "password123";
 
 const people: { email: string; name: string; role: Role; avatarColor: string }[] = [
@@ -143,4 +147,5 @@ async function seedHistory(userIds: string[], today: Date) {
   }
 }
 
-main().finally(() => prisma.$disconnect());
+await prisma.company.upsert({ where: { id: COMPANY.id }, update: {}, create: { ...COMPANY, features: [...FEATURE_KEYS] } });
+await asCompany(COMPANY.id, main).finally(() => prisma.$disconnect());

@@ -9,10 +9,11 @@
  */
 import { TZDate } from "@date-fns/tz";
 import { addDays, isWeekend } from "date-fns";
-import { PrismaClient, type Priority, type TaskStatus } from "@prisma/client";
+import type { Priority, TaskStatus, User } from "@prisma/client";
+import { prisma } from "../src/lib/prisma";
+import { asCompany, asSystem } from "../src/lib/tenant";
 import { syncEventReminder, syncTaskReminder } from "../src/services/reminders.service";
 
-const prisma = new PrismaClient();
 const DEMO_TAG = "Demo data";
 const DEMO_SOURCE = "demo";
 const DEMO_PROJECT = { name: "GayNav Website", color: "#0ea5e9" };
@@ -40,9 +41,12 @@ async function reset(userId: string) {
 }
 
 async function main() {
-  const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+  const user = await asSystem(() => prisma.user.findUnique({ where: { email: email.toLowerCase() } }));
   if (!user) throw new Error(`No user with email ${email}`);
+  await asCompany(user.companyId, () => addDemo(user)); // demo data goes in their company
+}
 
+async function addDemo(user: User) {
   if (flag === "--reset") return reset(user.id);
   if (await prisma.timeEntry.count({ where: { userId: user.id, note: DEMO_TAG } })) {
     console.log(`${email} already has demo data. Run with --reset first to regenerate it.`);

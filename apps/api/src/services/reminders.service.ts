@@ -1,6 +1,8 @@
 import type { Event, ReminderKind, Task } from "@prisma/client";
 import { formatDistanceStrict } from "date-fns";
 import { prisma } from "../lib/prisma";
+import { asCompany } from "../lib/tenant";
+import { getCompany } from "./companies.service";
 import { reminderEmail } from "../emails/templates";
 import { notify } from "./notifications.service";
 
@@ -60,7 +62,7 @@ export async function resyncUserReminders(userId: string) {
   for (const t of tasks) await syncTaskReminder(t);
 }
 
-type ClaimedReminder = { id: string; userId: string; kind: ReminderKind; targetId: string; remindAt: Date };
+type ClaimedReminder = { id: string; companyId: string; userId: string; kind: ReminderKind; targetId: string; remindAt: Date };
 
 /**
  * Delivers every reminder that is due. Rows are claimed atomically (FOR UPDATE SKIP LOCKED),
@@ -76,12 +78,13 @@ export async function dispatchDue(now = new Date()): Promise<number> {
       LIMIT ${BATCH_SIZE}
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING id, "userId", kind, "targetId", "remindAt"`;
+    RETURNING id, "companyId", "userId", kind, "targetId", "remindAt"`;
 
   let delivered = 0;
   for (const r of claimed) {
     try {
-      if (await deliver(r, now)) delivered++;
+      const company = await getCompany(r.companyId);
+      if (company?.status === "ACTIVE" && (await asCompany(r.companyId, () => deliver(r, now)))) delivered++;
     } catch (err) {
       console.error(`[reminders] failed to deliver ${r.id}`, err);
     }

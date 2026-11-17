@@ -1,9 +1,9 @@
 import { Router } from "express";
 import * as chat from "../controllers/chat.controller";
-import { requireAuth } from "../middleware/auth";
+import { requireAuth, requireFeature } from "../middleware/auth";
 
 export const chatRoutes = Router();
-chatRoutes.use(requireAuth);
+chatRoutes.use(requireAuth, requireFeature("chat"));
 
 // Membership and DM privacy are enforced in the chat service.
 chatRoutes.get("/channels", chat.listChannels);

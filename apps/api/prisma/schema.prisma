@@ -38,65 +38,112 @@ enum ReminderKind {
   TASK_DUE // "due in N minutes" for a task with a due time
 }
 
-model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  name         String
-  passwordHash String?
-  role         Role      @default(MEMBER)
-  timezone     String    @default("UTC")
-  avatarColor  String    @default("#6366f1")
-  workStartMin Int       @default(540) // minutes from midnight, 09:00
-  workEndMin   Int       @default(1080) // 18:00
-  // Notification preferences
-  emailNotifications Boolean @default(true)
-  reminderLeadMin    Int     @default(15) // 0 = no reminders
-  dailyDigest        Boolean @default(true)
-  lastDigestOn       String? // YYYY-MM-DD in the user's timezone
-  inviteToken  String?   @unique
-  inviteExpiry DateTime?
-  active       Boolean   @default(true)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+enum CompanyStatus {
+  ACTIVE
+  SUSPENDED // nobody can sign in; data is kept
+}
 
-  refreshTokens RefreshToken[]
-  memberships   TeamMember[]
-  assignedTasks Task[]         @relation("TaskAssignee")
-  createdTasks  Task[]         @relation("TaskCreator")
+/// A customer. Everything people create belongs to exactly one company, and nobody sees another company's data.
+model Company {
+  id        String        @id @default(cuid())
+  name      String
+  slug      String        @unique
+  color     String        @default("#6366f1")
+  logoKey   String? // file under the data volume
+  timezone  String        @default("UTC") // default for new members
+  /// Optional features turned on for this company (see FEATURES in @orbit/shared)
+  features  String[]
+  maxSeats  Int? // null = unlimited
+  status    CompanyStatus @default(ACTIVE)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  users         User[]
+  teams         Team[]
+  spaces        Space[]
+  folders       Folder[]
+  notes         Note[]
+  projects      Project[]
+  tasks         Task[]
   events        Event[]
   timeEntries   TimeEntry[]
   reminders     Reminder[]
   notifications Notification[]
+  channels      Channel[]
+  messages      Message[]
+  calls         Call[]
+  recordings    CallRecording[]
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId          String    @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  email              String    @unique
+  name               String
+  passwordHash       String?
+  role               Role      @default(MEMBER)
+  timezone           String    @default("UTC")
+  avatarColor        String    @default("#6366f1")
+  workStartMin       Int       @default(540) // minutes from midnight, 09:00
+  workEndMin         Int       @default(1080) // 18:00
+  // Notification preferences
+  emailNotifications Boolean   @default(true)
+  reminderLeadMin    Int       @default(15) // 0 = no reminders
+  dailyDigest        Boolean   @default(true)
+  lastDigestOn       String? // YYYY-MM-DD in the user's timezone
+  inviteToken        String?   @unique
+  inviteExpiry       DateTime?
+  /// Runs the platform (companies, their features and admins). Set only by `npm run make-super-admin`; it never reveals company content.
+  isSuperAdmin       Boolean   @default(false)
+  active             Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  refreshTokens      RefreshToken[]
+  memberships        TeamMember[]
+  assignedTasks      Task[]             @relation("TaskAssignee")
+  createdTasks       Task[]             @relation("TaskCreator")
+  events             Event[]
+  timeEntries        TimeEntry[]
+  reminders          Reminder[]
+  notifications      Notification[]
   calendarAccounts   CalendarAccount[]
   channelMemberships ChannelMember[]
   messages           Message[]
-  createdChannels    Channel[]       @relation("ChannelCreator")
+  createdChannels    Channel[]          @relation("ChannelCreator")
   startedCalls       Call[]
   callParticipations CallParticipant[]
   recordings         CallRecording[]
-  createdSpaces      Space[]           @relation("SpaceCreator")
+  createdSpaces      Space[]            @relation("SpaceCreator")
   spaceMemberships   SpaceMember[]
   pushSubscriptions  PushSubscription[]
-  createdNotes       Note[]            @relation("NoteCreator")
-  updatedNotes       Note[]            @relation("NoteUpdater")
+  createdNotes       Note[]             @relation("NoteCreator")
+  updatedNotes       Note[]             @relation("NoteUpdater")
+
+  @@index([companyId])
 }
 
 model RefreshToken {
-  id        String    @id @default(cuid())
-  userId    String
-  tokenHash String    @unique
-  expiresAt DateTime
-  revokedAt DateTime?
+  id           String    @id @default(cuid())
+  userId       String
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
   /// Set when rotated: the token that replaced this one (lets a near-simultaneous duplicate refresh through)
   replacedById String?
-  createdAt DateTime  @default(now())
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
 
 model Team {
   id        String       @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId String       @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company   Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name      String
   createdAt DateTime     @default(now())
   members   TeamMember[]
@@ -115,6 +162,9 @@ model TeamMember {
 /// A top-level area of work (e.g. "Marketing"). Private spaces are only visible to their members (admins included: private means private).
 model Space {
   id          String   @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId   String   @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name        String
   emoji       String   @default("🚀")
   color       String   @default("#6366f1")
@@ -128,6 +178,8 @@ model Space {
   folders   Folder[]
   lists     Project[]
   notes     Note[]
+
+  @@index([companyId])
 }
 
 model SpaceMember {
@@ -145,6 +197,9 @@ model SpaceMember {
 /// Optional grouping of lists inside a space. Never nested.
 model Folder {
   id        String   @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId String   @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   spaceId   String
   name      String
   emoji     String   @default("📁")
@@ -163,6 +218,9 @@ model Folder {
 /// The document is a Yjs state (`ydoc`, edited live by several people); `text` is a plain-text copy for search.
 model Note {
   id          String    @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId   String    @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   spaceId     String
   folderId    String?
   parentId    String?
@@ -192,6 +250,9 @@ model Note {
 /// Shown as a "List" in the app: tasks live here. Sits in a space, optionally inside a folder.
 model Project {
   id          String   @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId   String   @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name        String
   color       String   @default("#6366f1")
   emoji       String?
@@ -212,6 +273,9 @@ model Project {
 
 model Task {
   id             String     @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId      String     @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company        Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title          String
   description    String?
   status         TaskStatus @default(TODO)
@@ -243,42 +307,48 @@ model Task {
 }
 
 model Event {
-  id         String   @id @default(cuid())
-  title      String
+  id                String    @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId         String    @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company           Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title             String
   /// Notes/agenda for the block (synced with the Google event's description)
-  description String?
-  startAt    DateTime
-  endAt      DateTime
-  allDay     Boolean  @default(false)
+  description       String?
+  startAt           DateTime
+  endAt             DateTime
+  allDay            Boolean   @default(false)
   /// Block color (one of Google Calendar's event colors); null = project color / default
-  color      String?
-  ownerId    String
-  taskId     String?
+  color             String?
+  ownerId           String
+  taskId            String?
   // Future external calendar sync
-  source     String   @default("orbit") // orbit | google | demo
+  source            String    @default("orbit") // orbit | google | demo
   /// Id of the copy in the user's external calendar (Google event id), for any source
-  externalId String?
+  externalId        String?
   /// Link to open the event in the external calendar
-  externalUrl String?
+  externalUrl       String?
   /// External "updated" timestamp we last applied (skip stale echoes)
   externalUpdatedAt DateTime?
   /// Set when the owner dismisses the "log time for this event?" suggestion.
-  logDismissedAt DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  logDismissedAt    DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   task        Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
   timeEntries TimeEntry[]
   calls       Call[]
 
-  @@index([ownerId, startAt])
   /// Two teammates invited to the same meeting each get their own copy.
   @@unique([ownerId, externalId])
+  @@index([ownerId, startAt])
 }
 
 model TimeEntry {
   id        String          @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId String          @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   userId    String
   taskId    String?
   eventId   String?
@@ -291,15 +361,18 @@ model TimeEntry {
   user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   task  Task?  @relation(fields: [taskId], references: [id], onDelete: SetNull)
   event Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  // Partial unique index "one running timer per user" is added in raw SQL migration.
 
   @@index([userId, startedAt])
   @@index([taskId])
   @@index([eventId])
-  // Partial unique index "one running timer per user" is added in raw SQL migration.
 }
 
 model Reminder {
   id        String       @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId String       @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company   Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   userId    String
   kind      ReminderKind
   /// Event id for EVENT_START, task id for TASK_DUE
@@ -315,6 +388,9 @@ model Reminder {
 
 model Notification {
   id        String    @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId String    @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   userId    String
   type      String
   payload   Json
@@ -331,24 +407,30 @@ enum ChannelType {
 }
 
 model Channel {
-  id          String      @id @default(cuid())
-  type        ChannelType
+  id            String      @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId     String      @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company       Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type          ChannelType
   /// Public channels only; lowercase slug like "general"
-  name        String?     @unique
-  topic       String?
+  name          String?
+  topic         String?
   /// Everyone is a member of default channels (e.g. #general)
-  isDefault   Boolean     @default(false)
+  isDefault     Boolean     @default(false)
   /// Direct messages only: the two user ids sorted and joined with ":" so each pair has one DM
-  dmKey       String?     @unique
-  createdById String?
-  createdAt   DateTime    @default(now())
+  dmKey         String?     @unique
+  createdById   String?
+  createdAt     DateTime    @default(now())
   /// Bumped on every message so channel lists sort by activity
-  lastMessageAt DateTime  @default(now())
+  lastMessageAt DateTime    @default(now())
 
   createdBy User?           @relation("ChannelCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members   ChannelMember[]
   messages  Message[]
   calls     Call[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
 }
 
 model ChannelMember {
@@ -366,6 +448,9 @@ model ChannelMember {
 
 model Message {
   id        String    @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId String    @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   channelId String
   authorId  String
   /// Plain text; mentions are encoded as @[Display Name](userId)
@@ -382,34 +467,34 @@ model Message {
 
 /// A connected external calendar (currently Google). Tokens are encrypted at rest.
 model CalendarAccount {
-  id                 String    @id @default(cuid())
-  userId             String
-  provider           String // "google"
-  email              String
-  calendarId         String    @default("primary")
-  accessTokenEnc     String
-  refreshTokenEnc    String
-  tokenExpiresAt     DateTime
+  id                String    @id @default(cuid())
+  userId            String
+  provider          String // "google"
+  email             String
+  calendarId        String    @default("primary")
+  accessTokenEnc    String
+  refreshTokenEnc   String
+  tokenExpiresAt    DateTime
   /// Google incremental sync token; null = next sync is a full sync
-  syncToken          String?
+  syncToken         String?
   /// Push-notification channel (only when a public webhook URL is configured)
-  channelId          String?
-  channelResourceId  String?
-  channelToken       String?
-  channelExpiresAt   DateTime?
-  lastSyncedAt       DateTime?
-  status             String    @default("active") // active | error
-  lastError          String?
+  channelId         String?
+  channelResourceId String?
+  channelToken      String?
+  channelExpiresAt  DateTime?
+  lastSyncedAt      DateTime?
+  status            String    @default("active") // active | error
+  lastError         String?
   /// Space-separated OAuth scopes the person granted (Drive is optional, asked for separately)
-  scopes             String    @default("")
+  scopes            String    @default("")
   /// "Copy my notes to Google Drive" (one-way: Orbit → Google Docs in this person's Drive)
-  driveNotes         Boolean   @default(false)
+  driveNotes        Boolean   @default(false)
   /// The "Orbit notes" folder in their Drive
-  driveRootId        String?
-  driveSyncedAt      DateTime?
-  driveError         String?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  driveRootId       String?
+  driveSyncedAt     DateTime?
+  driveError        String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   driveFiles DriveNoteFile[]
@@ -437,6 +522,9 @@ model DriveNoteFile {
 /// A video call (hosted on 8x8 JaaS). Started from a chat channel, a calendar block, or on its own.
 model Call {
   id          String    @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId   String    @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title       String
   /// Random, unguessable Jitsi room name
   roomName    String    @unique
@@ -479,6 +567,9 @@ enum RecordingStatus {
 /// Recorded in the host's browser and uploaded in sequential chunks to Orbit's storage.
 model CallRecording {
   id          String          @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId   String          @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   callId      String
   startedById String
   status      RecordingStatus @default(RECORDING)

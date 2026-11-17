@@ -1,9 +1,9 @@
 import express, { Router } from "express";
 import * as calls from "../controllers/calls.controller";
-import { requireAuth } from "../middleware/auth";
+import { requireAuth, requireFeature } from "../middleware/auth";
 
 export const callsRoutes = Router();
-callsRoutes.use(requireAuth);
+callsRoutes.use(requireAuth, requireFeature("calls"));
 
 // Who may see/join a call (DM privacy) is enforced in the calls service.
 callsRoutes.get("/status", calls.status);

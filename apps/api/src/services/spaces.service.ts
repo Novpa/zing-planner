@@ -7,11 +7,12 @@ import { toFolderDTO, toListSummaryDTO, toSpaceDTO, type ListCounts } from "../m
 import { noteSummarySelect, toNoteSummaryDTO } from "../mappers/note.mapper";
 import { moveFolderNotes } from "./notes.service";
 import { queueDriveAll } from "./google-calendar.service";
+import { activeCompany, hasFeature } from "./companies.service";
 
 const DEFAULT_SPACE = { name: "General", emoji: "🏠", color: "#6366f1" };
 
 /** Public spaces, plus private ones you're a member of. Private means private: admins aren't an exception. */
-export function visibleSpaceWhere(auth: AccessClaims): Prisma.SpaceWhereInput {
+export function visibleSpaceWhere(auth: Pick<AccessClaims, "sub">): Prisma.SpaceWhereInput {
   return { OR: [{ isPrivate: false }, { members: { some: { userId: auth.sub } } }] };
 }
 
@@ -58,6 +59,7 @@ async function listCounts(listIds: string[]): Promise<Map<string, ListCounts>> {
 
 /** Everything the sidebar shows, in one go: visible spaces → folders → lists, with progress counts. */
 export async function tree(auth: AccessClaims): Promise<SpaceDTO[]> {
+  const withNotes = hasFeature(await activeCompany(auth.companyId), "notes");
   const spaces = await prisma.space.findMany({
     where: visibleSpaceWhere(auth),
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -65,7 +67,7 @@ export async function tree(auth: AccessClaims): Promise<SpaceDTO[]> {
       members: { select: { userId: true } },
       folders: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
       lists: { where: { archived: false }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
-      notes: { where: { archivedAt: null }, select: noteSummarySelect, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
+      notes: { where: { archivedAt: null }, select: noteSummarySelect, orderBy: [{ position: "asc" }, { createdAt: "asc" }], ...(!withNotes && { take: 0 }) }, // Notes switched off
     },
   });
   const counts = await listCounts(spaces.flatMap((s) => s.lists.map((l) => l.id)));

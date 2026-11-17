@@ -12,6 +12,8 @@ import { HttpError } from "../lib/http";
 import { decryptSecret, encryptSecret } from "../lib/crypto";
 import { getQueue, QUEUES } from "../lib/queue";
 import { emitToUser } from "../lib/realtime";
+import { asCompany, asSystem } from "../lib/tenant";
+import { getCompany, hasFeature } from "./companies.service";
 import * as google from "../lib/google";
 import type { AccessClaims } from "../lib/tokens";
 import { clearReminders, syncEventReminder } from "./reminders.service";
@@ -201,7 +203,25 @@ export async function queueGoogleJob(job: GoogleJob) {
   await runGoogleJob(job).catch((err) => console.error("[google] job failed", job.type, err instanceof Error ? err.message : err));
 }
 
+/** Whose company a job is for (jobs run outside any request), or null when its subject is gone. */
+async function jobCompany(job: GoogleJob): Promise<string | null> {
+  return asSystem(async () => {
+    if (job.type === "sync" || job.type === "drive-all") return (await prisma.calendarAccount.findUnique({ where: { id: job.accountId }, select: { user: { select: { companyId: true } } } }))?.user.companyId ?? null;
+    if (job.type === "drive-note") return (await prisma.note.findUnique({ where: { id: job.noteId }, select: { companyId: true } }))?.companyId ?? null;
+    if (job.type === "push") return (await prisma.event.findUnique({ where: { id: job.eventId }, select: { companyId: true } }))?.companyId ?? null;
+    return (await prisma.user.findUnique({ where: { id: job.ownerId }, select: { companyId: true } }))?.companyId ?? null;
+  });
+}
+
+/** Runs one job inside its company; skipped when the company has Google switched off (or is paused). */
 export async function runGoogleJob(job: GoogleJob) {
+  const companyId = await jobCompany(job);
+  const company = companyId && (await getCompany(companyId));
+  if (!company || company.status !== "ACTIVE" || !hasFeature(company, "google")) return;
+  return asCompany(company.id, () => runCompanyJob(job));
+}
+
+function runCompanyJob(job: GoogleJob) {
   if (job.type === "sync") return runSync(job.accountId);
   if (job.type === "drive-note") return driveNotes.syncNoteEverywhere(job.noteId);
   if (job.type === "drive-all") return driveNotes.syncAccount(job.accountId);
@@ -217,16 +237,19 @@ export async function syncDriveNow(auth: AccessClaims) {
   await driveNotes.syncAccount(account.id);
 }
 
+/** People whose company has Google turned on (and isn't paused). */
+const googleCompanies = { company: { status: "ACTIVE", features: { has: "google" } } } as const;
+
 /** Scheduler entry point (hourly): full pass over everyone's Drive copy, e.g. after spaces changed privacy. */
 export async function queueDriveAll() {
   if (!google.googleConfigured()) return;
-  const accounts = await prisma.calendarAccount.findMany({ where: { provider: PROVIDER, driveNotes: true }, select: { id: true } });
+  const accounts = await prisma.calendarAccount.findMany({ where: { provider: PROVIDER, driveNotes: true, user: googleCompanies }, select: { id: true } });
   for (const a of accounts) await queueGoogleJob({ type: "drive-all", accountId: a.id });
 }
 
 export async function queueSyncAll() {
   if (!google.googleConfigured()) return;
-  const accounts = await prisma.calendarAccount.findMany({ where: { provider: PROVIDER }, select: { id: true } });
+  const accounts = await prisma.calendarAccount.findMany({ where: { provider: PROVIDER, user: googleCompanies }, select: { id: true } });
   for (const a of accounts) await queueGoogleJob({ type: "sync", accountId: a.id });
 }
 

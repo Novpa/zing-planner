@@ -27,7 +27,7 @@ const people = {
 } as const;
 
 /** Notes are visible to whoever can see their space. */
-export const visibleNoteWhere = (auth: AccessClaims): Prisma.NoteWhereInput => ({ space: visibleSpaceWhere(auth) });
+export const visibleNoteWhere = (auth: Pick<AccessClaims, "sub">): Prisma.NoteWhereInput => ({ space: visibleSpaceWhere(auth) });
 
 export async function findVisibleNote(auth: AccessClaims, id: string, { archived = false } = {}) {
   const note = await prisma.note.findFirst({
@@ -325,7 +325,7 @@ export async function mention(auth: AccessClaims, id: string, userId: string) {
   if (!user) throw notFound("User");
   if (
     !(await prisma.note.count({
-      where: { id, ...visibleNoteWhere({ sub: user.id, role: user.role }) },
+      where: { id, ...visibleNoteWhere({ sub: user.id }) },
     }))
   ) {
     throw new HttpError(400, "They can't see this note (it's in a private space)", "not_visible");

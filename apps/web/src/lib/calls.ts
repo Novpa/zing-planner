@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { CallDTO, CallJoinDTO, CallsStatusDTO, StartCallInput } from "@orbit/shared";
 import { api } from "./api";
+import { useFeature } from "./company";
 
 export const callKeys = {
   status: ["calls", "status"] as const,
@@ -12,13 +13,14 @@ export const callKeys = {
 };
 
 export function useCallsStatus() {
-  return useQuery({ queryKey: callKeys.status, queryFn: () => api<CallsStatusDTO>("/calls/status"), staleTime: 5 * 60_000 });
+  return useQuery({ queryKey: callKeys.status, queryFn: () => api<CallsStatusDTO>("/calls/status"), staleTime: 5 * 60_000, enabled: useFeature("calls") });
 }
 
 export function useCalls(channelId?: string) {
   return useQuery({
     queryKey: callKeys.list(channelId),
     queryFn: () => api<{ calls: CallDTO[] }>(`/calls${channelId ? `?channelId=${channelId}&limit=5` : ""}`).then((r) => r.calls),
+    enabled: useFeature("calls"),
   });
 }
 

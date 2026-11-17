@@ -5,6 +5,7 @@ import helmet from "helmet";
 import { env } from "./lib/env";
 import { errorHandler } from "./lib/http";
 import { apiRoutes } from "./routes";
+import { outsideCompany } from "./lib/tenant";
 
 export function createApp() {
   const app = express();
@@ -16,7 +17,8 @@ export function createApp() {
   app.get("/health", (_req, res) => {
     res.json({ ok: true });
   });
-  app.use("/api/v1", apiRoutes);
+  // No company until requireAuth says which (lib/tenant.ts).
+  app.use("/api/v1", (_req, _res, next) => outsideCompany(next), apiRoutes);
 
   app.use(errorHandler);
   return app;

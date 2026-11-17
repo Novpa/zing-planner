@@ -9,6 +9,7 @@ import {
   type MessageDTO,
 } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
+import { currentCompanyId } from "../lib/tenant";
 import { HttpError, notFound } from "../lib/http";
 import type { AccessClaims } from "../lib/tokens";
 import { emitToChannel, emitToUser, joinChannelRoom, leaveChannelRoom, onlineUserIds } from "../lib/realtime";
@@ -57,7 +58,7 @@ async function unreadCounts(userId: string): Promise<Map<string, number>> {
 export async function ensureDefaultMemberships(userId: string) {
   if (!(await prisma.channel.findFirst({ where: { isDefault: true } }))) {
     await prisma.channel.upsert({
-      where: { name: DEFAULT_CHANNEL.name },
+      where: { companyId_name: { companyId: currentCompanyId(), name: DEFAULT_CHANNEL.name } },
       create: { type: "PUBLIC", ...DEFAULT_CHANNEL, isDefault: true },
       update: { isDefault: true },
     });
@@ -100,7 +101,7 @@ export async function getChannel(auth: AccessClaims, id: string): Promise<Channe
 }
 
 export async function createChannel(auth: AccessClaims, { name, topic }: CreateChannelInput) {
-  if (await prisma.channel.findUnique({ where: { name } })) throw new HttpError(409, `#${name} already exists`, "channel_exists");
+  if (await prisma.channel.findUnique({ where: { companyId_name: { companyId: currentCompanyId(), name } } })) throw new HttpError(409, `#${name} already exists`, "channel_exists");
   const channel = await prisma.channel.create({
     data: { type: "PUBLIC", name, topic: topic ?? null, createdById: auth.sub, members: { create: { userId: auth.sub } } },
     include: channelInclude,

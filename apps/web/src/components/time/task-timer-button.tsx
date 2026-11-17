@@ -3,9 +3,15 @@
 import { Play, Square } from "lucide-react";
 import { formatElapsed, useCurrentTimer, useNow, useStartTimer, useStopTimer } from "@/lib/time";
 import { cn } from "@/lib/cn";
+import { useFeature } from "@/lib/company";
+
+/** Nothing at all when the company has time tracking off. */
+export function TaskTimerButton(props: { taskId: string; className?: string }) {
+  return useFeature("time") ? <TaskTimerButtonInner {...props} /> : null;
+}
 
 /** Play/stop for one task. Shows the live elapsed time while that task is being tracked. */
-export function TaskTimerButton({ taskId, className }: { taskId: string; className?: string }) {
+function TaskTimerButtonInner({ taskId, className }: { taskId: string; className?: string }) {
   const { data: running } = useCurrentTimer();
   const start = useStartTimer();
   const stop = useStopTimer();

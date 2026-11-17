@@ -6,6 +6,7 @@ import type { TimeSuggestionDTO } from "@orbit/shared";
 import { formatMinutes } from "@/lib/quick-add";
 import { useDismissSuggestion, useLogTime, useTimeSuggestions } from "@/lib/time";
 import { Button } from "@/components/ui";
+import { useFeature } from "@/lib/company";
 
 function when(s: TimeSuggestionDTO) {
   const start = new Date(s.startAt);
@@ -14,8 +15,13 @@ function when(s: TimeSuggestionDTO) {
   return `${day}${t(start)} – ${t(new Date(s.endAt))}`;
 }
 
-/** "You had X on your calendar — log it?" One click turns a finished block into a time entry. */
+/** Nothing at all when the company has time tracking off. */
 export function TimeSuggestionsCard() {
+  return useFeature("time") ? <TimeSuggestionsCardInner /> : null;
+}
+
+/** "You had X on your calendar — log it?" One click turns a finished block into a time entry. */
+function TimeSuggestionsCardInner() {
   const { data: suggestions = [] } = useTimeSuggestions();
   const log = useLogTime();
   const dismiss = useDismissSuggestion();

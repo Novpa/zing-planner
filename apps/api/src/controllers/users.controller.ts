@@ -5,6 +5,7 @@ import { idParams, parse } from "../lib/http";
 import { getAuth } from "../middleware/auth";
 import { toMeDTO, toPublicUser } from "../mappers/user.mapper";
 import * as usersService from "../services/users.service";
+import { activeCompany } from "../services/companies.service";
 
 export const list: RequestHandler = async (_req, res) => {
   const users = await usersService.listActive();
@@ -12,8 +13,9 @@ export const list: RequestHandler = async (_req, res) => {
 };
 
 export const updateMe: RequestHandler = async (req, res) => {
-  const user = await usersService.updateProfile(getAuth(req).sub, parse(updateProfileSchema, req.body));
-  res.json({ user: toMeDTO(user) });
+  const auth = getAuth(req);
+  const user = await usersService.updateProfile(auth.sub, parse(updateProfileSchema, req.body));
+  res.json({ user: toMeDTO(user, await activeCompany(auth.companyId)) });
 };
 
 export const invite: RequestHandler = async (req, res) => {

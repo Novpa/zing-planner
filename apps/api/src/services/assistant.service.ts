@@ -7,7 +7,8 @@ import { HttpError } from "../lib/http";
 import { getLlm, type Content, type Part } from "../lib/llm";
 import { createRateLimiter } from "../lib/rate-limit";
 import type { AccessClaims } from "../lib/tokens";
-import { runTool, toolDeclarations, toolStatus, type ToolContext } from "./assistant-tools";
+import { runTool, toolDeclarationsFor, toolStatus, type ToolContext } from "./assistant-tools";
+import { activeCompany, enabledFeatures } from "./companies.service";
 
 type ChatInput = z.output<typeof assistantChatSchema>;
 
@@ -67,7 +68,9 @@ export async function chat(auth: AccessClaims, input: ChatInput, emit: (event: A
   }
 
   let proposals = 0;
+  const features = enabledFeatures(await activeCompany(auth.companyId));
   const ctx: ToolContext = {
+    features,
     auth,
     user,
     tz,
@@ -84,7 +87,7 @@ export async function chat(auth: AccessClaims, input: ChatInput, emit: (event: A
 
   for (let step = 0; step < MAX_STEPS; step++) {
     const parts: Part[] = [];
-    for await (const batch of llm.stream({ system, contents, tools: toolDeclarations, signal })) {
+    for await (const batch of llm.stream({ system, contents, tools: toolDeclarationsFor(features), signal })) {
       for (const part of batch) {
         parts.push(part);
         if (part.text && !part.thought) emit({ type: "text", delta: part.text });

@@ -5,6 +5,7 @@ import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { NOTE_FRAGMENT } from "@orbit/shared";
 import { prisma } from "./prisma";
+import { asSystem } from "./tenant";
 import { queueGoogleJob } from "../services/google-calendar.service";
 
 /**
@@ -63,15 +64,17 @@ async function save(room: Room) {
   room.saveTimer = null;
   if (!room.dirty) return;
   room.dirty = false;
-  await prisma.note
-    .update({
+  // Saves also run from timers and at shutdown; the room was only opened after checking the note is visible.
+  await asSystem(() =>
+    prisma.note.update({
       where: { id: room.noteId },
       data: {
         ydoc: Buffer.from(Y.encodeStateAsUpdate(room.doc)),
         text: docText(room.doc),
         updatedById: room.lastEditor ?? undefined,
       },
-    })
+    }),
+  )
     .then(() => queueGoogleJob({ type: "drive-note", noteId: room.noteId })) // refresh Drive copies (collapsed to one a minute)
     .catch((err) => {
       // Deleted meanwhile: nothing to save. Anything else: try again with the next change.

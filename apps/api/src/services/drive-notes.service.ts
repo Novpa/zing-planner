@@ -5,6 +5,7 @@ import { noteTitle } from "@orbit/shared";
 import * as google from "../lib/google";
 import { env } from "../lib/env";
 import { prisma } from "../lib/prisma";
+import { currentCompanyId } from "../lib/tenant";
 import { MIME_BY_EXT, noteFilePath } from "../lib/note-files";
 import { noteHtml } from "../lib/note-html";
 import { googleAccessToken } from "./google-calendar.service";
@@ -61,7 +62,7 @@ function embedImage(url: string): string | null {
 
 async function context(accountId: string): Promise<Ctx | null> {
   const account = await prisma.calendarAccount.findUnique({ where: { id: accountId }, include: { user: true } });
-  if (!account?.driveNotes || !driveGranted(account) || !account.user.active) return null;
+  if (!account?.driveNotes || !driveGranted(account) || !account.user.active || account.user.companyId !== currentCompanyId()) return null;
   const token = await googleAccessToken(account);
   const rows = new Map((await prisma.driveNoteFile.findMany({ where: { accountId } })).map((r) => [key(r.kind, r.refId), r]));
   return { account, token, rows, rootId: await ensureRoot(account, token, rows) };
@@ -161,7 +162,7 @@ async function trash(ctx: Ctx, row: DriveNoteFile) {
 
 /** Everything this person can see right now, with what's needed to place it. */
 async function visiblePlace(user: User): Promise<Place> {
-  const spaces = await prisma.space.findMany({ where: visibleSpaceWhere({ sub: user.id, role: user.role }), include: { folders: true } });
+  const spaces = await prisma.space.findMany({ where: visibleSpaceWhere({ sub: user.id }), include: { folders: true } });
   const notes = await prisma.note.findMany({ where: { spaceId: { in: spaces.map((s) => s.id) }, archivedAt: null } });
   return {
     notes: new Map(notes.map((n) => [n.id, n])),
@@ -216,7 +217,8 @@ async function withSubpages(noteId: string) {
 
 /** One note changed (edited, renamed, moved, deleted, restored): update every Drive copy of it. */
 export async function syncNoteEverywhere(noteId: string) {
-  const accounts = await prisma.calendarAccount.findMany({ where: { driveNotes: true }, select: { id: true } });
+  // Only people in the note's company (this runs inside it: see runGoogleJob).
+  const accounts = await prisma.calendarAccount.findMany({ where: { driveNotes: true, user: { companyId: currentCompanyId() } }, select: { id: true } });
   if (!accounts.length) return;
   const ids = await withSubpages(noteId);
   for (const { id } of accounts) {

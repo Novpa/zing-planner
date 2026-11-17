@@ -14,7 +14,8 @@
     "seed": "tsx --env-file=.env prisma/seed.ts",
     "worker": "tsx --env-file=.env src/worker.ts",
     "demo:user": "tsx --env-file=.env prisma/demo-user.ts",
-    "create-admin": "tsx --env-file-if-exists=.env prisma/create-admin.ts"
+    "create-admin": "tsx --env-file-if-exists=.env prisma/create-admin.ts",
+    "make-super-admin": "tsx --env-file-if-exists=.env prisma/make-super-admin.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

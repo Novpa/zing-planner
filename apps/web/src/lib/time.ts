@@ -13,6 +13,7 @@ import type {
   UpdateTimeEntryInput,
 } from "@orbit/shared";
 import { api } from "./api";
+import { useFeature } from "./company";
 
 /** Re-renders every `intervalMs` so elapsed times tick. */
 export function useNow(intervalMs = 1000) {
@@ -53,6 +54,7 @@ export function useCurrentTimer() {
   return useQuery({
     queryKey: ["timer"],
     queryFn: () => api<{ entry: TimeEntryDTO | null }>("/time-entries/current").then((r) => r.entry),
+    enabled: useFeature("time"),
     refetchInterval: 30_000, // pick up starts/stops from other tabs or devices
   });
 }
@@ -165,6 +167,7 @@ export function useTimeSuggestions() {
   return useQuery({
     queryKey: ["time-suggestions"],
     queryFn: () => api<{ suggestions: TimeSuggestionDTO[] }>("/time-entries/suggestions").then((r) => r.suggestions),
+    enabled: useFeature("time"),
     refetchInterval: 5 * 60_000,
   });
 }

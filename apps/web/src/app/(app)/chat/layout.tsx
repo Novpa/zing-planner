@@ -7,12 +7,21 @@ import { useOpenDm } from "@/lib/chat";
 import { cn } from "@/lib/cn";
 import { ChannelList } from "@/components/chat/channel-list";
 import { OpeningConversation } from "@/components/chat/conversation";
+import { FeatureGate } from "@/components/feature-gate";
 
 /** A new DM being created: shown immediately, swapped for the real conversation once it exists. */
 type Opening = { user: PublicUser; from: string | undefined; failed: boolean };
 
 /** Chat fills the whole content area: channel list on the left, conversation on the right. */
 export default function ChatLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <FeatureGate feature="chat">
+      <Chat>{children}</Chat>
+    </FeatureGate>
+  );
+}
+
+function Chat({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { channelId } = useParams<{ channelId?: string }>();
   const openDm = useOpenDm();

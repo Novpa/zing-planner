@@ -4,10 +4,14 @@
  * Forgot a password? Print a new set-password link for any existing account (signs it out everywhere):
  *   npm run create-admin -w @orbit/api -- you@company.com --reset
  * In production, run it on the server: railway ssh -s "@orbit/api" -- npm run create-admin -w @orbit/api -- …
+ * New admins join the first company (gaynav); other companies get theirs from the platform console.
  */
 import { prisma } from "../src/lib/prisma";
 import { env } from "../src/lib/env";
 import { randomToken, sha256 } from "../src/lib/tokens";
+import { asCompany, asSystem } from "../src/lib/tenant";
+
+const FIRST_COMPANY = "gaynav";
 
 const LINK_TTL_MS = 7 * 24 * 3600_000;
 const args = process.argv.slice(2);
@@ -24,17 +28,19 @@ if (!email?.includes("@") || (!reset && !name)) {
 const normalized = email.toLowerCase();
 const token = randomToken();
 const link = { inviteToken: sha256(token), inviteExpiry: new Date(Date.now() + LINK_TTL_MS) };
-const existing = await prisma.user.findUnique({ where: { email: normalized } });
+const existing = await asSystem(() => prisma.user.findUnique({ where: { email: normalized } }));
 
 if (reset) {
   if (!existing) {
     console.error(`No account for ${normalized}. Create it without --reset.`);
     process.exit(1);
   }
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: existing.id }, data: { ...link, active: true } }),
-    prisma.refreshToken.deleteMany({ where: { userId: existing.id } }), // sign out everywhere
-  ]);
+  await asSystem(() =>
+    prisma.$transaction([
+      prisma.user.update({ where: { id: existing.id }, data: { ...link, active: true } }),
+      prisma.refreshToken.deleteMany({ where: { userId: existing.id } }), // sign out everywhere
+    ]),
+  );
   console.log(`Password reset for ${normalized} (${existing.role}). Open this link within 7 days to set a new password:`);
 } else {
   if (existing?.passwordHash) {
@@ -42,7 +48,9 @@ if (reset) {
     process.exit(1);
   }
   const data = { name, role: "ADMIN" as const, ...link };
-  await (existing ? prisma.user.update({ where: { id: existing.id }, data }) : prisma.user.create({ data: { email: normalized, ...data } }));
+  await asCompany(existing?.companyId ?? FIRST_COMPANY, () =>
+    existing ? prisma.user.update({ where: { id: existing.id }, data }) : prisma.user.create({ data: { email: normalized, ...data } }),
+  );
   console.log(`Admin ${normalized} is ready. Open this link within 7 days to set your password:`);
 }
 console.log(`\n  ${env.webOrigin}/invite/${token}\n`);

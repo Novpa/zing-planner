@@ -1,3 +1,4 @@
+import type { CompanyDTO } from "./company";
 import { z } from "zod";
 
 export const ROLES = ["ADMIN", "MANAGER", "MEMBER"] as const;
@@ -62,4 +63,7 @@ export interface MeDTO extends PublicUser {
   emailNotifications: boolean;
   reminderLeadMin: number;
   dailyDigest: boolean;
+  company: CompanyDTO;
+  /** Runs the platform: sees the companies console (never other companies' content). */
+  isSuperAdmin: boolean;
 }

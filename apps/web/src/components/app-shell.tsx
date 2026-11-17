@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Keyboard, LogOut, Menu, Orbit, Plus, Search, Settings, Sparkles } from "lucide-react";
 import { useLogout, useMe, useUpdateMe } from "@/lib/auth";
 import { useChannels } from "@/lib/chat";
+import { useCompany, useFeature } from "@/lib/company";
 import { isActive, NAV, navFor } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 import { Avatar } from "./ui";
@@ -68,6 +69,7 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
   const { data: channels } = useChannels();
   const chatUnread = channels?.reduce((n, c) => n + c.unreadCount, 0) ?? 0;
   const mod = useModKey();
+  const timeOn = useFeature("time");
   const row = cn("flex items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors", mobile ? "min-h-11" : "py-1.5");
   const act = (fn: () => void) => () => {
     onNavigate?.();
@@ -97,15 +99,17 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
           </button>
         )}
       </div>
-      <div className="my-3">
-        <Suspense>
-          <TimerWidget />
-        </Suspense>
-      </div>
+      {timeOn && (
+        <div className="my-3">
+          <Suspense>
+            <TimerWidget />
+          </Suspense>
+        </div>
+      )}
 
       <nav aria-label="Main" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         <ul className="space-y-0.5">
-          {navFor(me?.role)
+          {navFor(me)
             .filter((n) => n.inMenu && n.href !== "/spaces") // Spaces is the tree below
             .map(({ href, label, icon: Icon }) => {
               const active = isActive(href, pathname);
@@ -160,6 +164,22 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
         </div>
       )}
     </>
+  );
+}
+
+/** The company's logo and name at the top of the sidebar (Orbit's own mark until it has a logo). */
+function CompanyMark() {
+  const company = useCompany();
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {company?.logoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- served by the API behind sign-in
+        <img src={company.logoUrl} alt="" className="size-6 shrink-0 rounded object-contain" />
+      ) : (
+        <Orbit className="size-5 shrink-0 text-accent" aria-hidden />
+      )}
+      <span className="truncate">{company?.name ?? "Orbit"}</span>
+    </span>
   );
 }
 
@@ -225,7 +245,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <MobileBar />
       <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-border bg-surface px-3 py-4 md:flex">
         <div className="mb-5 flex items-center gap-2 px-2 font-semibold">
-          <Orbit className="size-5 text-accent" aria-hidden /> Orbit
+          <CompanyMark />
           <span className="ml-auto">
             <Suspense>
               <NotificationBell />
@@ -241,11 +261,11 @@ function Shell({ children }: { children: React.ReactNode }) {
         <TaskDrawer />
       </Suspense>
       {me && <RealtimeProvider userId={me.id} />}
-      <TimerPill />
+      {me?.company.features.includes("time") && <TimerPill />}
       <Suspense>
         <NotificationToasts />
         <UndoBar />
-        {me && <IncomingCalls meId={me.id} />}
+        {me?.company.features.includes("calls") && <IncomingCalls meId={me.id} />}
       </Suspense>
     </div>
   );

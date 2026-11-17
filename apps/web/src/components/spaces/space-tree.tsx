@@ -24,6 +24,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, FilePlus, FileText, FolderPlus, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import { listProgress, noteTitle, positionBetween, type FolderDTO, type ListSummaryDTO, type NoteSummaryDTO, type SpaceDTO } from "@orbit/shared";
 import { TASK_DRAG_TYPE, useSpaces, useUpdateFolder, useUpdateList, useUpdateSpace } from "@/lib/spaces";
+import { useFeature } from "@/lib/company";
 import { canAddSubpage, canDeleteNote, notePath, notesIn, subpagesOf, useCreateNote, useTrashNote, useUpdateNote } from "@/lib/notes";
 import { useMe } from "@/lib/auth";
 import { useUpdateTask } from "@/lib/tasks";
@@ -327,6 +328,7 @@ function SpaceRow({
   onEditFolder: (folder: FolderDTO) => void;
 }) {
   const sortable = useSortable({ id: `s:${space.id}` });
+  const notesOn = useFeature("notes");
   const drop = useDroppable({ id: `cs:${space.id}` });
   const open = !collapsed.has(space.id);
   const active = pathname === `/spaces/${space.id}`;
@@ -348,9 +350,11 @@ function SpaceRow({
         <button onClick={onNewFolder} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New folder in ${space.name}`}>
           <FolderPlus className="size-3.5" />
         </button>
-        <button onClick={() => onNewNote({})} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New note in ${space.name}`}>
-          <FilePlus className="size-3.5" />
-        </button>
+        {notesOn && (
+            <button onClick={() => onNewNote({})} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New note in ${space.name}`}>
+            <FilePlus className="size-3.5" />
+          </button>
+        )}
         <button onClick={() => onNewList(null)} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New list in ${space.name}`}>
           <Plus className="size-3.5" />
         </button>
@@ -427,6 +431,7 @@ function FolderRow({
   onEdit: () => void;
 }) {
   const sortable = useSortable({ id: `f:${folder.id}` });
+  const notesOn = useFeature("notes");
   const drop = useDroppable({ id: `cf:${folder.id}` });
   const open = !collapsed.has(folder.id);
   const total = folder.lists.reduce((n, l) => n + l.openCount + l.doneCount, 0);
@@ -448,9 +453,11 @@ function FolderRow({
         <button onClick={onEdit} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`Edit folder ${folder.name}`}>
           <Pencil className="size-3.5" />
         </button>
-        <button onClick={() => onNewNote({ folderId: folder.id })} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New note in ${folder.name}`}>
-          <FilePlus className="size-3.5" />
-        </button>
+        {notesOn && (
+            <button onClick={() => onNewNote({ folderId: folder.id })} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New note in ${folder.name}`}>
+            <FilePlus className="size-3.5" />
+          </button>
+        )}
         <button onClick={onNewList} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New list in ${folder.name}`}>
           <Plus className="size-3.5" />
         </button>

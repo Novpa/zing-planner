@@ -1,9 +1,9 @@
 import { Router } from "express";
 import * as timeEntries from "../controllers/time-entries.controller";
-import { requireAuth } from "../middleware/auth";
+import { requireAuth, requireFeature } from "../middleware/auth";
 
 export const timeEntriesRoutes = Router();
-timeEntriesRoutes.use(requireAuth);
+timeEntriesRoutes.use(requireAuth, requireFeature("time"));
 
 // Timer
 timeEntriesRoutes.get("/current", timeEntries.current);

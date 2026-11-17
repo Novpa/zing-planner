@@ -3,7 +3,7 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, endOfWeek, format, startOfDay } from "date-fns";
 import { Type } from "@google/genai";
 import type { User } from "@prisma/client";
-import { PRIORITIES, type AssistantAction, type Priority, type TaskDTO, type TaskStatus } from "@orbit/shared";
+import { PRIORITIES, type AssistantAction, type Feature, type Priority, type TaskDTO, type TaskStatus } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../lib/http";
 import type { FunctionDeclaration } from "../lib/llm";
@@ -18,6 +18,8 @@ import * as timeEntriesService from "./time-entries.service";
 class ToolError extends Error {}
 
 export interface ToolContext {
+  /** The company's features: tools for switched-off ones aren't there. */
+  features: readonly Feature[];
   auth: AccessClaims;
   user: User;
   tz: string;
@@ -96,6 +98,8 @@ interface Tool {
   /** Short progress text shown while it runs. */
   status: string;
   run: (args: Args, ctx: ToolContext) => Promise<unknown>;
+  /** Only offered when the company has this feature. */
+  feature?: Feature;
 }
 
 const str = (description: string) => ({ type: Type.STRING, description });
@@ -228,6 +232,7 @@ const tools: Record<string, Tool> = {
   },
 
   time_summary: {
+    feature: "time",
     status: "Crunching your time…",
     declaration: {
       name: "time_summary",
@@ -275,6 +280,7 @@ const tools: Record<string, Tool> = {
   },
 
   get_running_timer: {
+    feature: "time",
     status: "Checking your timer…",
     declaration: { name: "get_running_timer", description: "The user's currently running timer, if any.", parameters: { type: Type.OBJECT, properties: {} } },
     async run(_a, ctx) {
@@ -427,6 +433,7 @@ const tools: Record<string, Tool> = {
   },
 
   propose_start_timer: {
+    feature: "time",
     status: "Drafting a timer…",
     declaration: {
       name: "propose_start_timer",
@@ -447,13 +454,14 @@ const tools: Record<string, Tool> = {
   },
 };
 
-export const toolDeclarations = Object.values(tools).map((t) => t.declaration);
+/** The tools for a company with these features. */
+export const toolDeclarationsFor = (features: readonly Feature[]) => Object.values(tools).filter((t) => !t.feature || features.includes(t.feature)).map((t) => t.declaration);
 export const toolStatus = (name: string) => tools[name]?.status ?? "Working…";
 
 /** Runs one tool call. Errors become `{ error }` so the model can recover or explain. */
 export async function runTool(name: string, args: Args, ctx: ToolContext): Promise<Record<string, unknown>> {
   const tool = tools[name];
-  if (!tool) return { error: `Unknown tool ${name}` };
+  if (!tool || (tool.feature && !ctx.features.includes(tool.feature))) return { error: `Unknown tool ${name}` };
   try {
     return (await tool.run(args ?? {}, ctx)) as Record<string, unknown>;
   } catch (err) {

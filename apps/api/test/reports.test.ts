@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
 import { capacityMinutes, summary } from "../src/services/reports.service";
-import { resetDb, signedIn, spaceId } from "./helpers";
+import { resetDb, signedIn, spaceId, TEST_COMPANY } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -30,7 +30,7 @@ describe("summary", () => {
     });
 
     const from = utc(4, 17); // Mon Jan 5 00:00 Jakarta
-    const report = await summary({ sub: user.id, role: "MEMBER" }, { from, to: new Date(from.getTime() + 7 * 86_400_000), scope: "me" });
+    const report = await summary({ sub: user.id, role: "MEMBER", companyId: TEST_COMPANY }, { from, to: new Date(from.getTime() + 7 * 86_400_000), scope: "me" });
 
     expect(report.range.timezone).toBe("Asia/Jakarta");
     expect(report.byDay).toHaveLength(7);
@@ -60,7 +60,7 @@ describe("summary", () => {
       ],
     });
 
-    const report = await summary({ sub: user.id, role: "MEMBER" }, { from: utc(5), to: utc(12), scope: "me" });
+    const report = await summary({ sub: user.id, role: "MEMBER", companyId: TEST_COMPANY }, { from: utc(5), to: utc(12), scope: "me" });
     expect(report.totals).toMatchObject({ completed: 2, overdueNow: 1, trackedMin: 90 });
     expect(report.previous).toEqual({ trackedMin: 120, completed: 1 });
     expect(report.estimates.ratio).toBe(1.5);

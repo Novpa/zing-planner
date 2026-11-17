@@ -3,6 +3,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import type { ChannelDTO, CreateChannelInput, MeDTO, MessageDTO } from "@orbit/shared";
 import { api } from "./api";
+import { useFeature } from "./company";
 
 type MessagePage = { messages: MessageDTO[]; hasMore: boolean };
 export type PendingMessage = MessageDTO & { pending?: boolean; failed?: boolean };
@@ -18,6 +19,7 @@ export function useChannels() {
   return useQuery({
     queryKey: chatKeys.channels,
     queryFn: () => api<{ channels: ChannelDTO[] }>("/chat/channels").then((r) => r.channels),
+    enabled: useFeature("chat"),
   });
 }
 
@@ -25,7 +27,7 @@ export function useBrowseChannels(enabled: boolean) {
   return useQuery({
     queryKey: chatKeys.browse,
     queryFn: () => api<{ channels: ChannelDTO[] }>("/chat/channels/browse").then((r) => r.channels),
-    enabled,
+    enabled: useFeature("chat") && enabled,
   });
 }
 
@@ -33,6 +35,7 @@ export function usePresence() {
   return useQuery({
     queryKey: chatKeys.presence,
     queryFn: () => api<{ online: string[] }>("/chat/presence").then((r) => new Set(r.online)),
+    enabled: useFeature("chat"),
     staleTime: Infinity, // kept fresh by socket presence events
   });
 }

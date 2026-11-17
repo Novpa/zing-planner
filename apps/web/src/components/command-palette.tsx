@@ -11,6 +11,7 @@ import { useTasks } from "@/lib/tasks";
 import { findDm, useChannels, useOpenDm } from "@/lib/chat";
 import { allLists, useSpaces } from "@/lib/spaces";
 import { useCreateNote, useNoteSearch } from "@/lib/notes";
+import { useFeature } from "@/lib/company";
 import { useCurrentTimer, useStartTimer, useStopTimer } from "@/lib/time";
 import { navFor } from "@/lib/nav";
 import { Avatar } from "./ui";
@@ -41,6 +42,8 @@ function Palette({ onClose }: { onClose: () => void }) {
   const stopTimer = useStopTimer();
   const openDm = useOpenDm();
   const createNote = useCreateNote();
+  const notesOn = useFeature("notes");
+  const timeOn = useFeature("time");
   // Titles are matched right here; the server also searches inside notes (its snippet joins the match text).
   const { data: noteHits = [] } = useNoteSearch(debounced);
   const hitText = new Map(noteHits.map((h) => [h.id, h.snippet]));
@@ -99,7 +102,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             <Command.Item value="new task create add" onSelect={run(openQuickAdd)}>
               <Plus className="size-4 text-muted" /> New task <kbd className="ml-auto text-xs text-muted">N</kbd>
             </Command.Item>
-            {running ? (
+            {!timeOn ? null : running ? (
               <Command.Item value="stop timer tracking" onSelect={run(() => stopTimer.mutate())}>
                 <Square className="size-4 text-muted" /> Stop timer{running.task ? `: ${running.task.title}` : ""}
               </Command.Item>
@@ -113,7 +116,7 @@ function Palette({ onClose }: { onClose: () => void }) {
                 <Sparkles className="size-4 text-muted" /> Ask Orbit <kbd className="ml-auto text-xs text-muted">{mod} J</kbd>
               </Command.Item>
             )}
-            {spaces.length > 0 && (
+            {notesOn && spaces.length > 0 && (
               <Command.Item value="new note page doc write" onSelect={run(() => router.push(`/notes/${createNote.create({ spaceId: spaces[0].id })}`))}>
                 <FilePlus className="size-4 text-muted" /> New note <span className="ml-auto text-xs text-muted">in {spaces[0].name}</span>
               </Command.Item>
@@ -124,7 +127,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           </Command.Group>
 
           <Command.Group heading="Go to">
-            {navFor(me?.role).map((n) => (
+            {navFor(me).map((n) => (
               <Command.Item key={n.href} value={`go ${n.label}`} onSelect={run(() => router.push(n.href))}>
                 <n.icon className="size-4 text-muted" /> {n.label}
                 <kbd className="ml-auto text-xs text-muted">G {n.key.toUpperCase()}</kbd>

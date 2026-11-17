@@ -21,7 +21,7 @@ export async function notify<T extends NotificationType>(
 ) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user?.active) return;
-  const notification = await prisma.notification.create({ data: { userId, type, payload: payload as Prisma.InputJsonValue } });
+  const notification = await prisma.notification.create({ data: { companyId: user.companyId, userId, type, payload: payload as Prisma.InputJsonValue } });
   emitToUser(userId, "notification:new", toNotificationDTO(notification)); // instant bell + toast
   await pushToUser(userId, messageFor(type, payload, user.timezone));
   if (email && user.emailNotifications) await sendEmail(user.email, email);

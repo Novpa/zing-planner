@@ -39,7 +39,7 @@ export function ShortcutsProvider({ children }: { children: React.ReactNode }) {
   const { data: me } = useMe();
   const [help, setHelp] = useState(false);
   const pendingG = useRef(0);
-  const items = navFor(me?.role);
+  const items = navFor(me);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

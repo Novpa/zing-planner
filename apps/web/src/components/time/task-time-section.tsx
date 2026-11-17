@@ -9,8 +9,14 @@ import { formatMinutes } from "@/lib/quick-add";
 import { useCurrentTimer, useDeleteTimeEntry, useStartTimer, useStopTimer, useTimeEntries } from "@/lib/time";
 import { cn } from "@/lib/cn";
 import { Avatar, Button } from "@/components/ui";
+import { useFeature } from "@/lib/company";
 
-export function TaskTimeSection({ task }: { task: TaskDetailDTO }) {
+/** Nothing at all when the company has time tracking off. */
+export function TaskTimeSection(props: { task: TaskDetailDTO }) {
+  return useFeature("time") ? <TaskTimeSectionInner {...props} /> : null;
+}
+
+function TaskTimeSectionInner({ task }: { task: TaskDetailDTO }) {
   const { data: me } = useMe();
   const { data: users = [] } = useUsers();
   const { data: running } = useCurrentTimer();

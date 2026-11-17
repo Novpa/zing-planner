@@ -30,13 +30,13 @@ function layout({ heading, body, cta }: { heading: string; body: string; cta?: {
 </body></html>`;
 }
 
-export function inviteEmail({ name, inviteUrl, invitedBy }: { name: string; inviteUrl: string; invitedBy: string }): EmailContent {
+export function inviteEmail({ name, inviteUrl, invitedBy, company }: { name: string; inviteUrl: string; invitedBy: string; company: string }): EmailContent {
   return {
-    subject: `${invitedBy} invited you to Orbit`,
-    text: `Hi ${name},\n\n${invitedBy} invited you to Orbit. Set your password here (link valid for 7 days):\n${inviteUrl}\n`,
+    subject: `${invitedBy} invited you to ${company} on Orbit`,
+    text: `Hi ${name},\n\n${invitedBy} invited you to join ${company} on Orbit. Set your password here (link valid for 7 days):\n${inviteUrl}\n`,
     html: layout({
       heading: `You're invited, ${name}`,
-      body: `<p>${escape(invitedBy)} invited you to Orbit, your team's home for tasks, calendar and time tracking.</p><p>The link is valid for 7 days.</p>`,
+      body: `<p>${escape(invitedBy)} invited you to join <b>${escape(company)}</b> on Orbit, your team's home for tasks, calendar and time tracking.</p><p>The link is valid for 7 days.</p>`,
       cta: { label: "Set up my account", url: inviteUrl },
     }),
   };

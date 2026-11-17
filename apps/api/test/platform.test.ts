@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import request from "supertest";
+import { prisma } from "../src/lib/prisma";
+import { testOutbox } from "../src/lib/mailer";
+import { asSystem } from "../src/lib/tenant";
+import { app, resetDb, signedIn, TEST_COMPANY } from "./helpers";
+
+beforeEach(resetDb);
+
+async function superAdmin() {
+  const owner = await signedIn("owner@orbit.io", "ADMIN");
+  await prisma.user.update({ where: { id: owner.user.id }, data: { isSuperAdmin: true } });
+  return owner;
+}
+
+const tokenFrom = (url: string) => url.split("/invite/")[1];
+
+describe("platform console", () => {
+  it("is only for the super admin", async () => {
+    const { agent } = await signedIn("admin@x.io", "ADMIN");
+    await agent.get("/api/v1/platform/companies").expect(403);
+    await agent.post("/api/v1/platform/companies").send({ name: "Acme", slug: "acme" }).expect(403);
+    expect((await agent.get("/api/v1/auth/me").expect(200)).body.user).toMatchObject({ isSuperAdmin: false, company: { id: TEST_COMPANY, name: "Test Co" } });
+  });
+
+  it("creates a company, invites its admin, who invites a member into the same company", async () => {
+    const owner = await superAdmin();
+    expect((await owner.agent.get("/api/v1/auth/me").expect(200)).body.user.isSuperAdmin).toBe(true);
+
+    const company = (
+      await owner.agent
+        .post("/api/v1/platform/companies")
+        .send({ name: "Acme Inc", slug: "Acme", features: ["chat", "notes"], maxSeats: 2 })
+        .expect(201)
+    ).body.company;
+    expect(company).toMatchObject({ name: "Acme Inc", slug: "acme", features: ["chat", "notes"], maxSeats: 2, status: "ACTIVE", activeUsers: 0, pendingInvites: 0 });
+    await owner.agent.post("/api/v1/platform/companies").send({ name: "Other Acme", slug: "acme" }).expect(409);
+
+    const { admin, inviteUrl } = (await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins`).send({ email: "Ada@Acme.io", name: "Ada" }).expect(201)).body;
+    expect(admin).toMatchObject({ email: "ada@acme.io", pending: true });
+    expect(testOutbox.at(-1)).toMatchObject({ to: "ada@acme.io", subject: "owner invited you to Acme Inc on Orbit" });
+    // Someone who already has an account anywhere in Orbit can't be invited again.
+    await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins`).send({ email: "owner@orbit.io", name: "Me" }).expect(409);
+
+    // A fresh link replaces the old one.
+    const resent = (await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins/${admin.id}/resend`).expect(200)).body.inviteUrl;
+    await request(app)
+      .post("/api/v1/auth/accept-invite")
+      .send({ token: tokenFrom(inviteUrl), password: "password123" })
+      .expect(400);
+    const ada = request.agent(app);
+    await ada
+      .post("/api/v1/auth/accept-invite")
+      .send({ token: tokenFrom(resent), password: "password123" })
+      .expect(200);
+    const me = (await ada.get("/api/v1/auth/me").expect(200)).body.user;
+    expect(me).toMatchObject({ role: "ADMIN", isSuperAdmin: false, company: { id: company.id, name: "Acme Inc", features: ["chat", "notes"] } });
+    expect((await ada.get("/api/v1/spaces").expect(200)).body.spaces.map((s: { name: string }) => s.name)).toEqual(["General"]);
+
+    // Ada invites a member: they land in Acme. Seats (2) are then full.
+    const nina = (await ada.post("/api/v1/users/invite").send({ email: "nina@acme.io", name: "Nina" }).expect(201)).body.user;
+    expect(await asSystem(() => prisma.user.findUnique({ where: { id: nina.id }, select: { companyId: true } }))).toEqual({ companyId: company.id });
+    expect((await ada.post("/api/v1/users/invite").send({ email: "otto@acme.io", name: "Otto" }).expect(409)).body.error.code).toBe("seat_limit");
+    await owner.agent.patch(`/api/v1/platform/companies/${company.id}`).send({ maxSeats: null }).expect(200);
+    await ada.post("/api/v1/users/invite").send({ email: "otto@acme.io", name: "Otto" }).expect(201);
+
+    const listed = (await owner.agent.get("/api/v1/platform/companies").expect(200)).body.companies;
+    expect(listed.find((c: { id: string }) => c.id === company.id)).toMatchObject({ activeUsers: 1, pendingInvites: 2 });
+    const detail = (await owner.agent.get(`/api/v1/platform/companies/${company.id}`).expect(200)).body;
+    expect(detail.admins).toEqual([{ id: admin.id, name: "Ada", email: "ada@acme.io", pending: false, active: true }]);
+    // The console shows setup and head count only: nothing from inside the company.
+    expect(Object.keys(detail).sort()).toEqual(["admins", "company"]);
+  });
+
+  it("edits the profile and logo", async () => {
+    const owner = await superAdmin();
+    const { id } = (await owner.agent.post("/api/v1/platform/companies").send({ name: "Acme", slug: "acme" }).expect(201)).body.company;
+    const updated = (await owner.agent.patch(`/api/v1/platform/companies/${id}`).send({ name: "Acme Co", color: "#10b981", timezone: "Asia/Jakarta" }).expect(200)).body.company;
+    expect(updated).toMatchObject({ name: "Acme Co", color: "#10b981", timezone: "Asia/Jakarta" });
+    await owner.agent
+      .patch(`/api/v1/platform/companies/${id}`)
+      .send({ features: ["teleport"] })
+      .expect(400);
+
+    const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
+    await owner.agent.put(`/api/v1/platform/companies/${id}/logo`).set("Content-Type", "text/plain").send("nope").expect(415);
+    const withLogo = (await owner.agent.put(`/api/v1/platform/companies/${id}/logo`).set("Content-Type", "image/png").send(png).expect(200)).body.company;
+    expect(withLogo.logoUrl).toMatch(new RegExp(`^/api/v1/company/${id}/logo/[a-f0-9]{24}\\.png$`));
+    const file = await owner.agent.get(withLogo.logoUrl).expect(200);
+    expect(file.headers["content-type"]).toBe("image/png");
+    expect((await owner.agent.delete(`/api/v1/platform/companies/${id}/logo`).expect(200)).body.company.logoUrl).toBeNull();
+    await owner.agent.get(withLogo.logoUrl).expect(404);
+  });
+
+  it("pauses a company: everyone is signed out and can't sign back in, until it's resumed", async () => {
+    const owner = await superAdmin();
+    await prisma.company.create({ data: { id: "acme", name: "Acme", slug: "acme", features: [] } });
+    const ada = await signedIn("ada@acme.io", "ADMIN", "acme");
+
+    await owner.agent.patch(`/api/v1/platform/companies/${TEST_COMPANY}`).send({ status: "SUSPENDED" }).expect(400); // not your own
+    await owner.agent.patch("/api/v1/platform/companies/acme").send({ status: "SUSPENDED" }).expect(200);
+
+    expect((await ada.agent.get("/api/v1/auth/me").expect(403)).body.error.code).toBe("company_suspended"); // existing access token
+    await ada.agent.post("/api/v1/auth/refresh").expect(401);
+    expect((await request(app).post("/api/v1/auth/login").send({ email: "ada@acme.io", password: "password123" }).expect(403)).body.error.code).toBe("company_suspended");
+
+    await owner.agent.patch("/api/v1/platform/companies/acme").send({ status: "ACTIVE" }).expect(200);
+    await request(app).post("/api/v1/auth/login").send({ email: "ada@acme.io", password: "password123" }).expect(200);
+  });
+});
