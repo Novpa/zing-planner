@@ -3,13 +3,14 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Check, ChevronLeft, Copy, ImageUp, Mail, Pause, Play, Trash2, UserPlus } from "lucide-react";
+import { ChevronLeft, ImageUp, KeyRound, Mail, Pause, Play, Trash2, UserPlus } from "lucide-react";
 import { FEATURE_KEYS, FEATURES, type PlatformCompanyDTO } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
-import { useCompanyLogo, useInviteAdmin, usePlatformCompany, useResendInvite, useUpdateCompany } from "@/lib/platform";
+import { useCompanyLogo, useInviteAdmin, usePlatformCompany, useResendInvite, useSendPasswordReset, useUpdateCompany } from "@/lib/platform";
 import { Button, Input, Label, Switch } from "@/components/ui";
 import { SettingsSkeleton } from "@/components/skeletons";
 import { CompanyBadge } from "@/components/platform/company-badge";
+import { CopyLink } from "@/components/platform/copy-link";
 
 function Card({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -20,28 +21,6 @@ function Card({ title, description, children }: { title: string; description?: s
       </div>
       <div className="divide-y divide-border">{children}</div>
     </section>
-  );
-}
-
-function CopyLink({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex items-center gap-2 rounded-lg bg-accent/10 p-3 text-sm">
-      <span className="shrink-0 font-medium">Invite emailed. Link:</span>
-      <code className="min-w-0 flex-1 truncate font-mono text-xs">{url}</code>
-      <Button
-        variant="outline"
-        className="h-7 px-2"
-        aria-label="Copy invite link"
-        onClick={() => {
-          navigator.clipboard.writeText(url);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-      >
-        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-      </Button>
-    </div>
   );
 }
 
@@ -184,7 +163,9 @@ function Admins({ companyId, admins }: { companyId: string; admins: { id: string
   const invite = useInviteAdmin(companyId);
   const resend = useResendInvite(companyId);
   const [form, setForm] = useState({ name: "", email: "" });
-  const link = invite.data?.inviteUrl ?? resend.data?.inviteUrl;
+  const reset = useSendPasswordReset();
+  const sent = invite.data?.inviteUrl ?? resend.data?.inviteUrl;
+  const link = reset.data ? { url: reset.data.url, label: `Reset sent to ${reset.data.name}. Link:` } : sent ? { url: sent, label: "Invite emailed. Link:" } : null;
 
   return (
     <Card title="Admins" description="They manage the company in Orbit and invite its members.">
@@ -198,10 +179,16 @@ function Admins({ companyId, admins }: { companyId: string; admins: { id: string
             </p>
             <p className="truncate text-xs text-muted">{a.email}</p>
           </div>
-          {a.pending && (
-            <Button variant="outline" className="h-8" onClick={() => resend.mutate(a.id)} disabled={resend.isPending}>
+          {a.pending ? (
+            <Button variant="outline" className="h-8" onClick={() => (reset.reset(), resend.mutate(a.id))} disabled={resend.isPending}>
               <Mail className="size-3.5" /> Send new link
             </Button>
+          ) : (
+            a.active && (
+              <Button variant="outline" className="h-8" onClick={() => reset.mutate(a.email)} disabled={reset.isPending}>
+                <KeyRound className="size-3.5" /> Reset password
+              </Button>
+            )
           )}
         </div>
       ))}
@@ -223,10 +210,10 @@ function Admins({ companyId, admins }: { companyId: string; admins: { id: string
         <Button type="submit" disabled={invite.isPending}>
           <UserPlus className="size-4" /> Invite admin
         </Button>
-        {(invite.error ?? resend.error) && <p className="text-sm text-danger sm:col-span-3">{(invite.error ?? resend.error)!.message}</p>}
+        {(invite.error ?? resend.error ?? reset.error) && <p className="text-sm text-danger sm:col-span-3">{(invite.error ?? resend.error ?? reset.error)!.message}</p>}
         {link && (
           <div className="sm:col-span-3">
-            <CopyLink url={link} />
+            <CopyLink url={link.url} label={link.label} />
           </div>
         )}
       </form>

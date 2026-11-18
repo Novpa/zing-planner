@@ -42,6 +42,18 @@ export function inviteEmail({ name, inviteUrl, invitedBy, company }: { name: str
   };
 }
 
+export function passwordResetEmail({ name, resetUrl, sentBy }: { name: string; resetUrl: string; sentBy: string }): EmailContent {
+  return {
+    subject: "Set a new Orbit password",
+    text: `Hi ${name},\n\n${sentBy} sent you a link to choose a new Orbit password (valid for 7 days):\n${resetUrl}\n\nYour current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.\n`,
+    html: layout({
+      heading: "Choose a new password",
+      body: `<p>Hi ${escape(name)}, ${escape(sentBy)} sent you a link to choose a new Orbit password. It's valid for 7 days.</p><p>Your current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.</p>`,
+      cta: { label: "Set a new password", url: resetUrl },
+    }),
+  };
+}
+
 export function reminderEmail({ title, whenText, path }: { title: string; whenText: string; path: string }): EmailContent {
   return {
     subject: `${title} ${whenText}`,

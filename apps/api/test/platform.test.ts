@@ -107,4 +107,27 @@ describe("platform console", () => {
     await owner.agent.patch("/api/v1/platform/companies/acme").send({ status: "ACTIVE" }).expect(200);
     await request(app).post("/api/v1/auth/login").send({ email: "ada@acme.io", password: "password123" }).expect(200);
   });
+
+  it("emails anyone a link to choose a new password (super admin only), signing out the old sessions once it's used", async () => {
+    const owner = await superAdmin();
+    await prisma.company.create({ data: { id: "acme", name: "Acme", slug: "acme", features: [] } });
+    const ada = await signedIn("ada@acme.io", "ADMIN", "acme");
+
+    await ada.agent.post("/api/v1/platform/password-reset").send({ email: "ada@acme.io" }).expect(403); // company admins can't
+    await owner.agent.post("/api/v1/platform/password-reset").send({ email: "nobody@acme.io" }).expect(404);
+
+    const { url, company } = (await owner.agent.post("/api/v1/platform/password-reset").send({ email: "ADA@acme.io" }).expect(200)).body;
+    expect(company).toBe("Acme");
+    expect(testOutbox.at(-1)).toMatchObject({ to: "ada@acme.io", subject: "Set a new Orbit password" });
+    expect(testOutbox.at(-1)!.text).toContain(url);
+
+    // The old password still works until the new one is set.
+    await ada.agent.get("/api/v1/auth/me").expect(200);
+    const token = url.split("/invite/")[1].split("?")[0];
+    await request(app).post("/api/v1/auth/accept-invite").send({ token, password: "brand-new-pass" }).expect(200);
+    await ada.agent.post("/api/v1/auth/refresh").expect(401); // signed out elsewhere
+    await request(app).post("/api/v1/auth/login").send({ email: "ada@acme.io", password: "password123" }).expect(401);
+    await request(app).post("/api/v1/auth/login").send({ email: "ada@acme.io", password: "brand-new-pass" }).expect(200);
+    await request(app).post("/api/v1/auth/accept-invite").send({ token, password: "again-and-again" }).expect(400); // one use
+  });
 });

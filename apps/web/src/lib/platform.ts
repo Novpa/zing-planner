@@ -73,3 +73,10 @@ export function useResendInvite(id: string) {
     mutationFn: (userId: string) => api<{ inviteUrl: string }>(`/platform/companies/${id}/admins/${userId}/resend`, { method: "POST" }),
   });
 }
+
+/** Emails anyone (in any company) a link to choose a new password. */
+export function useSendPasswordReset() {
+  return useMutation({
+    mutationFn: (email: string) => api<{ url: string; name: string; company: string }>("/platform/password-reset", { method: "POST", json: { email } }),
+  });
+}

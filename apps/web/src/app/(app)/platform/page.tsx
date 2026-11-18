@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2, ChevronRight, Plus } from "lucide-react";
+import { Building2, ChevronRight, KeyRound, Plus } from "lucide-react";
 import { FEATURE_KEYS, FEATURES, type Feature } from "@orbit/shared";
-import { useCompanies, useCreateCompany } from "@/lib/platform";
+import { useCompanies, useCreateCompany, useSendPasswordReset } from "@/lib/platform";
 import { Button, EmptyState, Input, Label } from "@/components/ui";
 import { Modal } from "@/components/modal";
 import { PersonRowSkeleton } from "@/components/skeletons";
 import { CompanyBadge } from "@/components/platform/company-badge";
+import { CopyLink } from "@/components/platform/copy-link";
 
 const slugify = (name: string) =>
   name
@@ -90,6 +91,41 @@ function NewCompanyDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Someone forgot their password: email them a link to choose a new one. */
+function PasswordReset() {
+  const send = useSendPasswordReset();
+  const [email, setEmail] = useState("");
+  return (
+    <section className="mt-8 rounded-xl border border-border bg-surface p-5">
+      <h2 className="flex items-center gap-2 font-medium">
+        <KeyRound className="size-4 text-muted" aria-hidden /> Send a password reset
+      </h2>
+      <p className="mb-4 text-sm text-muted">For anyone in any company. Their current password keeps working until they choose a new one.</p>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send.mutate(email.trim(), { onSuccess: () => setEmail("") });
+        }}
+      >
+        <div className="min-w-56 flex-1">
+          <Label htmlFor="reset-email">Their email</Label>
+          <Input id="reset-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <Button type="submit" disabled={send.isPending}>
+          Email reset link
+        </Button>
+      </form>
+      {send.error && <p className="mt-3 text-sm text-danger">{send.error.message}</p>}
+      {send.data && (
+        <div className="mt-4">
+          <CopyLink url={send.data.url} label={`Sent to ${send.data.name} (${send.data.company}). Link:`} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function PlatformPage() {
   const { data: companies, isLoading } = useCompanies();
   const [creating, setCreating] = useState(false);
@@ -134,6 +170,7 @@ export default function PlatformPage() {
           </li>
         ))}
       </ul>
+      <PasswordReset />
       {creating && <NewCompanyDialog onClose={() => setCreating(false)} />}
     </div>
   );

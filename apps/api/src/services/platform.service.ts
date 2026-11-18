@@ -15,7 +15,7 @@ import { prisma } from "../lib/prisma";
 import { disconnectCompany, emitToCompany } from "../lib/realtime";
 import { asCompany, asSystem } from "../lib/tenant";
 import { randomToken, sha256 } from "../lib/tokens";
-import { inviteEmail } from "../emails/templates";
+import { inviteEmail, passwordResetEmail } from "../emails/templates";
 import { forgetCompany, toCompanyDTO } from "./companies.service";
 import { sendEmail } from "./email.service";
 import { inviteToCompany } from "./users.service";
@@ -146,4 +146,28 @@ export async function resendAdminInvite(actorId: string, id: string, userId: str
   const inviteUrl = `${env.webOrigin}/invite/${token}`;
   await sendEmail(admin.email, inviteEmail({ name: admin.name, inviteUrl, invitedBy: actor?.name ?? "Orbit", company: company.name }));
   return { inviteUrl };
+}
+
+/**
+ * Emails someone (in any company) a link to choose a new password. Only the platform owner can do this;
+ * their current password and sessions keep working until the new password is set.
+ */
+export async function sendPasswordReset(actorId: string, email: string) {
+  const user = await asSystem(() => prisma.user.findUnique({ where: { email: email.toLowerCase() } }));
+  if (!user) throw new HttpError(404, "No Orbit account uses this email", "not_found");
+  if (!user.active) throw new HttpError(409, "This account is deactivated. Their company admin can reactivate it first.", "inactive");
+  const company = await findCompany(user.companyId);
+  if (company.status !== "ACTIVE") throw new HttpError(409, `${company.name} is paused: resume it first`, "company_suspended");
+  const token = randomToken();
+  await asSystem(() => prisma.user.update({ where: { id: user.id }, data: { inviteToken: sha256(token), inviteExpiry: new Date(Date.now() + INVITE_TTL_MS) } }));
+  const actor = await asSystem(() => prisma.user.findUnique({ where: { id: actorId }, select: { name: true } }));
+  // Never set up yet: this is just a fresh invite.
+  if (!user.passwordHash) {
+    const inviteUrl = `${env.webOrigin}/invite/${token}`;
+    await sendEmail(user.email, inviteEmail({ name: user.name, inviteUrl, invitedBy: actor?.name ?? "Orbit", company: company.name }));
+    return { url: inviteUrl, name: user.name, company: company.name };
+  }
+  const resetUrl = `${env.webOrigin}/invite/${token}?reset=1`;
+  await sendEmail(user.email, passwordResetEmail({ name: user.name, resetUrl, sentBy: actor?.name ?? "Orbit" }));
+  return { url: resetUrl, name: user.name, company: company.name };
 }

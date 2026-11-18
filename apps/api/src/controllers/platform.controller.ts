@@ -37,6 +37,11 @@ export const inviteAdmin: RequestHandler = async (req, res) => {
   res.status(201).json(await platform.inviteAdmin(getAuth(req).sub, id, parse(inviteCompanyAdminSchema, req.body)));
 };
 
+export const passwordReset: RequestHandler = async (req, res) => {
+  const { email } = parse(z.object({ email: z.string().trim().email() }), req.body);
+  res.json(await platform.sendPasswordReset(getAuth(req).sub, email));
+};
+
 export const resendInvite: RequestHandler = async (req, res) => {
   const { id, userId } = parse(z.object({ id: z.string().min(1), userId: z.string().min(1) }), req.params);
   res.json(await platform.resendAdminInvite(getAuth(req).sub, id, userId));

@@ -89,6 +89,8 @@ export async function acceptInvite({ token, password }: AcceptInviteInput) {
     throw new HttpError(400, "Invite link is invalid or expired", "invalid_invite");
   }
   const passwordHash = await bcrypt.hash(password, 12);
+  // A password reset (they had one already): other devices are signed out with the old password.
+  if (user.passwordHash) await revokeAllSessions(user.id);
   const updated = await asSystem(() =>
     prisma.user.update({
       where: { id: user.id },

@@ -15,3 +15,5 @@ platformRoutes.put("/companies/:id/logo", express.raw({ type: "image/*", limit: 
 platformRoutes.delete("/companies/:id/logo", platform.removeLogo);
 platformRoutes.post("/companies/:id/admins", platform.inviteAdmin);
 platformRoutes.post("/companies/:id/admins/:userId/resend", platform.resendInvite);
+// Anyone in any company: emails them a link to choose a new password.
+platformRoutes.post("/password-reset", platform.passwordReset);
