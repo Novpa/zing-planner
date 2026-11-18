@@ -24,6 +24,7 @@ import { Grid } from "@/components/tables/grid";
 import { ViewToolbar } from "@/components/tables/view-toolbar";
 import { RowPanel } from "@/components/tables/row-panel";
 import { ImportDialog } from "@/components/tables/import-dialog";
+import { Floating } from "@/components/tables/floating";
 import type { Directory } from "@/components/tables/cells";
 
 export default function TablePage() {
@@ -193,6 +194,10 @@ export default function TablePage() {
 
 function ViewTabs({ views, current, onSelect, actions }: { views: ViewDTO[]; current: ViewDTO; onSelect: (v: ViewDTO) => void; actions: ReturnType<typeof useTableActions> }) {
   const [renaming, setRenaming] = useState<string | null>(null);
+  // The tab strip scrolls sideways, which would cut off a menu inside it: the menu is drawn above the page.
+  const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  const menuView = menu && views.find((v) => v.id === menu.id);
+  const closeMenu = () => setMenu(null);
   return (
     <div role="tablist" aria-label="Views" className="mb-3 flex items-center gap-1 overflow-x-auto border-b border-border">
       {views.map((v) => {
@@ -224,35 +229,18 @@ function ViewTabs({ views, current, onSelect, actions }: { views: ViewDTO[]; cur
               </button>
             )}
             {active && renaming !== v.id && (
-              <Popover
-                trigger={({ toggle }) => (
-                  <button onClick={toggle} className="rounded p-1 text-muted hover:text-foreground" aria-label={`${v.name} view options`}>
-                    <MoreHorizontal className="size-3.5" />
-                  </button>
-                )}
-                panelClassName="w-44"
+              <button
+                onClick={(e) => {
+                  const anchor = e.currentTarget;
+                  setMenu((m) => (m?.id === v.id ? null : { id: v.id, anchor }));
+                }}
+                aria-haspopup="menu"
+                aria-expanded={menu?.id === v.id}
+                className="rounded p-1 text-muted hover:text-foreground"
+                aria-label={`${v.name} view options`}
               >
-                {(close) => (
-                  <div role="menu">
-                    <MenuItem icon={Pencil} onClick={() => (setRenaming(v.id), close())}>
-                      Rename
-                    </MenuItem>
-                    <MenuItem
-                      icon={Copy}
-                      onClick={() => {
-                        const id = actions.addView(`${v.name} copy`, v.config);
-                        onSelect({ ...v, id });
-                        close();
-                      }}
-                    >
-                      Duplicate
-                    </MenuItem>
-                    <MenuItem icon={Trash2} danger disabled={views.length <= 1} onClick={() => (actions.deleteView(v.id), onSelect(views.find((x) => x.id !== v.id)!), close())}>
-                      Delete view
-                    </MenuItem>
-                  </div>
-                )}
-              </Popover>
+                <MoreHorizontal className="size-3.5" />
+              </button>
             )}
           </div>
         );
@@ -267,6 +255,33 @@ function ViewTabs({ views, current, onSelect, actions }: { views: ViewDTO[]; cur
       >
         <Plus className="size-3.5" /> View
       </button>
+      {menu && menuView && (
+        <Floating anchor={menu.anchor} onClose={closeMenu} width={176}>
+          <div role="menu">
+            <MenuItem icon={Pencil} onClick={() => (setRenaming(menuView.id), closeMenu())}>
+              Rename
+            </MenuItem>
+            <MenuItem
+              icon={Copy}
+              onClick={() => {
+                const id = actions.addView(`${menuView.name} copy`, menuView.config);
+                onSelect({ ...menuView, id });
+                closeMenu();
+              }}
+            >
+              Duplicate
+            </MenuItem>
+            <MenuItem
+              icon={Trash2}
+              danger
+              disabled={views.length <= 1}
+              onClick={() => (actions.deleteView(menuView.id), onSelect(views.find((x) => x.id !== menuView.id)!), closeMenu())}
+            >
+              Delete view
+            </MenuItem>
+          </div>
+        </Floating>
+      )}
     </div>
   );
 }
