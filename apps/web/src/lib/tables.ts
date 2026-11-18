@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   POSITION_STEP,
   TABLE_BATCH_MAX,
@@ -10,6 +10,7 @@ import {
   type ColumnDTO,
   type CreateColumnInput,
   type CreateTableInput,
+  type HistoryEntryDTO,
   type MeDTO,
   type RowDTO,
   type SpaceDTO,
@@ -34,6 +35,7 @@ export const tableKeys = {
   table: (id: string) => ["table", id] as const,
   search: (q: string) => ["tables", "search", q] as const,
   archived: ["tables", "archived"] as const,
+  history: (id: string, filter: { rowId?: string; userId?: string }) => ["table-history", id, filter] as const,
 };
 
 /** Tables being created right now: their page waits for them instead of saying "not found". */
@@ -171,6 +173,7 @@ export function useTableActions(tableId: string, onError: (message: string) => v
       try {
         const result = await request();
         if (apply) set(apply(result));
+        void qc.invalidateQueries({ queryKey: ["table-history", tableId] }); // only refetched if it's on screen
         return result;
       } catch (err) {
         onError(err instanceof Error ? err.message : "Couldn't save that change");
@@ -330,6 +333,7 @@ export function useTableLive(tableId: string, meId: string | undefined, enabled:
       // Our own edits are already on screen (and their replies applied); echoes could briefly undo a newer edit.
       if (id !== tableId || by === meId) return;
       qc.setQueryData<TableDTO>(key, (t) => (t ? applyChange(t, change) : t));
+      void qc.invalidateQueries({ queryKey: ["table-history", tableId] });
     };
     const onConnect = () => {
       join();
@@ -370,3 +374,35 @@ export function useDeleteTable() {
 
 /** For places outside the page that need to drop a table's cache (e.g. after archiving). */
 export const forgetTable = (qc: QueryClient, id: string) => qc.removeQueries({ queryKey: tableKeys.table(id) });
+
+type HistoryPage = { entries: HistoryEntryDTO[]; hasMore: boolean };
+
+/** Who changed what, newest first (one row, one person, or the whole table), loaded 50 at a time. */
+export function useTableHistory(tableId: string, filter: { rowId?: string; userId?: string }) {
+  return useInfiniteQuery({
+    queryKey: tableKeys.history(tableId, filter),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const q = new URLSearchParams({
+        limit: "50",
+        ...(filter.rowId && { rowId: filter.rowId }),
+        ...(filter.userId && { userId: filter.userId }),
+        ...(pageParam && { before: pageParam }),
+      });
+      return api<HistoryPage>(`/tables/${tableId}/history?${q}`);
+    },
+    getNextPageParam: (last) => (last.hasMore ? last.entries.at(-1)?.at : undefined),
+  });
+}
+
+/** Undo a cell change, or bring back deleted rows or a deleted column. */
+export function useRestoreChange(tableId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (changeId: string) => api(`/tables/history/${changeId}/restore`, { method: "POST" }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: tableKeys.table(tableId) });
+      qc.invalidateQueries({ queryKey: ["table-history", tableId] });
+    },
+  });
+}

@@ -8,12 +8,15 @@ import { parseDate, parseNumber } from "@/lib/table-csv";
 import type { useTableActions } from "@/lib/tables";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 import { Button } from "@/components/ui";
+import { cn } from "@/lib/cn";
+import { HistoryList } from "./history";
 import { CellView, Picker, PICKER_TYPES, TYPE_ICONS, type Directory } from "./cells";
 
 type Actions = ReturnType<typeof useTableActions>;
 
 /** One row with room for every field (long text, many tags), opened from the grid or a link (?row=). */
 export function RowPanel({
+  tableId,
   row,
   columns,
   people,
@@ -22,6 +25,7 @@ export function RowPanel({
   onStep,
   position,
 }: {
+  tableId: string;
   row: RowDTO;
   columns: ColumnDTO[];
   people: Directory;
@@ -33,6 +37,7 @@ export function RowPanel({
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, onClose);
   const [copied, setCopied] = useState(false);
+  const [tab, setTab] = useState<"fields" | "history">("fields");
   const [title, ...rest] = columns;
   const by = row.createdById ? people.get(row.createdById)?.name : null;
 
@@ -69,17 +74,36 @@ export function RowPanel({
           </Button>
         </div>
 
+        <div role="tablist" aria-label="Row" className="flex gap-1 border-b border-border px-4">
+          {(["fields", "history"] as const).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={cn("-mb-px border-b-2 px-2 py-2 text-sm", tab === t ? "border-accent font-medium text-foreground" : "border-transparent text-muted hover:text-foreground")}
+            >
+              {t === "fields" ? "Fields" : "History"}
+            </button>
+          ))}
+        </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">
-          {title && <Field key={`${row.id}:${title.id}`} col={title} row={row} people={people} actions={actions} big />}
-          <div className="mt-4 space-y-3">
-            {rest.map((col) => (
-              <Field key={`${row.id}:${col.id}`} col={col} row={row} people={people} actions={actions} />
-            ))}
-          </div>
-          <p className="mt-6 text-xs text-muted">
-            Added {new Date(row.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
-            {by && ` by ${by}`} · edited {new Date(row.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
-          </p>
+          {tab === "history" ? (
+            <HistoryList tableId={tableId} people={people} rowId={row.id} row={row} />
+          ) : (
+            <>
+              {title && <Field key={`${row.id}:${title.id}`} col={title} row={row} people={people} actions={actions} big />}
+              <div className="mt-4 space-y-3">
+                {rest.map((col) => (
+                  <Field key={`${row.id}:${col.id}`} col={col} row={row} people={people} actions={actions} />
+                ))}
+              </div>
+              <p className="mt-6 text-xs text-muted">
+                Added {new Date(row.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                {by && ` by ${by}`} · edited {new Date(row.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+              </p>
+            </>
+          )}
         </div>
       </div>
     </div>

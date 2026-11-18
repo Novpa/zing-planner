@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, History, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { tableName, type ViewConfig, type ViewDTO } from "@orbit/shared";
 import { ApiError } from "@/lib/api";
 import { useMe } from "@/lib/auth";
@@ -25,6 +25,7 @@ import { ViewToolbar } from "@/components/tables/view-toolbar";
 import { RowPanel } from "@/components/tables/row-panel";
 import { ImportDialog } from "@/components/tables/import-dialog";
 import { Floating } from "@/components/tables/floating";
+import { ActivityPanel } from "@/components/tables/history";
 import type { Directory } from "@/components/tables/cells";
 
 export default function TablePage() {
@@ -45,6 +46,7 @@ export default function TablePage() {
   const [rowParam, setRowParam] = useUrlState<string>("row", "");
   const [search, setSearch] = useState("");
   const [importing, setImporting] = useState(false);
+  const [activity, setActivity] = useState(false);
 
   const people: Directory = useMemo(() => new Map((users ?? []).map((u) => [u.id, { name: u.name, email: u.email, avatarColor: u.avatarColor }])), [users]);
   const view = table?.views.find((v) => v.id === viewParam) ?? table?.views[0];
@@ -129,6 +131,9 @@ export default function TablePage() {
           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           className="min-w-0 flex-1 rounded-lg bg-transparent px-1 text-2xl font-semibold outline-none placeholder:text-muted/60 focus:bg-foreground/5"
         />
+        <Button variant="ghost" className="h-8 shrink-0 px-2 text-sm text-muted" onClick={() => setActivity(true)}>
+          <History className="size-4" /> <span className="hidden sm:inline">Activity</span>
+        </Button>
         <span className="shrink-0 text-sm text-muted">
           {rows.length === table.rows.length ? `${table.rows.length.toLocaleString()} rows` : `${rows.length.toLocaleString()} of ${table.rows.length.toLocaleString()} rows`}
         </span>
@@ -172,6 +177,7 @@ export default function TablePage() {
 
       {openRow && (
         <RowPanel
+          tableId={table.id}
           row={openRow}
           columns={table.columns}
           people={people}
@@ -181,6 +187,7 @@ export default function TablePage() {
           onClose={() => setRowParam("")}
         />
       )}
+      {activity && <ActivityPanel tableId={table.id} people={people} onClose={() => setActivity(false)} />}
       {importing && (
         <ImportDialog
           target={{ kind: "append", table, actions }}

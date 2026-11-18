@@ -266,4 +266,104 @@ describe("tables", () => {
     await admin.agent.post(`/api/v1/tables/${table.id}/archive`).expect(204);
     await admin.agent.delete(`/api/v1/spaces/${spaceId}`).expect(204);
   });
+
+  describe("history", () => {
+    type Entry = { id: string; kind: string; userId: string; rowId: string | null; meta: Record<string, unknown>; canRestore: boolean };
+    const historyOf = async (agent: Agent, tableId: string, q = "") => (await agent.get(`/api/v1/tables/${tableId}/history${q}`).expect(200)).body.entries as Entry[];
+
+    it("records who changed which cell, merging quick edits by the same person", async () => {
+      const ada = await signedIn("ada@x.io");
+      const bo = await signedIn("bo@x.io");
+      const table = await newTable(ada.agent, { spaceId: await newSpace(ada.agent), name: "Vendors" });
+      const [name] = table.columns;
+      const row = table.rows[0].id;
+      const set = (who: typeof ada, value: string | null) =>
+        who.agent
+          .patch(`/api/v1/tables/rows/${row}`)
+          .send({ values: { [name.id]: value } })
+          .expect(200);
+
+      await set(ada, "A");
+      await set(ada, "Ac");
+      await set(ada, "Acme"); // typing on: still one entry, "" → "Acme"
+      let entries = await historyOf(ada.agent, table.id, `?rowId=${row}`);
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({ kind: "cell", userId: ada.user.id, meta: { columnName: "Name", beforeText: "", afterText: "Acme" }, canRestore: true });
+
+      await set(bo, "Acme Inc"); // someone else: a new entry
+      await set(ada, "Acme Ltd"); // and Ada again after Bo: new too
+      entries = await historyOf(ada.agent, table.id, `?rowId=${row}`);
+      expect(entries.map((e) => [e.userId, e.meta.beforeText, e.meta.afterText])).toEqual([
+        [ada.user.id, "Acme Inc", "Acme Ltd"],
+        [bo.user.id, "Acme", "Acme Inc"],
+        [ada.user.id, "", "Acme"],
+      ]);
+      // Filtered by person.
+      expect((await historyOf(ada.agent, table.id, `?userId=${bo.user.id}`)).map((e) => e.meta.afterText)).toEqual(["Acme Inc"]);
+
+      // Undo Bo's change: the value goes back to what was there before it.
+      const restored = (await ada.agent.post(`/api/v1/tables/history/${entries[1].id}/restore`).expect(200)).body.rows[0];
+      expect(restored.values[name.id]).toBe("Acme");
+      expect((await historyOf(ada.agent, table.id, `?rowId=${row}`))[0].meta).toMatchObject({ beforeText: "Acme Ltd", afterText: "Acme", restored: true });
+
+      // Typing something and back again leaves no trace.
+      await set(bo, "Oops");
+      await set(bo, "Acme");
+      expect(await historyOf(ada.agent, table.id, `?rowId=${row}`)).toHaveLength(4);
+    });
+
+    it("brings back deleted rows and deleted columns with their values", async () => {
+      const { agent } = await signedIn("u@x.io");
+      const table = await newTable(agent, {
+        spaceId: await newSpace(agent),
+        columns: [
+          { name: "Item", type: "text" },
+          { name: "Qty", type: "number" },
+        ],
+      });
+      const [item, qty] = table.columns;
+      const rows = (
+        await agent
+          .post(`/api/v1/tables/${table.id}/rows`)
+          .send({ rows: [{ values: { [item.id]: "Pen", [qty.id]: 3 } }, { values: { [item.id]: "Ink", [qty.id]: 9 } }] })
+          .expect(201)
+      ).body.rows;
+
+      await agent
+        .post(`/api/v1/tables/${table.id}/rows/delete`)
+        .send({ ids: rows.map((r: Row) => r.id) })
+        .expect(200);
+      let entries = await historyOf(agent, table.id);
+      expect(entries[0]).toMatchObject({ kind: "rows:delete", meta: { count: 2, rowLabels: ["Pen", "Ink"] }, canRestore: true });
+      expect(entries[1]).toMatchObject({ kind: "rows:create", meta: { count: 2 } });
+      await agent.post(`/api/v1/tables/history/${entries[0].id}/restore`).expect(200);
+      expect((await agent.get(`/api/v1/tables/${table.id}`).expect(200)).body.table.rows.map((r: Row) => r.values[item.id])).toEqual(["Pen", "Ink"]);
+      await agent.post(`/api/v1/tables/history/${entries[0].id}/restore`).expect(409); // already back
+
+      await agent.delete(`/api/v1/tables/columns/${qty.id}`).expect(204);
+      entries = await historyOf(agent, table.id);
+      expect(entries[0]).toMatchObject({ kind: "column:delete", meta: { columnName: "Qty", count: 2 }, canRestore: true });
+      await agent.post(`/api/v1/tables/history/${entries[0].id}/restore`).expect(200);
+      const back = (await agent.get(`/api/v1/tables/${table.id}`).expect(200)).body.table;
+      expect(back.columns.map((c: Column) => c.name)).toEqual(["Item", "Qty"]);
+      expect(back.rows.map((r: Row) => r.values[qty.id])).toEqual([3, 9]);
+
+      // Column edits are described in words.
+      await agent.patch(`/api/v1/tables/columns/${item.id}`).send({ name: "Product", type: "select" }).expect(200);
+      expect((await historyOf(agent, table.id))[0]).toMatchObject({ kind: "column:update", meta: { columnName: "Product", changes: ["renamed from “Item”", "Text → Select"] } });
+    });
+
+    it("is as private as the table", async () => {
+      const alice = await signedIn("alice@x.io");
+      const bob = await signedIn("bob@x.io");
+      const table = await newTable(alice.agent, { spaceId: await newSpace(alice.agent, { name: "Secret", isPrivate: true, memberIds: [] }) });
+      await alice.agent
+        .patch(`/api/v1/tables/rows/${table.rows[0].id}`)
+        .send({ values: { [table.columns[0].id]: "Salary" } })
+        .expect(200);
+      const [entry] = await historyOf(alice.agent, table.id);
+      await bob.agent.get(`/api/v1/tables/${table.id}/history`).expect(404);
+      await bob.agent.post(`/api/v1/tables/history/${entry.id}/restore`).expect(404);
+    });
+  });
 });

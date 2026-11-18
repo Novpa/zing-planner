@@ -36,6 +36,7 @@ export const SCOPED_MODELS = new Set([
   "DataColumn",
   "DataRow",
   "DataView",
+  "DataChange",
 ]);
 
 export function tenantContext(): TenantContext | undefined {

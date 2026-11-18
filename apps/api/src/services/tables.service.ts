@@ -1,9 +1,11 @@
 import type { DataColumn, DataRow, Prisma } from "@prisma/client";
 import {
   emptyViewConfig,
+  COLUMN_TYPES,
   POSITION_STEP,
   TABLE_MAX_COLUMNS,
   TABLE_MAX_ROWS,
+  type CellValue,
   type CellValues,
   type ColumnType,
   type CreateColumnInput,
@@ -25,6 +27,7 @@ import type { AccessClaims } from "../lib/tokens";
 import { compact, convertValue, invalidValue, rowText, type Col, type Person } from "../lib/table-values";
 import { tableSummarySelect, toColumnDTO, toRowDTO, toTableDTO, toTableSummaryDTO, toViewDTO } from "../mappers/table.mapper";
 import { resolveListPlace, visibleSpaceWhere } from "./spaces.service";
+import * as history from "./table-history.service";
 
 /**
  * Tables (custom databases) inside spaces. Whoever can see the space can see and edit its tables,
@@ -54,7 +57,7 @@ const treeChanged = () => broadcast("tables:changed");
 
 const touch = (auth: AccessClaims, tableId: string) => prisma.dataTable.update({ where: { id: tableId }, data: { updatedById: auth.sub } });
 
-const asCol = (c: DataColumn): Col => toColumnDTO(c);
+const asCol = (c: DataColumn) => toColumnDTO(c);
 
 async function people(): Promise<Map<string, Person>> {
   const users = await prisma.user.findMany({ where: { active: true }, select: { id: true, name: true, email: true } });
@@ -208,9 +211,41 @@ export async function createColumn(auth: AccessClaims, tableId: string, input: C
     },
   });
   await touch(auth, tableId);
+  await history.record(prisma, tableId, auth.sub, "column:create", { columnId: column.id, meta: { columnName: column.name, columnType: input.type } });
   const dto = toColumnDTO(column);
   changed(auth, tableId, { type: "column", column: dto });
   return dto;
+}
+
+/** A deleted column back from history, with the values it had (in rows that still exist). */
+export async function restoreColumn(
+  auth: AccessClaims,
+  tableId: string,
+  snap: { id: string; name: string; type: ColumnType; options: object; width: number; position: number },
+  values: Record<string, CellValue>,
+) {
+  await findVisibleTable(auth, tableId);
+  if ((await prisma.dataColumn.count({ where: { tableId } })) >= TABLE_MAX_COLUMNS)
+    throw new HttpError(400, `Tables can have up to ${TABLE_MAX_COLUMNS} columns`, "too_many_columns");
+  const column = await prisma.dataColumn.create({
+    data: { id: snap.id, tableId, name: snap.name, type: snap.type, options: snap.options as Prisma.InputJsonValue, width: snap.width, position: snap.position },
+  });
+  const rows = await prisma.dataRow.findMany({ where: { tableId, id: { in: Object.keys(values) } } });
+  const columns = (await prisma.dataColumn.findMany({ where: { tableId } })).map(asCol);
+  const directory = await people();
+  const rewritten = await writeRows(
+    rows.map((r) => {
+      const merged = compact({ ...((r.values ?? {}) as CellValues), [column.id]: values[r.id] });
+      return { id: r.id, values: merged, text: rowText(columns, merged, directory) };
+    }),
+    auth.sub,
+  );
+  await touch(auth, tableId);
+  await history.record(prisma, tableId, auth.sub, "column:create", { columnId: column.id, meta: { columnName: column.name, columnType: snap.type, restored: true } });
+  const dto = toColumnDTO(column);
+  const rowDtos = rewritten.map(toRowDTO);
+  changed(auth, tableId, { type: "column", column: dto, rows: rowDtos });
+  return { column: dto, rows: rowDtos };
 }
 
 /** Rename, resize, move, edit options, or change type (values are converted as well as they can be). */
@@ -254,6 +289,17 @@ export async function updateColumn(auth: AccessClaims, id: string, input: Update
     },
   });
   await touch(auth, before.tableId);
+  const words = [
+    ...(input.name !== undefined && input.name !== before.name ? [`renamed from “${before.name}”`] : []),
+    ...(typeChanged ? [`${COLUMN_TYPES[from.type].label} → ${COLUMN_TYPES[to.type].label}`] : []),
+    ...(input.options && JSON.stringify(input.options) !== JSON.stringify(from.options) ? [from.type === "number" ? "number format changed" : "options changed"] : []),
+  ];
+  if (words.length) {
+    await history.record(prisma, before.tableId, auth.sub, "column:update", {
+      columnId: id,
+      meta: { columnName: column.name, columnType: to.type, changes: words, count: rewritten.length },
+    });
+  }
   const dto = toColumnDTO(column);
   const rows = rewritten.map(toRowDTO);
   changed(auth, before.tableId, { type: "column", column: dto, ...(rows.length && { rows }) });
@@ -264,6 +310,17 @@ export async function deleteColumn(auth: AccessClaims, id: string) {
   const column = await findColumn(auth, id);
   if ((await prisma.dataColumn.count({ where: { tableId: column.tableId } })) <= 1) throw new HttpError(400, "A table needs at least one column", "last_column");
   const companyId = currentCompanyId();
+  // Kept in history with every value it held, so it can be brought back.
+  const held = Object.fromEntries(
+    (await prisma.dataRow.findMany({ where: { tableId: column.tableId }, select: { id: true, values: true } }))
+      .map((r) => [r.id, ((r.values ?? {}) as CellValues)[id]] as const)
+      .filter(([, v]) => v !== undefined),
+  );
+  await history.record(prisma, column.tableId, auth.sub, "column:delete", {
+    columnId: id,
+    before: { column: { id, name: column.name, type: column.type, options: column.options, width: column.width, position: column.position }, values: held },
+    meta: { columnName: column.name, columnType: column.type as ColumnType, count: Object.keys(held).length },
+  });
   await prisma.$transaction([
     prisma.dataColumn.delete({ where: { id } }),
     // Raw SQL isn't company-scoped automatically: the condition is spelled out.
@@ -301,7 +358,7 @@ async function writeRows(rows: { id: string; values: CellValues; text: string }[
   return prisma.dataRow.findMany({ where: { id: { in: ids } }, orderBy: { position: "asc" } });
 }
 
-export async function createRows(auth: AccessClaims, tableId: string, input: CreateRowsInput) {
+export async function createRows(auth: AccessClaims, tableId: string, input: CreateRowsInput, opts: { restored?: boolean } = {}) {
   await findVisibleTable(auth, tableId);
   const count = await prisma.dataRow.count({ where: { tableId } });
   if (count + input.rows.length > TABLE_MAX_ROWS) throw new HttpError(400, `Tables can have up to ${TABLE_MAX_ROWS.toLocaleString("en")} rows`, "too_many_rows");
@@ -327,13 +384,25 @@ export async function createRows(auth: AccessClaims, tableId: string, input: Cre
   });
   const created = await prisma.dataRow.createManyAndReturn({ data });
   await touch(auth, tableId);
+  await history.record(prisma, tableId, auth.sub, "rows:create", {
+    ...(created.length === 1 && { rowId: created[0].id }),
+    meta: {
+      count: created.length,
+      rowLabels: history.rowLabels(
+        columns,
+        created.map((r) => ({ values: r.values as CellValues })),
+        directory,
+      ),
+      ...(opts.restored && { restored: true }),
+    },
+  });
   const rows = created.sort((a, b) => a.position - b.position).map(toRowDTO);
   changed(auth, tableId, { type: "rows", rows });
   return rows;
 }
 
 /** Only the cells sent change (locked while merging), so two people editing one row don't undo each other. */
-export async function updateRow(auth: AccessClaims, id: string, input: UpdateRowInput) {
+export async function updateRow(auth: AccessClaims, id: string, input: UpdateRowInput, opts: { restored?: boolean } = {}) {
   const existing = await prisma.dataRow.findUnique({ where: { id }, select: { tableId: true } });
   if (!existing) throw notFound("Row");
   await findVisibleTable(auth, existing.tableId);
@@ -344,6 +413,17 @@ export async function updateRow(auth: AccessClaims, id: string, input: UpdateRow
     const [locked] = await tx.$queryRaw<{ values: CellValues }[]>`SELECT "values" FROM "DataRow" WHERE id = ${id} AND "companyId" = ${companyId} FOR UPDATE`;
     if (!locked) throw notFound("Row");
     const values = compact({ ...locked.values, ...(input.values ?? {}) });
+    const touched = Object.keys(input.values ?? {});
+    await history.recordCells(tx, {
+      userId: auth.sub,
+      tableId: existing.tableId,
+      rowId: id,
+      columns,
+      people: directory,
+      before: Object.fromEntries(touched.map((k) => [k, locked.values[k] ?? null])),
+      after: Object.fromEntries(touched.map((k) => [k, values[k] ?? null])),
+      restored: opts.restored,
+    });
     return tx.dataRow.update({
       where: { id },
       data: {
@@ -361,9 +441,24 @@ export async function updateRow(auth: AccessClaims, id: string, input: UpdateRow
 
 export async function deleteRows(auth: AccessClaims, tableId: string, ids: string[]) {
   await findVisibleTable(auth, tableId);
+  const doomed = await prisma.dataRow.findMany({ where: { tableId, id: { in: ids } }, orderBy: { position: "asc" } });
   const { count } = await prisma.dataRow.deleteMany({ where: { tableId, id: { in: ids } } });
   if (count) {
     await touch(auth, tableId);
+    // The whole rows go into history, so they can be brought back.
+    const columns = (await prisma.dataColumn.findMany({ where: { tableId } })).map(asCol);
+    await history.record(prisma, tableId, auth.sub, "rows:delete", {
+      ...(doomed.length === 1 && { rowId: doomed[0].id }),
+      before: { rows: doomed.map((r) => ({ id: r.id, position: r.position, values: r.values })) },
+      meta: {
+        count: doomed.length,
+        rowLabels: history.rowLabels(
+          columns,
+          doomed.map((r) => ({ values: r.values as CellValues })),
+          await people(),
+        ),
+      },
+    });
     changed(auth, tableId, { type: "rows:deleted", ids });
   }
   return count;

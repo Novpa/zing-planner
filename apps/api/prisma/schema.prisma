@@ -77,6 +77,7 @@ model Company {
   dataColumns   DataColumn[]
   dataRows      DataRow[]
   dataViews     DataView[]
+  dataChanges   DataChange[]
 }
 
 model User {
@@ -637,6 +638,7 @@ model DataTable {
   columns DataColumn[]
   rows    DataRow[]
   views   DataView[]
+  changes DataChange[]
 
   @@index([spaceId, folderId])
 }
@@ -696,4 +698,30 @@ model DataView {
   table DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
 
   @@index([tableId])
+}
+
+/// One change to a table, for its history: who did what, and what was there before (kept forever).
+model DataChange {
+  id        String   @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId String   @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tableId   String
+  rowId     String?
+  columnId  String?
+  /// cell | rows:create | rows:delete | column:create | column:update | column:delete | restore
+  kind      String
+  userId    String?
+  /// What it was / became: a cell value, or a snapshot of deleted rows or a deleted column
+  before    Json?
+  after     Json?
+  /// Readable labels taken at the time (column name, values as text…), so history reads right after renames
+  meta      Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  table DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId, updatedAt])
+  @@index([tableId, rowId, updatedAt])
 }

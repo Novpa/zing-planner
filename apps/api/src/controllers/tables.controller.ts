@@ -6,6 +6,7 @@ import {
   createTableSchema,
   createViewSchema,
   deleteRowsSchema,
+  historyQuerySchema,
   searchTablesQuerySchema,
   updateColumnSchema,
   updateRowSchema,
@@ -15,6 +16,7 @@ import {
 import { idParams, parse } from "../lib/http";
 import { getAuth } from "../middleware/auth";
 import * as tables from "../services/tables.service";
+import * as history from "../services/table-history.service";
 
 const id = (req: Parameters<RequestHandler>[0]) => parse(idParams, req.params).id;
 
@@ -90,4 +92,12 @@ export const updateView: RequestHandler = async (req, res) => {
 export const deleteView: RequestHandler = async (req, res) => {
   await tables.deleteView(getAuth(req), id(req));
   res.status(204).end();
+};
+
+export const listHistory: RequestHandler = async (req, res) => {
+  res.json(await history.list(getAuth(req), id(req), parse(historyQuerySchema, req.query)));
+};
+
+export const restoreChange: RequestHandler = async (req, res) => {
+  res.json(await history.restore(getAuth(req), id(req)));
 };

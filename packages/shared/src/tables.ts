@@ -225,3 +225,44 @@ export type TableChange =
   | { type: "table"; table: TableSummaryDTO };
 
 export const tableName = (t: Pick<TableSummaryDTO, "name">) => t.name.trim() || "Untitled table";
+
+// ---------- History
+
+export type HistoryKind = "cell" | "rows:create" | "rows:delete" | "column:create" | "column:update" | "column:delete";
+
+/** Labels saved with each change, so history still reads right after renames or deletions. */
+export interface HistoryMeta {
+  columnName?: string;
+  columnType?: ColumnType;
+  beforeText?: string;
+  afterText?: string;
+  /** The row's first cell, as it was. */
+  rowLabel?: string;
+  count?: number;
+  rowLabels?: string[];
+  /** Column edits in words ("renamed from Price", "Text → Number"). */
+  changes?: string[];
+  /** This change put back an earlier one. */
+  restored?: boolean;
+}
+
+export interface HistoryEntryDTO {
+  id: string;
+  kind: HistoryKind;
+  rowId: string | null;
+  columnId: string | null;
+  userId: string | null;
+  /** When it last changed (quick edits to one cell are merged into one entry). */
+  at: string;
+  meta: HistoryMeta;
+  /** Whether "Undo this change" / "Restore" can still be done. */
+  canRestore: boolean;
+}
+
+export const historyQuerySchema = z.object({
+  rowId: z.string().min(1).optional(),
+  userId: z.string().min(1).optional(),
+  /** Older than this entry's time (pagination). */
+  before: z.string().datetime().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});

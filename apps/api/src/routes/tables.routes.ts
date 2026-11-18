@@ -23,3 +23,6 @@ tablesRoutes.post("/:id/rows/delete", tables.deleteRows);
 tablesRoutes.post("/:id/views", tables.createView);
 tablesRoutes.patch("/views/:id", tables.updateView);
 tablesRoutes.delete("/views/:id", tables.deleteView);
+// Who changed what (kept forever); anyone who can edit the table can undo a change.
+tablesRoutes.get("/:id/history", tables.listHistory);
+tablesRoutes.post("/history/:id/restore", tables.restoreChange);
