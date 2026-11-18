@@ -65,6 +65,19 @@ export async function inviteToCompany(companyId: string, invitedBy: string, { em
   return { user, inviteUrl };
 }
 
+/** People an admin deactivated (newest first), so they can be brought back. */
+export function listDeactivated() {
+  return prisma.user.findMany({ where: { active: false }, orderBy: { updatedAt: "desc" } });
+}
+
+/** Brings a deactivated person back (they sign in with their old password); needs a free seat. */
+export async function reactivate(targetId: string) {
+  const user = await findUserOrThrow(targetId);
+  if (user.active) return user;
+  await assertSeatAvailable(await activeCompany(currentCompanyId()));
+  return prisma.user.update({ where: { id: targetId }, data: { active: true } });
+}
+
 async function findUserOrThrow(id: string) {
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user) throw notFound("User");

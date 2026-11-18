@@ -1,7 +1,8 @@
 import { prisma } from "../src/lib/prisma";
 import { beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { app, createUser, resetDb } from "./helpers";
+import { app, createUser, resetDb, signedIn, TEST_COMPANY } from "./helpers";
+import { forgetCompany } from "../src/services/companies.service";
 
 function refreshCookie(res: request.Response) {
   const cookies = res.headers["set-cookie"] as unknown as string[];
@@ -80,5 +81,20 @@ describe("auth", () => {
     await agent.delete(`/api/v1/users/${admin.id}`).expect(400);
     await agent.delete(`/api/v1/users/${user.id}`).expect(204);
     await request(app).post("/api/v1/auth/login").send({ email: "u@x.io", password: "password123" }).expect(401);
+
+    // Admins see who's deactivated and can bring them back (old password works again); others can't.
+    expect((await agent.get("/api/v1/users/deactivated").expect(200)).body.users.map((u: { id: string }) => u.id)).toEqual([user.id]);
+    const member = await signedIn("m@x.io");
+    await member.agent.get("/api/v1/users/deactivated").expect(403);
+    await member.agent.post(`/api/v1/users/${user.id}/reactivate`).expect(403);
+    await agent.post(`/api/v1/users/${user.id}/reactivate`).expect(200);
+    expect((await agent.get("/api/v1/users/deactivated").expect(200)).body.users).toEqual([]);
+    await request(app).post("/api/v1/auth/login").send({ email: "u@x.io", password: "password123" }).expect(200);
+
+    // Only with a free seat.
+    await agent.delete(`/api/v1/users/${user.id}`).expect(204);
+    await prisma.company.update({ where: { id: TEST_COMPANY }, data: { maxSeats: 2 } });
+    forgetCompany(TEST_COMPANY);
+    expect((await agent.post(`/api/v1/users/${user.id}/reactivate`).expect(409)).body.error.code).toBe("seat_limit");
   });
 });

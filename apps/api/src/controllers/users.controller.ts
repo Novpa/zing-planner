@@ -30,6 +30,15 @@ export const changeRole: RequestHandler = async (req, res) => {
   res.json({ user: toPublicUser(user) });
 };
 
+export const deactivated: RequestHandler = async (_req, res) => {
+  res.json({ users: (await usersService.listDeactivated()).map(toPublicUser) });
+};
+
+export const reactivate: RequestHandler = async (req, res) => {
+  const { id } = parse(idParams, req.params);
+  res.json({ user: toPublicUser(await usersService.reactivate(id)) });
+};
+
 export const deactivate: RequestHandler = async (req, res) => {
   const { id } = parse(idParams, req.params);
   await usersService.deactivate(getAuth(req).sub, id);

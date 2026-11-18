@@ -10,3 +10,5 @@ usersRoutes.patch("/me", users.updateMe);
 usersRoutes.post("/invite", requireRole("ADMIN"), users.invite);
 usersRoutes.patch("/:id/role", requireRole("ADMIN"), users.changeRole);
 usersRoutes.delete("/:id", requireRole("ADMIN"), users.deactivate);
+usersRoutes.get("/deactivated", requireRole("ADMIN"), users.deactivated);
+usersRoutes.post("/:id/reactivate", requireRole("ADMIN"), users.reactivate);

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, UserMinus, UserPlus } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Copy, UserCheck, UserMinus, UserPlus } from "lucide-react";
 import { ROLES, type InviteUserInput, type PublicUser, type Role } from "@orbit/shared";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
@@ -90,6 +90,42 @@ function RoleSelect({ id, value, onChange, disabled }: { id?: string; value: Rol
   );
 }
 
+/** People an admin deactivated: they can't sign in until reactivated (with their old password). */
+function Deactivated() {
+  const qc = useQueryClient();
+  const { data: users } = useQuery({
+    queryKey: ["users", "deactivated"],
+    queryFn: () => api<{ users: PublicUser[] }>("/users/deactivated").then((r) => r.users),
+  });
+  const reactivate = useMutation({
+    mutationFn: (id: string) => api(`/users/${id}/reactivate`, { method: "POST" }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+  if (!users?.length) return null;
+
+  return (
+    <section className="mt-8">
+      <h2 className="mb-1 font-medium">Deactivated</h2>
+      <p className="mb-3 text-sm text-muted">They can&apos;t sign in. Reactivated, they sign in with their old password again.</p>
+      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+        {users.map((u) => (
+          <div key={u.id} className="flex items-center gap-3 px-4 py-3 opacity-80">
+            <Avatar name={u.name} color={u.avatarColor} size={34} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{u.name}</p>
+              <p className="truncate text-xs text-muted">{u.email}</p>
+            </div>
+            <Button variant="outline" className="h-8" onClick={() => reactivate.mutate(u.id)} disabled={reactivate.isPending && reactivate.variables === u.id}>
+              <UserCheck className="size-3.5" /> Reactivate
+            </Button>
+          </div>
+        ))}
+      </div>
+      {reactivate.error && <p className="mt-3 text-sm text-danger">{reactivate.error.message}</p>}
+    </section>
+  );
+}
+
 export default function TeamPage() {
   const qc = useQueryClient();
   const { data: me } = useMe();
@@ -136,7 +172,7 @@ export default function TeamPage() {
                 variant="ghost"
                 className="px-2 text-muted hover:text-danger"
                 aria-label={`Deactivate ${u.name}`}
-                onClick={() => confirm(`Deactivate ${u.name}? They will be signed out immediately.`) && deactivate.mutate(u.id)}
+                onClick={() => confirm(`Deactivate ${u.name}? They will be signed out immediately. You can reactivate them later.`) && deactivate.mutate(u.id)}
               >
                 <UserMinus className="size-4" />
               </Button>
@@ -144,6 +180,7 @@ export default function TeamPage() {
           </div>
         ))}
       </div>
+      {isAdmin && <Deactivated />}
     </div>
   );
 }
