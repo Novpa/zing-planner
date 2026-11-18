@@ -260,15 +260,21 @@ function Description({ text }: { text: string }) {
 function TaskCard({ event, onClose, readOnly }: { event: EventDTO; onClose: () => void; readOnly: boolean }) {
   const updateTask = useUpdateTask();
   const { openTask } = useOpenTask();
+  // The dialog holds the block as it was when clicked, so the checkbox keeps its own state and flips at once.
+  const [status, setStatus] = useState(event.task?.status);
   const task = event.task;
-  if (!task) return null;
+  if (!task || !status) return null;
+  const toggle = () => {
+    const before = status;
+    const next = status === "DONE" ? "TODO" : "DONE";
+    setStatus(next);
+    updateTask.mutate({ id: task.id, patch: { status: next } }, { onError: () => setStatus(before) });
+  };
   return (
     <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
-      {!readOnly && (
-        <StatusCheckbox status={task.status} priority={task.priority} onToggle={() => updateTask.mutate({ id: task.id, patch: { status: task.status === "DONE" ? "TODO" : "DONE" } })} />
-      )}
+      {!readOnly && <StatusCheckbox status={status} priority={task.priority} onToggle={toggle} />}
       <div className="min-w-0 flex-1">
-        <p className={cn("truncate text-sm", task.status === "DONE" && "text-muted line-through")}>{task.title}</p>
+        <p className={cn("truncate text-sm", status === "DONE" && "text-muted line-through")}>{task.title}</p>
         {task.project && (
           <p className="flex items-center gap-1.5 text-xs text-muted">
             <span className="size-2 rounded-full" style={{ background: task.project.color }} /> {task.project.name}

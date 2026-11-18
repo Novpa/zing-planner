@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import type {
   CreateProjectInput,
   CreateTaskInput,
+  EventDTO,
   ListTasksQuery,
   ProjectDTO,
   PublicUser,
@@ -164,7 +165,8 @@ export function useUpdateTask() {
     onMutate: async ({ id, patch }) => {
       await qc.cancelQueries({ queryKey: ["tasks"] });
       await qc.cancelQueries({ queryKey: ["task"] });
-      const snapshot = [...qc.getQueriesData({ queryKey: ["tasks"] }), ...qc.getQueriesData({ queryKey: ["task"] })];
+      await qc.cancelQueries({ queryKey: ["events"] });
+      const snapshot = [...qc.getQueriesData({ queryKey: ["tasks"] }), ...qc.getQueriesData({ queryKey: ["task"] }), ...qc.getQueriesData({ queryKey: ["events"] })];
 
       qc.setQueriesData<TaskDTO[]>({ queryKey: ["tasks"] }, (list) =>
         list?.map((t) => (t.id === id ? applyPatch(qc, t, patch) : t)),
@@ -175,6 +177,15 @@ export function useUpdateTask() {
         const self = detail.id === id ? { ...applyPatch(qc, detail, patch), subtasks } : { ...detail, subtasks };
         return { ...self, subtaskCount: { total: subtasks.length, done: subtasks.filter((s) => s.status === "DONE").length } };
       });
+      // Calendar blocks show their task too (checkbox, strike-through): keep them in step.
+      const { title, status, priority } = patch;
+      qc.setQueriesData<EventDTO[]>({ queryKey: ["events"] }, (list) =>
+        list?.map((e) =>
+          e.task?.id === id
+            ? { ...e, task: { ...e.task, ...(title !== undefined && { title }), ...(status !== undefined && { status }), ...(priority !== undefined && { priority }) } }
+            : e,
+        ),
+      );
       return { snapshot };
     },
     onError: (_err, _vars, ctx) => ctx?.snapshot.forEach(([key, data]) => qc.setQueryData(key, data)),
