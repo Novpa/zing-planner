@@ -1,0 +1,227 @@
+import { z } from "zod";
+
+/**
+ * Tables: customizable databases inside spaces (vendors, candidates, equipment…). People define the
+ * columns; rows hold one value per column. Up to a few thousand rows, so the app sorts and filters
+ * them itself; the server stores them and checks who may see them.
+ */
+
+export const TABLE_MAX_ROWS = 5000;
+export const TABLE_MAX_COLUMNS = 100;
+export const TABLE_BATCH_MAX = 500;
+export const TABLE_CELL_MAX = 10_000;
+
+export const COLUMN_TYPES = {
+  text: { label: "Text" },
+  number: { label: "Number" },
+  date: { label: "Date" },
+  select: { label: "Select" },
+  multi: { label: "Tags" },
+  checkbox: { label: "Checkbox" },
+  url: { label: "Link" },
+  email: { label: "Email" },
+  phone: { label: "Phone" },
+  person: { label: "Person" },
+  created_by: { label: "Created by" },
+  last_edited: { label: "Last edited" },
+} as const;
+export type ColumnType = keyof typeof COLUMN_TYPES;
+export const COLUMN_TYPE_KEYS = Object.keys(COLUMN_TYPES) as ColumnType[];
+export const columnTypeSchema = z.enum(COLUMN_TYPE_KEYS as [ColumnType, ...ColumnType[]]);
+/** Filled in by Orbit from the row itself; nobody types into them. */
+export const AUTO_COLUMN_TYPES: readonly ColumnType[] = ["created_by", "last_edited"];
+
+/** Colours for select options and tags (light background, readable text). */
+export const CHOICE_COLORS = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] as const;
+export type ChoiceColor = (typeof CHOICE_COLORS)[number];
+
+const id = z.string().regex(/^[a-z0-9]{8,40}$/, "Invalid id");
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, "Must be a hex color like #6366f1");
+const emoji = z.string().trim().min(1).max(16);
+
+export const choiceSchema = z.object({ id, label: z.string().trim().min(1).max(100), color: z.enum(CHOICE_COLORS) });
+export type Choice = z.infer<typeof choiceSchema>;
+
+export const columnOptionsSchema = z
+  .object({
+    /** Select and tag columns. */
+    choices: z.array(choiceSchema).max(200).optional(),
+    /** Number columns. */
+    format: z.enum(["plain", "currency", "percent"]).optional(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
+    decimals: z.number().int().min(0).max(6).optional(),
+  })
+  .strict();
+export type ColumnOptions = z.infer<typeof columnOptionsSchema>;
+
+/** A stored cell value; null or missing means empty. */
+export type CellValue = string | number | boolean | string[] | null;
+
+const text = z.string().max(TABLE_CELL_MAX);
+/** What each column type may hold (dates are calendar days: YYYY-MM-DD). */
+export const cellValueSchemas: Record<ColumnType, z.ZodType<CellValue>> = {
+  text,
+  number: z.number().finite(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+  select: z.string().min(1).max(40),
+  multi: z.array(z.string().min(1).max(40)).max(100),
+  checkbox: z.boolean(),
+  url: z.string().trim().max(2000),
+  email: z.string().trim().max(320),
+  phone: z.string().trim().max(50),
+  person: z.string().min(1).max(40),
+  created_by: z.null(),
+  last_edited: z.null(),
+};
+
+export type CellValues = Record<string, CellValue>;
+const cellValues = z.record(z.string().min(1).max(40), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]));
+
+// ---------- Tables
+
+export const createTableSchema = z.object({
+  /** Optional client-chosen id, so a new table opens before the server answers. */
+  id: id.optional(),
+  spaceId: z.string().min(1).optional(),
+  folderId: z.string().min(1).nullish(),
+  name: z.string().trim().max(200).optional(),
+  emoji: emoji.nullish(),
+  color: hexColor.nullish(),
+  /** Starting columns (e.g. from a CSV import); otherwise Name, Tags and Notes. */
+  columns: z
+    .array(z.object({ id: id.optional(), name: z.string().trim().min(1).max(100), type: columnTypeSchema, options: columnOptionsSchema.optional() }))
+    .min(1)
+    .max(TABLE_MAX_COLUMNS)
+    .optional(),
+});
+export type CreateTableInput = z.input<typeof createTableSchema>;
+
+export const updateTableSchema = createTableSchema.omit({ id: true, columns: true }).extend({ position: z.number().finite().optional() });
+export type UpdateTableInput = z.input<typeof updateTableSchema>;
+
+// ---------- Columns
+
+export const createColumnSchema = z.object({
+  id: id.optional(),
+  name: z.string().trim().min(1).max(100),
+  type: columnTypeSchema,
+  options: columnOptionsSchema.optional(),
+  position: z.number().finite().optional(),
+  width: z.number().int().min(60).max(1200).optional(),
+});
+export type CreateColumnInput = z.input<typeof createColumnSchema>;
+
+export const updateColumnSchema = createColumnSchema.omit({ id: true }).partial();
+export type UpdateColumnInput = z.input<typeof updateColumnSchema>;
+
+// ---------- Rows
+
+export const createRowsSchema = z.object({
+  rows: z
+    .array(z.object({ id: id.optional(), position: z.number().finite().optional(), values: cellValues.optional() }))
+    .min(1)
+    .max(TABLE_BATCH_MAX),
+});
+export type CreateRowsInput = z.input<typeof createRowsSchema>;
+
+/** Only the cells sent change; the rest of the row is left alone (two people can edit one row). */
+export const updateRowSchema = z.object({ values: cellValues.optional(), position: z.number().finite().optional() });
+export type UpdateRowInput = z.input<typeof updateRowSchema>;
+
+export const deleteRowsSchema = z.object({ ids: z.array(z.string().min(1)).min(1).max(TABLE_BATCH_MAX) });
+
+// ---------- Views
+
+export const FILTER_OPS = ["is", "is_not", "contains", "not_contains", "empty", "not_empty", "gt", "lt", "before", "after", "checked", "unchecked"] as const;
+export type FilterOp = (typeof FILTER_OPS)[number];
+
+export const viewConfigSchema = z.object({
+  sorts: z
+    .array(z.object({ columnId: z.string(), dir: z.enum(["asc", "desc"]) }))
+    .max(5)
+    .default([]),
+  filters: z
+    .array(z.object({ columnId: z.string(), op: z.enum(FILTER_OPS), value: z.union([z.string(), z.number(), z.null()]).optional() }))
+    .max(20)
+    .default([]),
+  groupBy: z.string().nullable().default(null),
+  hidden: z.array(z.string()).max(TABLE_MAX_COLUMNS).default([]),
+});
+export type ViewConfig = z.output<typeof viewConfigSchema>;
+export const emptyViewConfig = (): ViewConfig => ({ sorts: [], filters: [], groupBy: null, hidden: [] });
+
+export const createViewSchema = z.object({ id: id.optional(), name: z.string().trim().min(1).max(60), config: viewConfigSchema.optional() });
+export type CreateViewInput = z.input<typeof createViewSchema>;
+export const updateViewSchema = z.object({ name: z.string().trim().min(1).max(60).optional(), config: viewConfigSchema.optional(), position: z.number().finite().optional() });
+export type UpdateViewInput = z.input<typeof updateViewSchema>;
+
+export const searchTablesQuerySchema = z.object({ q: z.string().trim().min(1).max(100), limit: z.coerce.number().int().min(1).max(30).default(10) });
+
+// ---------- DTOs
+
+export interface TableSummaryDTO {
+  id: string;
+  name: string;
+  emoji: string | null;
+  color: string | null;
+  spaceId: string;
+  folderId: string | null;
+  position: number;
+  createdById: string | null;
+  updatedAt: string;
+}
+
+export interface ColumnDTO {
+  id: string;
+  name: string;
+  type: ColumnType;
+  position: number;
+  width: number;
+  options: ColumnOptions;
+}
+
+export interface RowDTO {
+  id: string;
+  position: number;
+  values: CellValues;
+  createdById: string | null;
+  updatedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ViewDTO {
+  id: string;
+  name: string;
+  position: number;
+  config: ViewConfig;
+}
+
+export interface TableDTO extends TableSummaryDTO {
+  columns: ColumnDTO[];
+  rows: RowDTO[];
+  views: ViewDTO[];
+  createdAt: string;
+  archivedAt: string | null;
+}
+
+/** ⌘K: a table by name, or a row whose text matched. */
+export interface TableSearchHitDTO {
+  table: TableSummaryDTO;
+  row: { id: string; snippet: string } | null;
+}
+
+/** Live changes to an open table, sent to everyone viewing it. */
+export type TableChange =
+  | { type: "rows"; rows: RowDTO[] }
+  | { type: "rows:deleted"; ids: string[] }
+  | { type: "column"; column: ColumnDTO; rows?: RowDTO[] }
+  | { type: "column:deleted"; id: string }
+  | { type: "view"; view: ViewDTO }
+  | { type: "view:deleted"; id: string }
+  | { type: "table"; table: TableSummaryDTO };
+
+export const tableName = (t: Pick<TableSummaryDTO, "name">) => t.name.trim() || "Untitled table";

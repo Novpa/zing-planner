@@ -5,6 +5,7 @@ export const FEATURES = {
   chat: { label: "Chat", description: "Channels and direct messages" },
   calls: { label: "Video calls", description: "Calls in chat and from calendar blocks, with recording" },
   notes: { label: "Notes", description: "Notion-like pages inside spaces, edited together live" },
+  tables: { label: "Tables", description: "Custom databases inside spaces: your own columns, tags, sorting and filters" },
   assistant: { label: "AI assistant", description: "Ask Orbit about tasks and plan the day" },
   google: { label: "Google Calendar & Drive", description: "Two-way calendar sync and a copy of notes in Drive" },
   reports: { label: "Reports", description: "Team workload and time reports" },

@@ -1,5 +1,5 @@
 import type { Folder, Project, Space } from "@prisma/client";
-import type { FolderDTO, ListSummaryDTO, NoteSummaryDTO, SpaceDTO } from "@orbit/shared";
+import type { FolderDTO, ListSummaryDTO, NoteSummaryDTO, SpaceDTO, TableSummaryDTO } from "@orbit/shared";
 
 export type ListCounts = { openCount: number; doneCount: number };
 
@@ -20,7 +20,13 @@ export function toFolderDTO(f: Folder, lists: ListSummaryDTO[]): FolderDTO {
   return { id: f.id, spaceId: f.spaceId, name: f.name, emoji: f.emoji, color: f.color, position: f.position, lists };
 }
 
-export function toSpaceDTO(s: Space & { members: { userId: string }[] }, folders: FolderDTO[], lists: ListSummaryDTO[], notes: NoteSummaryDTO[] = []): SpaceDTO {
+export function toSpaceDTO(
+  s: Space & { members: { userId: string }[] },
+  folders: FolderDTO[],
+  lists: ListSummaryDTO[],
+  notes: NoteSummaryDTO[] = [],
+  tables: TableSummaryDTO[] = [],
+): SpaceDTO {
   return {
     id: s.id,
     name: s.name,
@@ -32,5 +38,6 @@ export function toSpaceDTO(s: Space & { members: { userId: string }[] }, folders
     folders,
     lists,
     notes,
+    tables,
   };
 }

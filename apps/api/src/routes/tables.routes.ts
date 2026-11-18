@@ -1,0 +1,25 @@
+import { Router } from "express";
+import * as tables from "../controllers/tables.controller";
+import { requireAuth, requireFeature } from "../middleware/auth";
+
+export const tablesRoutes = Router();
+tablesRoutes.use(requireAuth, requireFeature("tables"));
+
+// Visibility follows the table's space (enforced in the tables service). Live updates go over Socket.IO.
+tablesRoutes.get("/search", tables.search);
+tablesRoutes.get("/archived", tables.archived);
+tablesRoutes.post("/", tables.create);
+tablesRoutes.get("/:id", tables.get);
+tablesRoutes.patch("/:id", tables.update);
+tablesRoutes.post("/:id/archive", tables.archive);
+tablesRoutes.post("/:id/restore", tables.restore);
+tablesRoutes.delete("/:id", tables.remove);
+tablesRoutes.post("/:id/columns", tables.createColumn);
+tablesRoutes.patch("/columns/:id", tables.updateColumn);
+tablesRoutes.delete("/columns/:id", tables.deleteColumn);
+tablesRoutes.post("/:id/rows", tables.createRows);
+tablesRoutes.patch("/rows/:id", tables.updateRow);
+tablesRoutes.post("/:id/rows/delete", tables.deleteRows);
+tablesRoutes.post("/:id/views", tables.createView);
+tablesRoutes.patch("/views/:id", tables.updateView);
+tablesRoutes.delete("/views/:id", tables.deleteView);

@@ -1,0 +1,93 @@
+import type { RequestHandler } from "express";
+import { z } from "zod";
+import {
+  createColumnSchema,
+  createRowsSchema,
+  createTableSchema,
+  createViewSchema,
+  deleteRowsSchema,
+  searchTablesQuerySchema,
+  updateColumnSchema,
+  updateRowSchema,
+  updateTableSchema,
+  updateViewSchema,
+} from "@orbit/shared";
+import { idParams, parse } from "../lib/http";
+import { getAuth } from "../middleware/auth";
+import * as tables from "../services/tables.service";
+
+const id = (req: Parameters<RequestHandler>[0]) => parse(idParams, req.params).id;
+
+export const get: RequestHandler = async (req, res) => {
+  res.json({ table: await tables.getTable(getAuth(req), id(req)) });
+};
+
+export const create: RequestHandler = async (req, res) => {
+  res.status(201).json({ table: await tables.createTable(getAuth(req), parse(createTableSchema, req.body)) });
+};
+
+export const update: RequestHandler = async (req, res) => {
+  res.json({ table: await tables.updateTable(getAuth(req), id(req), parse(updateTableSchema, req.body)) });
+};
+
+export const archive: RequestHandler = async (req, res) => {
+  await tables.archiveTable(getAuth(req), id(req));
+  res.status(204).end();
+};
+
+export const restore: RequestHandler = async (req, res) => {
+  res.json({ table: await tables.restoreTable(getAuth(req), id(req)) });
+};
+
+export const remove: RequestHandler = async (req, res) => {
+  await tables.deleteTable(getAuth(req), id(req));
+  res.status(204).end();
+};
+
+export const archived: RequestHandler = async (req, res) => {
+  const { spaceId } = parse(z.object({ spaceId: z.string().min(1).optional() }), req.query);
+  res.json({ tables: await tables.listArchived(getAuth(req), spaceId) });
+};
+
+export const search: RequestHandler = async (req, res) => {
+  const { q, limit } = parse(searchTablesQuerySchema, req.query);
+  res.json({ hits: await tables.search(getAuth(req), q, limit) });
+};
+
+export const createColumn: RequestHandler = async (req, res) => {
+  res.status(201).json({ column: await tables.createColumn(getAuth(req), id(req), parse(createColumnSchema, req.body)) });
+};
+
+export const updateColumn: RequestHandler = async (req, res) => {
+  res.json(await tables.updateColumn(getAuth(req), id(req), parse(updateColumnSchema, req.body)));
+};
+
+export const deleteColumn: RequestHandler = async (req, res) => {
+  await tables.deleteColumn(getAuth(req), id(req));
+  res.status(204).end();
+};
+
+export const createRows: RequestHandler = async (req, res) => {
+  res.status(201).json({ rows: await tables.createRows(getAuth(req), id(req), parse(createRowsSchema, req.body)) });
+};
+
+export const updateRow: RequestHandler = async (req, res) => {
+  res.json({ row: await tables.updateRow(getAuth(req), id(req), parse(updateRowSchema, req.body)) });
+};
+
+export const deleteRows: RequestHandler = async (req, res) => {
+  res.json({ deleted: await tables.deleteRows(getAuth(req), id(req), parse(deleteRowsSchema, req.body).ids) });
+};
+
+export const createView: RequestHandler = async (req, res) => {
+  res.status(201).json({ view: await tables.createView(getAuth(req), id(req), parse(createViewSchema, req.body)) });
+};
+
+export const updateView: RequestHandler = async (req, res) => {
+  res.json({ view: await tables.updateView(getAuth(req), id(req), parse(updateViewSchema, req.body)) });
+};
+
+export const deleteView: RequestHandler = async (req, res) => {
+  await tables.deleteView(getAuth(req), id(req));
+  res.status(204).end();
+};

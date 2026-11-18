@@ -11,7 +11,10 @@ export function createApp() {
   const app = express();
   app.use(helmet());
   app.use(cors({ origin: env.webOrigin, credentials: true }));
-  app.use(express.json({ limit: "1mb" }));
+  // Tables take pasted/imported batches of rows; everything else stays small.
+  const json = express.json({ limit: "1mb" });
+  const tableJson = express.json({ limit: "4mb" });
+  app.use((req, res, next) => (req.path.startsWith("/api/v1/tables") ? tableJson : json)(req, res, next));
   app.use(cookieParser());
 
   app.get("/health", (_req, res) => {

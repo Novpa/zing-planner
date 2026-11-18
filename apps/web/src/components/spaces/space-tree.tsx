@@ -21,10 +21,11 @@ import {
 import type { SyntheticListenerMap } from "@dnd-kit/core/dist/hooks/utilities";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronRight, FilePlus, FileText, FolderPlus, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
-import { listProgress, noteTitle, positionBetween, type FolderDTO, type ListSummaryDTO, type NoteSummaryDTO, type SpaceDTO } from "@orbit/shared";
+import { ChevronRight, FilePlus, FileText, FolderPlus, GripVertical, Lock, Pencil, Plus, Table2, Trash2 } from "lucide-react";
+import { listProgress, noteTitle, positionBetween, tableName, type FolderDTO, type ListSummaryDTO, type NoteSummaryDTO, type SpaceDTO, type TableSummaryDTO } from "@orbit/shared";
 import { TASK_DRAG_TYPE, useSpaces, useUpdateFolder, useUpdateList, useUpdateSpace } from "@/lib/spaces";
 import { useFeature } from "@/lib/company";
+import { useCreateTable } from "@/lib/tables";
 import { canAddSubpage, canDeleteNote, notePath, notesIn, subpagesOf, useCreateNote, useTrashNote, useUpdateNote } from "@/lib/notes";
 import { useMe } from "@/lib/auth";
 import { useUpdateTask } from "@/lib/tasks";
@@ -109,6 +110,7 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
   const updateList = useUpdateList();
   const updateNote = useUpdateNote();
   const createNote = useCreateNote();
+  const createTable = useCreateTable();
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -242,6 +244,7 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
     router.push(href);
   };
   const newNote = (place: { spaceId?: string; folderId?: string; parentId?: string }) => go(`/notes/${createNote.create(place)}`);
+  const newTable = (place: { spaceId: string; folderId?: string }) => go(`/tables/${createTable.create(place)}`);
 
   return (
     <div className="mt-4">
@@ -275,6 +278,7 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
                 onNavigate={onNavigate}
                 onNewList={(folderId) => setDialog({ kind: "list", mode: "create", spaceId: space.id, folderId })}
                 onNewNote={(place) => newNote({ spaceId: space.id, ...place })}
+                onNewTable={(folderId) => newTable({ spaceId: space.id, ...(folderId && { folderId }) })}
                 onNewFolder={() => setDialog({ kind: "folder", mode: "create", spaceId: space.id })}
                 onEditFolder={(folder) => setDialog({ kind: "folder", mode: "edit", folder })}
               />
@@ -313,6 +317,7 @@ function SpaceRow({
   onNavigate,
   onNewList,
   onNewNote,
+  onNewTable,
   onNewFolder,
   onEditFolder,
 }: {
@@ -324,11 +329,13 @@ function SpaceRow({
   onNavigate?: () => void;
   onNewList: (folderId: string | null) => void;
   onNewNote: (place: { folderId?: string; parentId?: string }) => void;
+  onNewTable: (folderId?: string) => void;
   onNewFolder: () => void;
   onEditFolder: (folder: FolderDTO) => void;
 }) {
   const sortable = useSortable({ id: `s:${space.id}` });
   const notesOn = useFeature("notes");
+  const tablesOn = useFeature("tables");
   const drop = useDroppable({ id: `cs:${space.id}` });
   const open = !collapsed.has(space.id);
   const active = pathname === `/spaces/${space.id}`;
@@ -355,6 +362,11 @@ function SpaceRow({
             <FilePlus className="size-3.5" />
           </button>
         )}
+        {tablesOn && (
+          <button onClick={() => onNewTable()} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New table in ${space.name}`}>
+            <Table2 className="size-3.5" />
+          </button>
+        )}
         <button onClick={() => onNewList(null)} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New list in ${space.name}`}>
           <Plus className="size-3.5" />
         </button>
@@ -371,6 +383,7 @@ function SpaceRow({
             </ul>
           </SortableContext>
           <NoteRows space={space} notes={notesIn(space, null)} mobile={mobile} collapsed={collapsed} toggle={toggle} pathname={pathname} onNavigate={onNavigate} onNewNote={onNewNote} />
+          <TableRows tables={tablesIn(space, null)} mobile={mobile} pathname={pathname} onNavigate={onNavigate} />
           <SortableContext items={space.folders.map((f) => `f:${f.id}`)} strategy={verticalListSortingStrategy}>
             <ul>
               {space.folders.map((folder) => (
@@ -385,12 +398,13 @@ function SpaceRow({
                   onNavigate={onNavigate}
                   onNewList={() => onNewList(folder.id)}
                   onNewNote={onNewNote}
+                  onNewTable={() => onNewTable(folder.id)}
                   onEdit={() => onEditFolder(folder)}
                 />
               ))}
             </ul>
           </SortableContext>
-          {space.lists.length + space.folders.length + space.notes.length === 0 && (
+          {space.lists.length + space.folders.length + space.notes.length + space.tables.length === 0 && (
             <p className="px-2 py-1 text-xs text-muted">
               <button onClick={() => onNewList(null)} className="hover:text-foreground">
                 + Add a list
@@ -417,6 +431,7 @@ function FolderRow({
   onNavigate,
   onNewList,
   onNewNote,
+  onNewTable,
   onEdit,
 }: {
   space: SpaceDTO;
@@ -428,10 +443,12 @@ function FolderRow({
   onNavigate?: () => void;
   onNewList: () => void;
   onNewNote: (place: { folderId?: string; parentId?: string }) => void;
+  onNewTable: () => void;
   onEdit: () => void;
 }) {
   const sortable = useSortable({ id: `f:${folder.id}` });
   const notesOn = useFeature("notes");
+  const tablesOn = useFeature("tables");
   const drop = useDroppable({ id: `cf:${folder.id}` });
   const open = !collapsed.has(folder.id);
   const total = folder.lists.reduce((n, l) => n + l.openCount + l.doneCount, 0);
@@ -458,6 +475,11 @@ function FolderRow({
             <FilePlus className="size-3.5" />
           </button>
         )}
+        {tablesOn && (
+          <button onClick={() => onNewTable()} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New table in ${folder.name}`}>
+            <Table2 className="size-3.5" />
+          </button>
+        )}
         <button onClick={onNewList} className={cn("rounded text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-1.5" : "p-0.5 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100")} aria-label={`New list in ${folder.name}`}>
           <Plus className="size-3.5" />
         </button>
@@ -473,6 +495,7 @@ function FolderRow({
             </ul>
           </SortableContext>
           <NoteRows space={space} notes={notesIn(space, folder.id)} mobile={mobile} collapsed={collapsed} toggle={toggle} pathname={pathname} onNavigate={onNavigate} onNewNote={onNewNote} />
+          <TableRows tables={tablesIn(space, folder.id)} mobile={mobile} pathname={pathname} onNavigate={onNavigate} />
           {folder.lists.length === 0 && notesIn(space, folder.id).length === 0 && (
             <button onClick={onNewList} className="px-2 py-1 text-xs text-muted hover:text-foreground">
               + Add a list
@@ -613,5 +636,32 @@ function NoteRow({ note, space, mobile, collapsed, toggle, pathname, onNavigate,
         </div>
       )}
     </li>
+  );
+}
+
+const tablesIn = (space: SpaceDTO, folderId: string | null) => space.tables.filter((t) => t.folderId === folderId).sort((a, b) => a.position - b.position);
+
+/** Tables in a space or folder (they're moved from their own page, not by dragging here). */
+function TableRows({ tables, mobile, pathname, onNavigate }: { tables: TableSummaryDTO[]; mobile?: boolean; pathname: string; onNavigate?: () => void }) {
+  if (!tables.length) return null;
+  return (
+    <ul>
+      {tables.map((t) => {
+        const active = pathname === `/tables/${t.id}`;
+        return (
+          <li key={t.id}>
+            <Link
+              href={`/tables/${t.id}`}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={cn("flex items-center gap-2 rounded-lg pl-[22px] pr-1 text-sm", mobile ? "min-h-11" : "py-1", active ? "bg-accent/10 font-medium text-accent" : "text-muted hover:text-foreground")}
+            >
+              {t.emoji ? <span className="shrink-0 text-sm leading-none">{t.emoji}</span> : <Table2 className="size-3.5 shrink-0" />}
+              <span className={cn("truncate", !t.name.trim() && "italic")}>{tableName(t)}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

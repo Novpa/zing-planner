@@ -13,3 +13,4 @@ export * from "./spaces";
 export * from "./push";
 export * from "./notes";
 export * from "./company";
+export * from "./tables";

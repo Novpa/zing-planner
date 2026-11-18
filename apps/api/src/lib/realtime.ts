@@ -2,13 +2,14 @@ import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
 import { createAdapter } from "@socket.io/redis-adapter";
 import IORedis from "ioredis";
-import type { ClientToServerEvents, Role, ServerToClientEvents } from "@orbit/shared";
+import type { ClientToServerEvents, Role, ServerToClientEvents, TableChange } from "@orbit/shared";
 import { env } from "./env";
 import { prisma } from "./prisma";
 import { ACCESS_COOKIE } from "./cookies";
 import { verifyAccess, verifySocketToken } from "./tokens";
 import { joinNote, leaveAllNotes, leaveNote, receiveAwareness, receiveSync } from "./notes-collab";
 import { findVisibleNote } from "../services/notes.service";
+import { findVisibleTable } from "../services/tables.service";
 import { activeCompany, getCompany, hasFeature } from "../services/companies.service";
 import { asCompany, asSystem, currentCompanyId } from "./tenant";
 
@@ -116,6 +117,24 @@ export function initRealtime(server: HttpServer): IO {
     on("note:awareness", ({ noteId, update }) => {
       if (typeof noteId === "string" && update instanceof Uint8Array && socket.rooms.has(noteRoom(noteId))) receiveAwareness(noteId, socket.id, update);
     });
+    // Open tables: same rule as notes (whoever can see the space).
+    const tableRoom = (tableId: string) => `table:${tableId}`;
+    on("table:join", async ({ tableId }, ack) => {
+      if (typeof ack !== "function") return;
+      try {
+        if (typeof tableId !== "string") throw new Error("bad table");
+        if (!hasFeature(await activeCompany(companyId), "tables")) throw new Error("tables are off");
+        await findVisibleTable({ sub: userId }, tableId);
+        await socket.join(tableRoom(tableId));
+        ack({ ok: true });
+      } catch {
+        ack({ ok: false, error: "Table not found" });
+      }
+    });
+    on("table:leave", ({ tableId }) => {
+      if (typeof tableId === "string") void socket.leave(tableRoom(tableId));
+    });
+
     on("note:leave", ({ noteId }) => {
       if (typeof noteId !== "string") return;
       void socket.leave(noteRoom(noteId));
@@ -143,6 +162,11 @@ function emit<E extends EventName>(room: string, event: E, ...args: Parameters<S
 /** To everyone online in the current company (e.g. "something in the spaces tree changed; refetch what you can see"). */
 export function broadcast<E extends EventName>(event: E, ...args: Parameters<ServerToClientEvents[E]>) {
   emit(companyRoom(currentCompanyId()), event, ...args);
+}
+
+/** To everyone with this table open (they joined its room after a visibility check). */
+export function emitToTable(tableId: string, change: TableChange, by: string) {
+  emit(`table:${tableId}`, "table:changed", { tableId, change, by });
 }
 
 /** To everyone online in a given company (the platform console changing it). */

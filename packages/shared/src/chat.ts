@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CallDTO } from "./calls";
 import type { NotificationDTO } from "./notifications";
+import type { TableChange } from "./tables";
 
 export const MESSAGE_MAX_LENGTH = 4000;
 
@@ -104,6 +105,10 @@ export interface ServerToClientEvents {
   "note:awareness": (payload: { noteId: string; update: Uint8Array }) => void;
   /** A note was added, renamed, moved or archived somewhere: refresh the spaces tree. */
   "notes:changed": () => void;
+  /** A table was added, renamed, moved or archived somewhere: refresh the spaces tree. */
+  "tables:changed": () => void;
+  /** Someone changed a table you have open (rows, columns, views). */
+  "table:changed": (payload: { tableId: string; change: TableChange; by: string }) => void;
   /** The company's name, logo or features changed (platform console): reload "me". */
   "company:changed": () => void;
 }
@@ -112,6 +117,8 @@ export interface ClientToServerEvents {
   typing: (payload: { channelId: string }) => void;
   "note:join": (payload: { noteId: string }, ack: (result: { ok: true } | { ok: false; error: string }) => void) => void;
   "note:leave": (payload: { noteId: string }) => void;
+  "table:join": (payload: { tableId: string }, ack: (result: { ok: true } | { ok: false; error: string }) => void) => void;
+  "table:leave": (payload: { tableId: string }) => void;
   "note:sync": (payload: { noteId: string; message: Uint8Array }) => void;
   "note:awareness": (payload: { noteId: string; update: Uint8Array }) => void;
 }

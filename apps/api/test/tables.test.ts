@@ -1,0 +1,269 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "../src/lib/prisma";
+import { testEmits } from "../src/lib/realtime";
+import { forgetCompany } from "../src/services/companies.service";
+import { createCompany, resetDb, signedIn, TEST_COMPANY } from "./helpers";
+
+beforeEach(resetDb);
+
+type Agent = Awaited<ReturnType<typeof signedIn>>["agent"];
+type Column = { id: string; name: string; type: string; options: { choices?: { id: string; label: string }[] } };
+type Row = { id: string; values: Record<string, unknown> };
+
+const newSpace = async (agent: Agent, body: object = { name: "Ops" }) => (await agent.post("/api/v1/spaces").send(body).expect(201)).body.id as string;
+const newTable = async (agent: Agent, body: object) => (await agent.post("/api/v1/tables").send(body).expect(201)).body.table;
+const col = (table: { columns: Column[] }, name: string) => table.columns.find((c) => c.name === name)!;
+
+describe("tables", () => {
+  it("start with Name, Tags and Notes columns, three empty rows and an All view, and show in the sidebar", async () => {
+    const { agent, user } = await signedIn("u@x.io");
+    const spaceId = await newSpace(agent);
+    const table = await newTable(agent, { spaceId, name: "Vendors", emoji: "🏪" });
+    expect(table).toMatchObject({ name: "Vendors", emoji: "🏪", spaceId, folderId: null, createdById: user.id });
+    expect(table.columns.map((c: Column) => [c.name, c.type])).toEqual([
+      ["Name", "text"],
+      ["Tags", "multi"],
+      ["Notes", "text"],
+    ]);
+    expect(table.rows).toHaveLength(3);
+    expect(table.views.map((v: { name: string }) => v.name)).toEqual(["All"]);
+
+    const [space] = (await agent.get("/api/v1/spaces").expect(200)).body.spaces;
+    expect(space.tables.map((t: { id: string }) => t.id)).toEqual([table.id]);
+    expect(testEmits.some((e) => e.event === "tables:changed")).toBe(true);
+
+    // Rename and move into a folder.
+    const { folder } = (await agent.post("/api/v1/folders").send({ spaceId, name: "Suppliers" }).expect(201)).body;
+    expect((await agent.patch(`/api/v1/tables/${table.id}`).send({ name: "Suppliers list", folderId: folder.id }).expect(200)).body.table).toMatchObject({
+      name: "Suppliers list",
+      folderId: folder.id,
+    });
+  });
+
+  it("stores typed cells, merging edits so two people changing one row don't undo each other", async () => {
+    const { agent } = await signedIn("u@x.io");
+    const bob = await signedIn("bob@x.io");
+    const table = await newTable(agent, { spaceId: await newSpace(agent), name: "Vendors" });
+    const name = col(table, "Name");
+    const tags = col(table, "Tags");
+    const price = (
+      await agent
+        .post(`/api/v1/tables/${table.id}/columns`)
+        .send({ name: "Price", type: "number", options: { format: "currency", currency: "USD" } })
+        .expect(201)
+    ).body.column;
+    const owner = (await agent.post(`/api/v1/tables/${table.id}/columns`).send({ name: "Owner", type: "person" }).expect(201)).body.column;
+
+    // A tag option is added to the column, then used.
+    await agent
+      .patch(`/api/v1/tables/columns/${tags.id}`)
+      .send({ options: { choices: [{ id: "vip00001", label: "VIP", color: "purple" }] } })
+      .expect(200);
+    const row = table.rows[0];
+    await agent
+      .patch(`/api/v1/tables/rows/${row.id}`)
+      .send({ values: { [name.id]: "Acme", [tags.id]: ["vip00001"] } })
+      .expect(200);
+    // Someone else edits another cell of the same row at the same time: both survive.
+    await Promise.all([
+      bob.agent
+        .patch(`/api/v1/tables/rows/${row.id}`)
+        .send({ values: { [price.id]: 1200 } })
+        .expect(200),
+      agent
+        .patch(`/api/v1/tables/rows/${row.id}`)
+        .send({ values: { [owner.id]: bob.user.id } })
+        .expect(200),
+    ]);
+    const saved = (await agent.get(`/api/v1/tables/${table.id}`).expect(200)).body.table.rows.find((r: Row) => r.id === row.id);
+    expect(saved.values).toEqual({ [name.id]: "Acme", [tags.id]: ["vip00001"], [price.id]: 1200, [owner.id]: bob.user.id });
+
+    // Wrong types, unknown options and unknown columns are refused; clearing a cell removes it.
+    await agent
+      .patch(`/api/v1/tables/rows/${row.id}`)
+      .send({ values: { [price.id]: "lots" } })
+      .expect(400);
+    await agent
+      .patch(`/api/v1/tables/rows/${row.id}`)
+      .send({ values: { [tags.id]: ["nope0000"] } })
+      .expect(400);
+    await agent
+      .patch(`/api/v1/tables/rows/${row.id}`)
+      .send({ values: { nosuchcolumn: "x" } })
+      .expect(400);
+    const cleared = (
+      await agent
+        .patch(`/api/v1/tables/rows/${row.id}`)
+        .send({ values: { [price.id]: null } })
+        .expect(200)
+    ).body.row;
+    expect(cleared.values[price.id]).toBeUndefined();
+
+    // Everyone with the table open hears about it, with who did it.
+    expect(testEmits.filter((e) => e.room === `table:${table.id}` && e.event === "table:changed").length).toBeGreaterThan(3);
+
+    // ⌘K finds the row by its text (tags by their label).
+    const hits = (await agent.get("/api/v1/tables/search?q=vip").expect(200)).body.hits;
+    expect(hits).toEqual([expect.objectContaining({ table: expect.objectContaining({ id: table.id }), row: expect.objectContaining({ id: row.id }) })]);
+  });
+
+  it("adds rows in batches (paste, import), deletes them, and keeps limits", async () => {
+    const { agent } = await signedIn("u@x.io");
+    const table = await newTable(agent, {
+      spaceId: await newSpace(agent),
+      columns: [
+        { name: "Item", type: "text" },
+        { name: "Qty", type: "number" },
+      ],
+    });
+    expect(table.rows).toEqual([]); // imports bring their own rows
+    const [item, qty] = table.columns;
+    const rows = (
+      await agent
+        .post(`/api/v1/tables/${table.id}/rows`)
+        .send({ rows: Array.from({ length: 50 }, (_, i) => ({ values: { [item.id]: `Item ${i}`, [qty.id]: i } })) })
+        .expect(201)
+    ).body.rows;
+    expect(rows).toHaveLength(50);
+    expect(rows[49].values).toEqual({ [item.id]: "Item 49", [qty.id]: 49 });
+    expect(rows[1].position).toBeGreaterThan(rows[0].position);
+
+    await agent
+      .post(`/api/v1/tables/${table.id}/rows`)
+      .send({ rows: Array.from({ length: 501 }, () => ({})) })
+      .expect(400);
+    expect(
+      (
+        await agent
+          .post(`/api/v1/tables/${table.id}/rows/delete`)
+          .send({ ids: rows.slice(0, 10).map((r: Row) => r.id) })
+          .expect(200)
+      ).body.deleted,
+    ).toBe(10);
+    // Undo: the same ids come back.
+    await agent
+      .post(`/api/v1/tables/${table.id}/rows`)
+      .send({ rows: [{ id: rows[0].id, position: rows[0].position, values: rows[0].values }] })
+      .expect(201);
+    expect((await agent.get(`/api/v1/tables/${table.id}`).expect(200)).body.table.rows).toHaveLength(41);
+  });
+
+  it("changes column types, converting values, and deleting a column clears its cells", async () => {
+    const { agent } = await signedIn("u@x.io");
+    const table = await newTable(agent, {
+      spaceId: await newSpace(agent),
+      columns: [
+        { name: "Status", type: "text" },
+        { name: "Amount", type: "text" },
+        { name: "Done", type: "text" },
+      ],
+    });
+    const [status, amount, done] = table.columns;
+    const rows = (
+      await agent
+        .post(`/api/v1/tables/${table.id}/rows`)
+        .send({
+          rows: [
+            { values: { [status.id]: "Active", [amount.id]: "$1,200.50", [done.id]: "yes" } },
+            { values: { [status.id]: "Paused", [amount.id]: "n/a", [done.id]: "no" } },
+            { values: { [status.id]: "active", [amount.id]: "45" } },
+          ],
+        })
+        .expect(201)
+    ).body.rows;
+
+    // Text → select: each distinct value (case-insensitive) becomes an option.
+    const toSelect = (await agent.patch(`/api/v1/tables/columns/${status.id}`).send({ type: "select" }).expect(200)).body;
+    expect(toSelect.column.options.choices.map((c: { label: string }) => c.label)).toEqual(["Active", "Paused"]);
+    const active = toSelect.column.options.choices[0].id;
+    const byId = (list: Row[]) => new Map(list.map((r) => [r.id, r.values]));
+    expect(byId(toSelect.rows).get(rows[2].id)![status.id]).toBe(active);
+
+    const toNumber = (await agent.patch(`/api/v1/tables/columns/${amount.id}`).send({ type: "number" }).expect(200)).body.rows;
+    expect([...byId(toNumber).values()].map((v) => v[amount.id])).toEqual([1200.5, undefined, 45]);
+    const toCheckbox = (await agent.patch(`/api/v1/tables/columns/${done.id}`).send({ type: "checkbox" }).expect(200)).body.rows;
+    expect(byId(toCheckbox).get(rows[0].id)![done.id]).toBe(true);
+
+    // Removing an option clears it from cells.
+    const removed = (
+      await agent
+        .patch(`/api/v1/tables/columns/${status.id}`)
+        .send({ options: { choices: toSelect.column.options.choices.slice(1) } })
+        .expect(200)
+    ).body.rows;
+    expect(byId(removed).get(rows[0].id)![status.id]).toBeUndefined();
+
+    await agent.delete(`/api/v1/tables/columns/${amount.id}`).expect(204);
+    const after = (await agent.get(`/api/v1/tables/${table.id}`).expect(200)).body.table;
+    expect(after.columns.map((c: Column) => c.name)).toEqual(["Status", "Done"]);
+    expect(after.rows.every((r: Row) => !(amount.id in r.values))).toBe(true);
+  });
+
+  it("saves views; anyone can edit columns, only the creator or a manager archives, only admins delete for good", async () => {
+    const { agent } = await signedIn("u@x.io");
+    const other = await signedIn("o@x.io");
+    const admin = await signedIn("a@x.io", "ADMIN");
+    const table = await newTable(agent, { spaceId: await newSpace(agent), name: "Hiring" });
+
+    const view = (
+      await other.agent
+        .post(`/api/v1/tables/${table.id}/views`)
+        .send({ name: "Senior", config: { sorts: [{ columnId: table.columns[0].id, dir: "asc" }] } })
+        .expect(201)
+    ).body.view;
+    expect(view.config).toEqual({ sorts: [{ columnId: table.columns[0].id, dir: "asc" }], filters: [], groupBy: null, hidden: [] });
+    await other.agent
+      .patch(`/api/v1/tables/views/${view.id}`)
+      .send({ name: "Seniors", config: { groupBy: table.columns[1].id } })
+      .expect(200);
+    await other.agent.delete(`/api/v1/tables/views/${table.views[0].id}`).expect(204);
+    await other.agent.delete(`/api/v1/tables/views/${view.id}`).expect(400); // the last view stays
+
+    await other.agent.post(`/api/v1/tables/${table.id}/columns`).send({ name: "Level", type: "select" }).expect(201);
+    await other.agent.post(`/api/v1/tables/${table.id}/archive`).expect(403);
+    await agent.post(`/api/v1/tables/${table.id}/archive`).expect(204);
+    await agent.get(`/api/v1/tables/${table.id}`).expect(404);
+    expect((await agent.get("/api/v1/tables/archived").expect(200)).body.tables.map((t: { id: string }) => t.id)).toEqual([table.id]);
+    await agent.delete(`/api/v1/tables/${table.id}`).expect(403);
+    await admin.agent.delete(`/api/v1/tables/${table.id}`).expect(204);
+  });
+
+  it("stays private with its space, its company, and off when the feature is", async () => {
+    const alice = await signedIn("alice@x.io");
+    const bob = await signedIn("bob@x.io");
+    const spaceId = await newSpace(alice.agent, { name: "Secret", isPrivate: true, memberIds: [] });
+    const table = await newTable(alice.agent, { spaceId, name: "Salaries" });
+    await alice.agent
+      .patch(`/api/v1/tables/rows/${table.rows[0].id}`)
+      .send({ values: { [table.columns[0].id]: "Bob 9000" } })
+      .expect(200);
+
+    await bob.agent.get(`/api/v1/tables/${table.id}`).expect(404);
+    await bob.agent
+      .patch(`/api/v1/tables/rows/${table.rows[0].id}`)
+      .send({ values: { [table.columns[0].id]: "x" } })
+      .expect(404);
+    await bob.agent.post(`/api/v1/tables/${table.id}/columns`).send({ name: "Hack", type: "text" }).expect(404);
+    expect((await bob.agent.get("/api/v1/tables/search?q=9000").expect(200)).body.hits).toEqual([]);
+    await bob.agent.post("/api/v1/tables").send({ spaceId, name: "Sneak" }).expect(404);
+
+    await createCompany("other");
+    const carol = await signedIn("carol@y.io", "ADMIN", "other");
+    await carol.agent.get(`/api/v1/tables/${table.id}`).expect(404);
+    await carol.agent.delete(`/api/v1/tables/columns/${table.columns[1].id}`).expect(404);
+
+    await prisma.company.update({ where: { id: TEST_COMPANY }, data: { features: ["notes"] } });
+    forgetCompany(TEST_COMPANY);
+    expect((await alice.agent.get(`/api/v1/tables/${table.id}`).expect(403)).body.error.code).toBe("feature_disabled");
+    expect((await alice.agent.get("/api/v1/spaces").expect(200)).body.spaces[0].tables).toEqual([]);
+  });
+
+  it("won't delete a space that still has tables", async () => {
+    const admin = await signedIn("a@x.io", "ADMIN");
+    const spaceId = await newSpace(admin.agent);
+    const table = await newTable(admin.agent, { spaceId });
+    await admin.agent.delete(`/api/v1/spaces/${spaceId}`).expect(409);
+    await admin.agent.post(`/api/v1/tables/${table.id}/archive`).expect(204);
+    await admin.agent.delete(`/api/v1/spaces/${spaceId}`).expect(204);
+  });
+});

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { formatDistanceToNowStrict } from "date-fns";
-import { FileText, Plus } from "lucide-react";
-import { listProgress, noteTitle, type ListSummaryDTO, type NoteSummaryDTO } from "@orbit/shared";
+import { FileText, Plus, Table2 } from "lucide-react";
+import { listProgress, noteTitle, tableName, type ListSummaryDTO, type NoteSummaryDTO, type TableSummaryDTO } from "@orbit/shared";
 import { cn } from "@/lib/cn";
 import { ItemIcon, ProgressRing } from "./ui";
 
@@ -53,6 +53,21 @@ export function NoteCard({ note, subpages }: { note: NoteSummaryDTO; subpages: n
       <p className="mt-3 text-xs text-muted">
         {subpages > 0 && `${subpages} sub-page${subpages === 1 ? "" : "s"} · `}Edited {formatDistanceToNowStrict(new Date(note.updatedAt), { addSuffix: true })}
       </p>
+    </Link>
+  );
+}
+
+export function TableCard({ table }: { table: TableSummaryDTO }) {
+  return (
+    <Link
+      href={`/tables/${table.id}`}
+      className="group relative flex min-h-28 flex-col justify-between overflow-hidden rounded-2xl border border-border bg-surface p-4 transition-all hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <div className="flex items-start gap-2.5">
+        {table.emoji ? <span className="text-3xl leading-none">{table.emoji}</span> : <Table2 className="size-7 shrink-0 text-muted" />}
+        <p className={cn("min-w-0 flex-1 font-semibold leading-tight", !table.name.trim() && "italic text-muted")}>{tableName(table)}</p>
+      </div>
+      <p className="mt-3 text-xs text-muted">Table · edited {formatDistanceToNowStrict(new Date(table.updatedAt), { addSuffix: true })}</p>
     </Link>
   );
 }

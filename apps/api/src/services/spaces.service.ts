@@ -5,6 +5,7 @@ import { prisma } from "../lib/prisma";
 import type { AccessClaims } from "../lib/tokens";
 import { toFolderDTO, toListSummaryDTO, toSpaceDTO, type ListCounts } from "../mappers/space.mapper";
 import { noteSummarySelect, toNoteSummaryDTO } from "../mappers/note.mapper";
+import { tableSummarySelect, toTableSummaryDTO } from "../mappers/table.mapper";
 import { moveFolderNotes } from "./notes.service";
 import { queueDriveAll } from "./google-calendar.service";
 import { activeCompany, hasFeature } from "./companies.service";
@@ -59,7 +60,9 @@ async function listCounts(listIds: string[]): Promise<Map<string, ListCounts>> {
 
 /** Everything the sidebar shows, in one go: visible spaces → folders → lists, with progress counts. */
 export async function tree(auth: AccessClaims): Promise<SpaceDTO[]> {
-  const withNotes = hasFeature(await activeCompany(auth.companyId), "notes");
+  const company = await activeCompany(auth.companyId);
+  const withNotes = hasFeature(company, "notes");
+  const withTables = hasFeature(company, "tables");
   const spaces = await prisma.space.findMany({
     where: visibleSpaceWhere(auth),
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -68,6 +71,7 @@ export async function tree(auth: AccessClaims): Promise<SpaceDTO[]> {
       folders: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
       lists: { where: { archived: false }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
       notes: { where: { archivedAt: null }, select: noteSummarySelect, orderBy: [{ position: "asc" }, { createdAt: "asc" }], ...(!withNotes && { take: 0 }) }, // Notes switched off
+      tables: { where: { archivedAt: null }, select: tableSummarySelect, orderBy: [{ position: "asc" }, { createdAt: "asc" }], ...(!withTables && { take: 0 }) },
     },
   });
   const counts = await listCounts(spaces.flatMap((s) => s.lists.map((l) => l.id)));
@@ -78,6 +82,7 @@ export async function tree(auth: AccessClaims): Promise<SpaceDTO[]> {
       s.folders.map((f) => toFolderDTO(f, lists.filter((l) => l.folderId === f.id))),
       lists.filter((l) => !l.folderId),
       s.notes.map(toNoteSummaryDTO),
+      s.tables.map(toTableSummaryDTO),
     );
   });
 }
@@ -137,6 +142,8 @@ export async function deleteSpace(auth: AccessClaims, id: string) {
   // Archived notes go with the space; live ones must be moved or archived first.
   const notes = await prisma.note.count({ where: { spaceId: id, archivedAt: null } });
   if (notes) throw new HttpError(409, `Move or archive its ${notes} note${notes === 1 ? "" : "s"} first`, "space_not_empty");
+  const tables = await prisma.dataTable.count({ where: { spaceId: id, archivedAt: null } });
+  if (tables) throw new HttpError(409, `Move or archive its ${tables} table${tables === 1 ? "" : "s"} first`, "space_not_empty");
   await prisma.space.delete({ where: { id } });
 }
 

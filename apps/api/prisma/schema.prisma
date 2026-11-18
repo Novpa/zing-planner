@@ -73,6 +73,10 @@ model Company {
   messages      Message[]
   calls         Call[]
   recordings    CallRecording[]
+  dataTables    DataTable[]
+  dataColumns   DataColumn[]
+  dataRows      DataRow[]
+  dataViews     DataView[]
 }
 
 model User {
@@ -178,6 +182,7 @@ model Space {
   folders   Folder[]
   lists     Project[]
   notes     Note[]
+  tables    DataTable[]
 
   @@index([companyId])
 }
@@ -207,9 +212,10 @@ model Folder {
   position  Float    @default(0)
   createdAt DateTime @default(now())
 
-  space Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  lists Project[]
-  notes Note[]
+  space  Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  lists  Project[]
+  notes  Note[]
+  tables DataTable[]
 
   @@index([spaceId])
 }
@@ -606,4 +612,88 @@ model PushSubscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// A custom database inside a space (vendors, candidates…): its own columns, rows and saved views.
+model DataTable {
+  id          String    @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId   String    @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  spaceId     String
+  folderId    String?
+  name        String    @default("")
+  emoji       String?
+  color       String?
+  position    Float     @default(0)
+  createdById String?
+  updatedById String?
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  space   Space        @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  folder  Folder?      @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  columns DataColumn[]
+  rows    DataRow[]
+  views   DataView[]
+
+  @@index([spaceId, folderId])
+}
+
+model DataColumn {
+  id        String   @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId String   @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tableId   String
+  name      String
+  type      String // see COLUMN_TYPES in @orbit/shared
+  position  Float    @default(0)
+  width     Int      @default(180)
+  /// Select/tag choices, number format (see columnOptionsSchema)
+  options   Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  table DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId])
+}
+
+model DataRow {
+  id          String   @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId   String   @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tableId     String
+  position    Float    @default(0)
+  /// { [columnId]: value }
+  values      Json     @default("{}")
+  /// Every cell's text, for search
+  text        String   @default("")
+  createdById String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  table DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId, position])
+}
+
+/// A saved way of looking at a table: sorts, filters, grouping, hidden columns. Shared by everyone.
+model DataView {
+  id        String   @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId String   @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tableId   String
+  name      String
+  position  Float    @default(0)
+  config    Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  table DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId])
 }

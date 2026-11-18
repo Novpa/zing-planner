@@ -228,6 +228,31 @@ export function NotePageSkeleton() {
   );
 }
 
+/** Matches a table page: title, view tabs, toolbar, then grid rows. */
+export function TablePageSkeleton() {
+  return (
+    <Loading label="Loading table" className="flex h-[calc(100dvh-7rem)] flex-col md:h-[calc(100dvh-3rem)]">
+      <Bone className="mb-3 h-3.5 w-28" />
+      <Bone className="mb-4 h-8 w-64 rounded-lg" />
+      <div className="mb-3 flex gap-2">
+        <Bone className="h-8 w-56 rounded-lg" />
+        <Bone className="h-8 w-20 rounded-lg" />
+        <Bone className="h-8 w-20 rounded-lg" />
+        <Bone className="ml-auto h-8 w-24 rounded-lg" />
+      </div>
+      <div className="flex-1 space-y-px overflow-hidden rounded-xl border border-border">
+        {Array.from({ length: 10 }, (_, i) => (
+          <div key={i} className="flex h-9 items-center gap-4 px-3">
+            <Bone className="h-3 w-40" />
+            <Bone className="h-3 w-24" />
+            <Bone className="h-3 w-32" />
+          </div>
+        ))}
+      </div>
+    </Loading>
+  );
+}
+
 /** Matches a person row (Team page): avatar, name + email, role select. */
 export function PersonRowSkeleton({ i = 0 }: { i?: number }) {
   return (

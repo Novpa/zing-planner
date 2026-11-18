@@ -3,14 +3,15 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { FilePlus, FileText, Hash, Keyboard, MessageSquare, Play, Plus, Search, Sparkles, Square } from "lucide-react";
-import { noteTitle } from "@orbit/shared";
+import { FilePlus, FileText, Hash, Keyboard, MessageSquare, Play, Plus, Rows3, Search, Sparkles, Square, Table2 } from "lucide-react";
+import { noteTitle, tableName } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
 import { useTasks } from "@/lib/tasks";
 import { findDm, useChannels, useOpenDm } from "@/lib/chat";
 import { allLists, useSpaces } from "@/lib/spaces";
 import { useCreateNote, useNoteSearch } from "@/lib/notes";
+import { useCreateTable, useTableSearch } from "@/lib/tables";
 import { useFeature } from "@/lib/company";
 import { useCurrentTimer, useStartTimer, useStopTimer } from "@/lib/time";
 import { navFor } from "@/lib/nav";
@@ -48,6 +49,12 @@ function Palette({ onClose }: { onClose: () => void }) {
   const { data: noteHits = [] } = useNoteSearch(debounced);
   const hitText = new Map(noteHits.map((h) => [h.id, h.snippet]));
   const notes = spaces.flatMap((space) => space.notes.map((note) => ({ space, note })));
+  // Tables by name are listed from the sidebar data; rows matching the search come from the server.
+  const tablesOn = useFeature("tables");
+  const createTable = useCreateTable();
+  const tables = spaces.flatMap((space) => space.tables.map((table) => ({ space, table })));
+  const { data: tableHits = [] } = useTableSearch(debounced);
+  const rowHits = tableHits.filter((h) => h.row);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 200);
@@ -116,6 +123,11 @@ function Palette({ onClose }: { onClose: () => void }) {
                 <Sparkles className="size-4 text-muted" /> Ask Orbit <kbd className="ml-auto text-xs text-muted">{mod} J</kbd>
               </Command.Item>
             )}
+            {tablesOn && spaces.length > 0 && (
+              <Command.Item value="new table database spreadsheet sheet" onSelect={run(() => router.push(`/tables/${createTable.create({ spaceId: spaces[0].id })}`))}>
+                <Table2 className="size-4 text-muted" /> New table <span className="ml-auto text-xs text-muted">in {spaces[0].name}</span>
+              </Command.Item>
+            )}
             {notesOn && spaces.length > 0 && (
               <Command.Item value="new note page doc write" onSelect={run(() => router.push(`/notes/${createNote.create({ spaceId: spaces[0].id })}`))}>
                 <FilePlus className="size-4 text-muted" /> New note <span className="ml-auto text-xs text-muted">in {spaces[0].name}</span>
@@ -162,6 +174,29 @@ function Palette({ onClose }: { onClose: () => void }) {
                     {hitText.get(note.id) && <span className="block truncate text-xs text-muted">{hitText.get(note.id)}</span>}
                   </span>
                   <span className="ml-auto shrink-0 text-xs text-muted">{space.name}</span>
+                </Command.Item>
+              ))}
+            </Command.Group>
+          )}
+
+          {tablesOn && debounced.length >= 1 && tables.length + rowHits.length > 0 && (
+            <Command.Group heading="Tables">
+              {tables.map(({ space, table }) => (
+                <Command.Item key={table.id} value={`table ${tableName(table)} ${space.name} ${table.id}`} onSelect={run(() => router.push(`/tables/${table.id}`))}>
+                  <span className="w-4 text-center" aria-hidden>
+                    {table.emoji ?? <Table2 className="size-4 text-muted" />}
+                  </span>
+                  <span className="truncate">{tableName(table)}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted">{space.name}</span>
+                </Command.Item>
+              ))}
+              {rowHits.map(({ table, row }) => (
+                <Command.Item key={row!.id} value={`row ${debounced} ${row!.snippet} ${tableName(table)} ${row!.id}`} onSelect={run(() => router.push(`/tables/${table.id}?row=${row!.id}`))}>
+                  <span className="w-4 text-center" aria-hidden>
+                    <Rows3 className="size-4 text-muted" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{row!.snippet}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted">{tableName(table)}</span>
                 </Command.Item>
               ))}
             </Command.Group>

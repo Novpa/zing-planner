@@ -32,6 +32,10 @@ export const SCOPED_MODELS = new Set([
   "Message",
   "Call",
   "CallRecording",
+  "DataTable",
+  "DataColumn",
+  "DataRow",
+  "DataView",
 ]);
 
 export function tenantContext(): TenantContext | undefined {

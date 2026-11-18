@@ -3,14 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, FilePlus, FolderPlus, Lock, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, FilePlus, FileUp, FolderPlus, Lock, Pencil, Plus, Table2, Trash2 } from "lucide-react";
 import type { FolderDTO, SpaceDTO } from "@orbit/shared";
 import { spaceCounts, useSpaces } from "@/lib/spaces";
 import { notesIn, subpagesOf, useCreateNote } from "@/lib/notes";
 import { useFeature } from "@/lib/company";
 import { useUsers } from "@/lib/users";
 import { Avatar, Button } from "@/components/ui";
-import { ListCard, NewCard, NoteCard } from "@/components/spaces/cards";
+import { ListCard, NewCard, NoteCard, TableCard } from "@/components/spaces/cards";
+import { ImportDialog } from "@/components/tables/import-dialog";
+import { useCreateTable } from "@/lib/tables";
 import { ItemDialog, type ItemDialogState } from "@/components/spaces/item-dialog";
 import { ProgressRing } from "@/components/spaces/ui";
 import { SpacePageSkeleton } from "@/components/skeletons";
@@ -24,6 +26,9 @@ export default function SpacePage() {
   const router = useRouter();
   const createNote = useCreateNote();
   const notesOn = useFeature("notes");
+  const tablesOn = useFeature("tables");
+  const createTable = useCreateTable();
+  const [importing, setImporting] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const space = spaces?.find((s) => s.id === spaceId);
 
@@ -45,6 +50,7 @@ export default function SpacePage() {
   const members = space.isPrivate ? users.filter((u) => space.memberIds.includes(u.id)) : [];
   const newList = (folderId: string | null) => setDialog({ kind: "list", mode: "create", spaceId: space.id, folderId });
   const newNote = (folderId: string | null) => router.push(`/notes/${createNote.create({ spaceId: space.id, folderId })}`);
+  const newTable = (folderId: string | null) => router.push(`/tables/${createTable.create({ spaceId: space.id, folderId })}`);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -97,6 +103,11 @@ export default function SpacePage() {
                 <FilePlus className="size-4" /> Note
               </Button>
             )}
+            {tablesOn && (
+              <Button variant="outline" className="h-11 md:h-9" onClick={() => newTable(null)}>
+                <Table2 className="size-4" /> Table
+              </Button>
+            )}
             <Button className="h-11 md:h-9" onClick={() => newList(null)}>
               <Plus className="size-4" /> List
             </Button>
@@ -114,15 +125,23 @@ export default function SpacePage() {
       </section>
 
       {notesOn && <NotesSection space={space} folderId={null} onNew={() => newNote(null)} />}
+      {tablesOn && <TablesSection space={space} folderId={null} onNew={() => newTable(null)} onImport={() => setImporting(true)} />}
 
       {space.folders.map((folder) => (
         <FolderSection key={folder.id} space={space} folder={folder} onEdit={() => setDialog({ kind: "folder", mode: "edit", folder })} onNewList={() => newList(folder.id)} onNewNote={() => newNote(folder.id)} />
       ))}
 
-      {notesOn && (
+      {(notesOn || tablesOn) && (
         <button onClick={() => setTrashOpen(true)} className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground">
           <Trash2 className="size-4" /> Trash
         </button>
+      )}
+      {importing && (
+        <ImportDialog
+          target={{ kind: "new", spaceId: space.id }}
+          people={new Map(users.map((u) => [u.id, { name: u.name, email: u.email, avatarColor: u.avatarColor }]))}
+          onClose={() => setImporting(false)}
+        />
       )}
       {trashOpen && <TrashDialog spaceId={space.id} spaceName={space.name} onClose={() => setTrashOpen(false)} />}
 
@@ -155,10 +174,35 @@ function NotesSection({ space, folderId, onNew, heading = true }: { space: Space
   );
 }
 
+function TablesSection({ space, folderId, onNew, onImport }: { space: SpaceDTO; folderId: string | null; onNew?: () => void; onImport?: () => void }) {
+  const tables = space.tables.filter((t) => t.folderId === folderId).sort((a, b) => a.position - b.position);
+  if (!tables.length && folderId) return null;
+  return (
+    <section className="mb-8">
+      {!folderId && <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Tables</h2>}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {tables.map((t) => (
+          <TableCard key={t.id} table={t} />
+        ))}
+        {onNew && <NewCard label="New table" onClick={onNew} />}
+        {onImport && (
+          <button
+            onClick={onImport}
+            className="flex min-h-28 flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-sm text-muted transition-colors hover:border-accent hover:text-accent"
+          >
+            <FileUp className="size-5" /> Table from a CSV file
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function FolderSection({ space, folder, onEdit, onNewList, onNewNote }: { space: SpaceDTO; folder: FolderDTO; onEdit: () => void; onNewList: () => void; onNewNote: () => void }) {
   const total = folder.lists.reduce((n, l) => n + l.openCount + l.doneCount, 0);
   const done = folder.lists.reduce((n, l) => n + l.doneCount, 0);
   const notesOn = useFeature("notes");
+  const tablesOn = useFeature("tables");
   return (
     <section className="mb-8">
       <div className="mb-3 flex items-center gap-2">
@@ -185,6 +229,7 @@ function FolderSection({ space, folder, onEdit, onNewList, onNewNote }: { space:
           <NotesSection space={space} folderId={folder.id} onNew={onNewNote} heading={false} />
         </div>
       )}
+      {tablesOn && <TablesSection space={space} folderId={folder.id} />}
     </section>
   );
 }
