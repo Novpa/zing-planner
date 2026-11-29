@@ -21,6 +21,7 @@ import { RealtimeProvider } from "./realtime-provider";
 import { IncomingCalls } from "./calls/incoming-call";
 import { SpaceTree } from "./spaces/space-tree";
 import { useKeepPushRegistered } from "@/lib/push";
+import { clampSidebar, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useSidebarWidth } from "@/lib/sidebar-width";
 import { AssistantProvider, useAssistant } from "./assistant/assistant-panel";
 import { CommandPaletteProvider, useCommandPalette } from "./command-palette";
 import { ShortcutsProvider, useModKey, useShortcuts } from "./shortcuts";
@@ -232,10 +233,81 @@ function MobileBar() {
   );
 }
 
+/**
+ * The sidebar's right edge: drag to resize, double-click to reset, or focus it and use the arrow keys.
+ * While dragging, the width is set on the element directly so the whole nav doesn't re-render per pixel.
+ */
+function SidebarResizer({ aside, width, onResize }: { aside: React.RefObject<HTMLElement | null>; width: number; onResize: (w: number) => void }) {
+  const [dragging, setDragging] = useState(false);
+
+  const start = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    let next = width;
+    setDragging(true);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    const move = (ev: PointerEvent) => {
+      next = clampSidebar(width + ev.clientX - startX);
+      if (aside.current) aside.current.style.width = `${next}px`;
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      setDragging(false);
+      onResize(next);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+      aria-valuenow={width}
+      aria-valuemin={SIDEBAR_MIN}
+      aria-valuemax={SIDEBAR_MAX}
+      tabIndex={0}
+      title="Drag to resize · double-click to reset"
+      onPointerDown={start}
+      onDoubleClick={() => onResize(SIDEBAR_DEFAULT)}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 48 : 16;
+        if (e.key === "ArrowLeft") onResize(width - step);
+        else if (e.key === "ArrowRight") onResize(width + step);
+        else if (e.key === "Home") onResize(SIDEBAR_MIN);
+        else if (e.key === "End") onResize(SIDEBAR_MAX);
+        else return;
+        e.preventDefault();
+      }}
+      className="group absolute inset-y-0 -right-1.5 z-20 w-3 cursor-col-resize touch-none outline-none"
+    >
+      <span
+        className={cn(
+          "absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 transition-colors",
+          dragging ? "bg-accent" : "bg-transparent group-hover:bg-accent/50 group-focus-visible:bg-accent",
+        )}
+        aria-hidden
+      />
+    </div>
+  );
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
   useAutoTimezone();
   const { data: me } = useMe();
   useKeepPushRegistered(!!me);
+  const aside = useRef<HTMLElement>(null);
+  const [width, setWidth] = useSidebarWidth();
 
   return (
     <div className="min-h-dvh md:flex">
@@ -243,7 +315,12 @@ function Shell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
       <MobileBar />
-      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-border bg-surface px-3 py-4 md:flex">
+      <aside
+        ref={aside}
+        style={{ width }}
+        className="sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface px-3 py-4 md:flex"
+      >
+        <SidebarResizer aside={aside} width={width} onResize={setWidth} />
         <div className="mb-5 flex items-center gap-2 px-2 font-semibold">
           <CompanyMark />
           <span className="ml-auto">
