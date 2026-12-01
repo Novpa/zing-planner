@@ -16,6 +16,8 @@ export interface Storage {
   downloadUrl(key: string, opts: { name: string; mime: string; inline: boolean }): Promise<string>;
   /** Size in bytes, or null when nothing was uploaded there. */
   size(key: string): Promise<number | null>;
+  /** The file's bytes (Zing reading a file). */
+  read(key: string): Promise<Buffer>;
   remove(keys: string[]): Promise<void>;
 }
 
@@ -47,6 +49,10 @@ function r2Storage(cfg: { accountId: string; accessKeyId: string; secretAccessKe
         if ((err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
         throw err;
       }
+    },
+    async read(key) {
+      const object = await s3.send(new GetObjectCommand({ Bucket, Key: key }));
+      return Buffer.from(await object.Body!.transformToByteArray());
     },
     async remove(keys) {
       for (let i = 0; i < keys.length; i += 1000) {

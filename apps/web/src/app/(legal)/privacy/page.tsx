@@ -32,8 +32,9 @@ export default function PrivacyPage() {
       <h2>Service providers</h2>
       <p>
         Zing Planner runs on hosting providers (Vercel for the website, Railway for the server and database). Video calls are carried by 8x8
-        (Jitsi as a Service). The optional AI assistant sends the question you ask, plus the task and calendar details needed to answer
-        it, to OpenAI.
+        (Jitsi as a Service). Files in tables are stored privately in Cloudflare R2. The optional AI assistant sends the question you ask,
+        plus the details needed to answer it (tasks and calendar, and the tables, notes and files it reads for a review), to OpenAI. It
+        only reads what you yourself can see.
       </p>
 
       <h2>Your choices</h2>

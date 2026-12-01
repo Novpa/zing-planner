@@ -14,7 +14,7 @@ export const noteKeys = {
 };
 
 /** A collision-safe id made in the browser, so a new note opens before the server answers. */
-const newId = () => "n" + crypto.randomUUID().replace(/-/g, "");
+export const newId = () => "n" + crypto.randomUUID().replace(/-/g, "");
 
 /** Notes being created right now: the editor waits for these before joining the live session. */
 const creating = new Map<string, Promise<unknown>>();

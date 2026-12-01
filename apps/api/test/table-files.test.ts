@@ -18,6 +18,7 @@ function fakeStorage() {
     uploadUrl: async (key, mime) => `https://r2.test/upload/${key}?type=${encodeURIComponent(mime)}`,
     downloadUrl: async (key, { name, inline }) => `https://r2.test/get/${key}?disposition=${encodeURIComponent(contentDisposition(name, inline))}`,
     size: async (key) => objects.get(key) ?? null,
+    read: async (key) => Buffer.alloc(objects.get(key) ?? 0),
     remove: async (keys) => {
       for (const k of keys) objects.delete(k);
       removed.push(...keys);

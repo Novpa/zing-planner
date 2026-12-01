@@ -14,6 +14,7 @@ import { HttpError, notFound } from "../lib/http";
 import { prisma } from "../lib/prisma";
 import { broadcast } from "../lib/realtime";
 import { queueGoogleJob } from "./google-calendar.service";
+import { markdownToNote } from "../lib/note-markdown";
 import { MIME_BY_EXT, noteFilePath, saveNoteFile } from "../lib/note-files";
 import { notify } from "./notifications.service";
 import type { AccessClaims } from "../lib/tokens";
@@ -131,6 +132,7 @@ export async function createNote(auth: AccessClaims, input: CreateNoteInput) {
       title: input.title ?? "",
       emoji: input.emoji ?? null,
       color: input.color ?? null,
+      ...(input.markdown && markdownToNote(input.markdown)),
       position: await nextPosition(place),
       createdById: auth.sub,
       updatedById: auth.sub,

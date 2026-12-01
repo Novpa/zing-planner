@@ -38,6 +38,7 @@ export type AssistantAction = { id: string; summary: string } & (
     }
   | { type: "schedule_block"; input: { title?: string; taskId?: string; startAt: string; endAt: string } }
   | { type: "start_timer"; input: { taskId?: string; note?: string } }
+  | { type: "create_note"; spaceName: string; input: { spaceId: string; title: string; markdown: string } }
 );
 
 /** Server-sent events streamed by POST /assistant/chat. */

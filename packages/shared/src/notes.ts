@@ -7,6 +7,8 @@ const emoji = z.string().trim().min(1).max(16);
 export const NOTE_MAX_DEPTH = 3;
 /** Yjs XML fragment that holds a note's BlockNote document (client and server must agree). */
 export const NOTE_FRAGMENT = "document-store";
+/** A new note can start with content written in markdown (Zing's strategy documents). */
+export const NOTE_MARKDOWN_MAX = 100_000;
 
 /** Where a note lives. A sub-page takes its space (and folder) from its parent. */
 export const createNoteSchema = z.object({
@@ -21,10 +23,11 @@ export const createNoteSchema = z.object({
   title: z.string().trim().max(200).optional(),
   emoji: emoji.nullish(),
   color: hexColor.nullish(),
+  markdown: z.string().max(NOTE_MARKDOWN_MAX).optional(),
 });
 export type CreateNoteInput = z.input<typeof createNoteSchema>;
 
-export const updateNoteSchema = createNoteSchema.omit({ id: true }).extend({ position: z.number().finite().optional() });
+export const updateNoteSchema = createNoteSchema.omit({ id: true, markdown: true }).extend({ position: z.number().finite().optional() });
 export type UpdateNoteInput = z.input<typeof updateNoteSchema>;
 
 export const listNotesQuerySchema = z.object({

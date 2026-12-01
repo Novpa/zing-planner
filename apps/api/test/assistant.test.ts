@@ -137,7 +137,7 @@ describe("assistant", () => {
     const { agent } = await signedIn("u@x.io");
     setLlmForTests(fakeModel([() => [call("list_projects")]])); // never stops asking
     const evs = events((await ask(agent, "loop").expect(200)).text);
-    expect(evs.filter((e) => e.type === "status")).toHaveLength(6);
+    expect(evs.filter((e) => e.type === "status")).toHaveLength(10);
     expect(evs.at(-2)).toMatchObject({ type: "text", delta: expect.stringContaining("more steps") });
     expect(evs.at(-1)).toEqual({ type: "done" });
   });

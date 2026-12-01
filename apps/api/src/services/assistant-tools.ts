@@ -2,16 +2,17 @@ import { randomUUID } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { addDays, endOfWeek, format, startOfDay } from "date-fns";
 import type { User } from "@prisma/client";
-import { PRIORITIES, type AssistantAction, type Feature, type Priority, type TaskDTO, type TaskStatus } from "@orbit/shared";
+import { NOTE_MARKDOWN_MAX, PRIORITIES, type AssistantAction, type Feature, type Priority, type TaskDTO, type TaskStatus } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../lib/http";
-import type { ToolDeclaration } from "../lib/llm";
+import type { LlmAttachment, ToolDeclaration } from "../lib/llm";
 import type { AccessClaims } from "../lib/tokens";
 import * as tasksService from "./tasks.service";
 import * as eventsService from "./events.service";
 import * as projectsService from "./projects.service";
 import * as reportsService from "./reports.service";
 import * as timeEntriesService from "./time-entries.service";
+import * as sources from "./assistant-sources";
 
 /** A problem the model can fix (bad date, unknown name): returned to it as `{ error }`, not thrown to the user. */
 class ToolError extends Error {}
@@ -25,6 +26,8 @@ export interface ToolContext {
   now: Date;
   /** Collects proposed changes for the UI to confirm. */
   propose: (action: AssistantAction) => void;
+  /** Hands a file (PDF/image) to the model; false once a question has had its share. */
+  attach: (file: LlmAttachment) => boolean;
 }
 
 // ---------- Date helpers (the model speaks local time in the user's timezone)
@@ -97,8 +100,8 @@ interface Tool {
   /** Short progress text shown while it runs. */
   status: string;
   run: (args: Args, ctx: ToolContext) => Promise<unknown>;
-  /** Only offered when the company has this feature. */
-  feature?: Feature;
+  /** Only offered when the company has this feature (or one of these). */
+  feature?: Feature | Feature[];
 }
 
 const str = (description: string) => ({ type: "string", description });
@@ -288,6 +291,88 @@ const tools: Record<string, Tool> = {
     },
   },
 
+  // ---------- Reading the workspace: tables, notes, files (for reviews and strategy documents)
+
+  list_sources: {
+    feature: ["tables", "notes"],
+    status: "Looking through your spaces…",
+    declaration: {
+      name: "list_sources",
+      description: "Every space the user can see, with its tables (row counts) and notes. Start here for reviews and strategy work.",
+      parameters: { type: "object" as const, properties: {} },
+    },
+    run: (_a, ctx) => sources.listSources(ctx.auth, ctx.features, ctx.tz),
+  },
+
+  search_sources: {
+    feature: ["tables", "notes"],
+    status: "Searching tables and notes…",
+    declaration: {
+      name: "search_sources",
+      description: "Find table rows, tables and notes containing some words.",
+      parameters: { type: "object" as const, properties: { query: str("Words to look for") }, required: ["query"] },
+    },
+    run: (a, ctx) => sources.searchSources(ctx.auth, ctx.features, String(a.query ?? "")),
+  },
+
+  read_table: {
+    feature: "tables",
+    status: "Reading a table…",
+    declaration: {
+      name: "read_table",
+      description: "A table's columns and rows (up to 200 rows per call; use next_offset for more). Cells with files list file_ids for read_file. For counts, totals and patterns in big tables use table_stats instead of paging.",
+      parameters: {
+        type: "object" as const,
+        properties: { table_id: str("table_id from list_sources or search_sources"), offset: int("Rows to skip, from next_offset; default 0") },
+        required: ["table_id"],
+      },
+    },
+    run: (a, ctx) => sources.readTable(ctx.auth, String(a.table_id), Number(a.offset) || 0, ctx.tz),
+  },
+
+  table_stats: {
+    feature: "tables",
+    status: "Crunching the numbers…",
+    declaration: {
+      name: "table_stats",
+      description:
+        "Statistics over ALL rows of a table, computed exactly: per column the filled count, sum/avg/median/min/max for numbers, earliest/latest dates, and value counts for categories. With group_by, the same per group (e.g. attrition by department). Use it for any table too big to read fully, and for numbers in reviews.",
+      parameters: {
+        type: "object" as const,
+        properties: {
+          table_id: str("table_id from list_sources or search_sources"),
+          group_by: str("Column name to group rows by (optional)"),
+          columns: { type: "array", items: { type: "string" }, description: "Only these column names (recommended with group_by)" },
+        },
+        required: ["table_id"],
+      },
+    },
+    run: (a, ctx) =>
+      sources.tableStats(ctx.auth, String(a.table_id), { groupBy: a.group_by ? String(a.group_by) : undefined, columns: Array.isArray(a.columns) ? a.columns.map(String) : undefined }, ctx.tz),
+  },
+
+  read_note: {
+    feature: "notes",
+    status: "Reading a note…",
+    declaration: {
+      name: "read_note",
+      description: "A note's full text.",
+      parameters: { type: "object" as const, properties: { note_id: str("note_id from list_sources or search_sources") }, required: ["note_id"] },
+    },
+    run: (a, ctx) => sources.readNote(ctx.auth, String(a.note_id), ctx.tz),
+  },
+
+  read_file: {
+    feature: "files",
+    status: "Reading a file…",
+    declaration: {
+      name: "read_file",
+      description: `A file from a table cell. Text, Word (.docx) and Excel (.xlsx, every sheet) files come back as text; PDFs and images are attached for you to read (at most ${sources.ATTACHMENTS_PER_QUESTION} per question).`,
+      parameters: { type: "object" as const, properties: { file_id: str("file_id from read_table") }, required: ["file_id"] },
+    },
+    run: (a, ctx) => sources.readFile(ctx.auth, String(a.file_id), ctx.attach),
+  },
+
   // ---------- Proposals: never write. They become cards the user confirms.
 
   propose_create_task: {
@@ -451,20 +536,55 @@ const tools: Record<string, Tool> = {
       return { proposed: true, note: "Shown to the user to confirm." };
     },
   },
+
+  propose_strategy_document: {
+    feature: "notes",
+    status: "Writing the strategy document…",
+    declaration: {
+      name: "propose_strategy_document",
+      description:
+        "Suggest saving a strategy document (or review) as a new note in a space. The user must confirm. Only call it once the user has said which space; ask them first otherwise.",
+      parameters: {
+        type: "object" as const,
+        properties: {
+          space: str("Name of the space the user chose"),
+          content: str("The whole document in markdown: # headings, paragraphs, - bullets, 1. steps, | tables |, **bold**, and [links](/tables/...) to its sources. No title line: the note is titled automatically."),
+        },
+        required: ["space", "content"],
+      },
+    },
+    async run(a, ctx) {
+      const content = String(a.content ?? "").trim();
+      if (content.length < 50) throw new ToolError("Write the whole document in content.");
+      if (content.length > NOTE_MARKDOWN_MAX) throw new ToolError(`Keep the document under ${NOTE_MARKDOWN_MAX.toLocaleString("en")} characters.`);
+      const space = await sources.resolveSpace(ctx.auth, String(a.space ?? ""));
+      // Always a new note, dated, so earlier strategy documents are kept.
+      const title = `Strategy document — ${format(new TZDate(ctx.now.getTime(), ctx.tz), "d MMM yyyy")}`;
+      ctx.propose({
+        id: randomUUID(),
+        type: "create_note",
+        spaceName: space.name,
+        summary: `Save “${title}” in ${space.name}`,
+        input: { spaceId: space.id, title, markdown: content.replace(/^#\s+Strategy document.*\n+/i, "") },
+      });
+      return { proposed: true, title, note: "Shown to the user to confirm, with a preview. Not saved yet." };
+    },
+  },
 };
 
 /** The tools for a company with these features. */
-export const toolDeclarationsFor = (features: readonly Feature[]) => Object.values(tools).filter((t) => !t.feature || features.includes(t.feature)).map((t) => t.declaration);
+const offered = (tool: Tool, features: readonly Feature[]) => !tool.feature || [tool.feature].flat().some((f) => features.includes(f));
+export const toolDeclarationsFor = (features: readonly Feature[]) => Object.values(tools).filter((t) => offered(t, features)).map((t) => t.declaration);
 export const toolStatus = (name: string) => tools[name]?.status ?? "Working…";
 
 /** Runs one tool call. Errors become `{ error }` so the model can recover or explain. */
 export async function runTool(name: string, args: Args, ctx: ToolContext): Promise<Record<string, unknown>> {
   const tool = tools[name];
-  if (!tool || (tool.feature && !ctx.features.includes(tool.feature))) return { error: `Unknown tool ${name}` };
+  if (!tool || !offered(tool, ctx.features)) return { error: `Unknown tool ${name}` };
   try {
     return (await tool.run(args ?? {}, ctx)) as Record<string, unknown>;
   } catch (err) {
-    if (err instanceof ToolError) return { error: err.message };
+    if (err instanceof ToolError || err instanceof sources.SourceError) return { error: err.message };
     // Permission/not-found errors from services: tell the model without leaking internals.
     if (err instanceof HttpError) return { error: err.message };
     console.error(`[assistant] tool ${name} failed`, err);

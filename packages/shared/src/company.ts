@@ -7,7 +7,7 @@ export const FEATURES = {
   notes: { label: "Notes", description: "Notion-like pages inside spaces, edited together live" },
   tables: { label: "Tables", description: "Custom databases inside spaces: your own columns, tags, sorting and filters" },
   files: { label: "Files in tables", description: "Attach documents and images to table cells (needs Cloudflare R2 on the server)" },
-  assistant: { label: "AI assistant", description: "Ask Zing about tasks and plan the day" },
+  assistant: { label: "AI assistant", description: "Ask Zing about tasks, plan the day, review tables and notes, and write strategy documents" },
   google: { label: "Google Calendar & Drive", description: "Two-way calendar sync and a copy of notes in Drive" },
   reports: { label: "Reports", description: "Team workload and time reports" },
   time: { label: "Time tracking", description: "Timers and timesheets" },

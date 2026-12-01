@@ -1,12 +1,15 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Loader2, RotateCcw, Sparkles, Square, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowUp, Check, ChevronDown, Loader2, RotateCcw, Sparkles, Square, X } from "lucide-react";
 import type { AssistantAction, AssistantStreamEvent } from "@orbit/shared";
 import { streamAssistant, useAssistantStatus } from "@/lib/assistant";
 import { useCreateTask, useUpdateTask } from "@/lib/tasks";
 import { useCreateEvent } from "@/lib/events";
 import { useStartTimer } from "@/lib/time";
+import { newId, useCreateNote } from "@/lib/notes";
+import { useFeature } from "@/lib/company";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui";
 import { useOpenTask } from "@/components/tasks/use-open-task";
@@ -19,6 +22,8 @@ type Turn =
 
 const STORAGE_KEY = "orbit.assistant.v1";
 const SUGGESTIONS = ["What should I focus on today?", "Plan my afternoon around my calendar", "How much time did I track this week?", "What's overdue?"];
+/** Shown when Zing can read tables and notes. */
+const REVIEW_SUGGESTIONS = ["Review what's in our tables and notes", "Write a strategy document from our data"];
 
 const AssistantContext = createContext<{ toggle: () => void; enabled: boolean }>({ toggle: () => {}, enabled: false });
 export const useAssistant = () => useContext(AssistantContext);
@@ -46,11 +51,24 @@ function toHistory(turns: Turn[]) {
 }
 
 function ActionCard({ item, onApply, onDismiss }: { item: Extract<Turn, { role: "assistant" }>["actions"][number]; onApply: () => void; onDismiss: () => void }) {
-  const label = { create_task: "New task", update_task: "Update task", schedule_block: "Calendar block", start_timer: "Timer" }[item.action.type];
+  const label = { create_task: "New task", update_task: "Update task", schedule_block: "Calendar block", start_timer: "Timer", create_note: "New note" }[item.action.type];
+  const [preview, setPreview] = useState(false);
   return (
     <div className={cn("rounded-lg border p-3", item.state === "done" ? "border-emerald-500/40 bg-emerald-500/5" : "border-border bg-background")}>
       <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</p>
       <p className="mt-0.5 text-sm">{item.action.summary}</p>
+      {item.action.type === "create_note" && (
+        <>
+          <button onClick={() => setPreview((p) => !p)} className="mt-1 inline-flex items-center gap-1 text-xs text-accent hover:underline" aria-expanded={preview}>
+            <ChevronDown className={cn("size-3.5 transition-transform", preview && "rotate-180")} /> {preview ? "Hide preview" : "Preview"}
+          </button>
+          {preview && (
+            <div className="mt-2 max-h-80 overflow-y-auto rounded-md border border-border bg-surface p-3">
+              <RichText text={item.action.input.markdown} />
+            </div>
+          )}
+        </>
+      )}
       <div className="mt-2 flex items-center gap-2">
         {item.state === "pending" || item.state === "failed" ? (
           <>
@@ -88,6 +106,11 @@ function Panel({ onClose }: { onClose: () => void }) {
   const updateTask = useUpdateTask();
   const createEvent = useCreateEvent();
   const startTimer = useStartTimer();
+  const createNote = useCreateNote();
+  const router = useRouter();
+  const hasTables = useFeature("tables");
+  const hasNotes = useFeature("notes");
+  const canReview = hasTables || hasNotes;
   const { openTask } = useOpenTask();
   const busy = turns.some((t) => t.role === "assistant" && t.streaming);
 
@@ -156,6 +179,8 @@ function Panel({ onClose }: { onClose: () => void }) {
         return createEvent.mutate({ ...action.input, startAt: new Date(action.input.startAt), endAt: new Date(action.input.endAt) }, { onSuccess: ok, onError: fail });
       case "start_timer":
         return startTimer.mutate(action.input, { onSuccess: ok, onError: fail });
+      case "create_note":
+        return createNote.mutate({ ...action.input, id: newId() }, { onSuccess: (note) => (ok(), router.push(`/notes/${note.id}`)), onError: fail });
     }
   }
 
@@ -187,9 +212,13 @@ function Panel({ onClose }: { onClose: () => void }) {
         {!turns.length && (
           <div className="pt-6">
             <p className="text-lg font-semibold">How can I help?</p>
-            <p className="mt-1 text-sm text-muted">I can look through your tasks, calendar and time, and suggest changes for you to confirm.</p>
+            <p className="mt-1 text-sm text-muted">
+                {canReview
+                  ? "I can look through your tasks, calendar, time, tables, notes and files, review them, write strategy documents, and suggest changes for you to confirm."
+                  : "I can look through your tasks, calendar and time, and suggest changes for you to confirm."}
+            </p>
             <div className="mt-5 flex flex-col gap-2">
-              {SUGGESTIONS.map((s) => (
+              {[...SUGGESTIONS, ...(canReview ? REVIEW_SUGGESTIONS : [])].map((s) => (
                 <button key={s} onClick={() => ask(s)} className="rounded-lg border border-border px-3 py-2 text-left text-sm hover:border-accent hover:bg-accent/5">
                   {s}
                 </button>
@@ -238,7 +267,7 @@ function Panel({ onClose }: { onClose: () => void }) {
                 ask(input);
               }
             }}
-            placeholder="Ask about your tasks, calendar or time…"
+            placeholder={canReview ? "Ask about your work, tables or notes…" : "Ask about your tasks, calendar or time…"}
             aria-label="Ask Zing"
             className="max-h-32 min-h-6 flex-1 resize-none bg-transparent py-0.5 text-sm placeholder:text-muted focus:outline-none"
           />
