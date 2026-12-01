@@ -49,6 +49,13 @@ export const env = {
     process.env.OPENAI_MODEL || "gpt-5.4-mini",
     ...(process.env.OPENAI_FALLBACK_MODELS ?? "gpt-4.1-mini").split(",").map((m) => m.trim()),
   ].filter((m, i, all) => m && all.indexOf(m) === i),
+  /** Files in table cells (Cloudflare R2, S3-compatible); the Files column is hidden until all four are set. */
+  r2: {
+    accountId: process.env.R2_ACCOUNT_ID || undefined,
+    accessKeyId: process.env.R2_ACCESS_KEY_ID || undefined,
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || undefined,
+    bucket: process.env.R2_BUCKET || undefined,
+  },
   /** Google Calendar sync; the integration is hidden until both are set. */
   googleClientId: process.env.GOOGLE_CLIENT_ID || undefined,
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || undefined,

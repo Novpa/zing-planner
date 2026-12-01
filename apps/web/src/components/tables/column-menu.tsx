@@ -6,6 +6,7 @@ import { AUTO_COLUMN_TYPES, CHOICE_COLORS, COLUMN_TYPE_KEYS, COLUMN_TYPES, type 
 import { cn } from "@/lib/cn";
 import { CHOICE_DOT, Floating } from "./floating";
 import { TYPE_ICONS } from "./cells";
+import { useFeature } from "@/lib/company";
 
 export interface ColumnMenuActions {
   rename: (name: string) => void;
@@ -36,6 +37,7 @@ export function ColumnMenu({
 }) {
   const [name, setName] = useState(col.name);
   const [typing, setTyping] = useState(false);
+  const filesOn = useFeature("files");
   const run = (fn: () => void) => () => {
     fn();
     onClose();
@@ -63,7 +65,7 @@ export function ColumnMenu({
       </button>
       {typing && (
         <div className="mb-1 ml-2 border-l border-border pl-1">
-          {COLUMN_TYPE_KEYS.map((t) => {
+          {COLUMN_TYPE_KEYS.filter((t) => t !== "files" || filesOn || t === col.type).map((t) => {
             const Icon = TYPE_ICONS[t];
             return (
               <button key={t} className={cn(row, t === col.type && "text-accent")} onClick={run(() => t !== col.type && actions.changeType(t))}>

@@ -120,7 +120,7 @@ async function stillValid(tableId: string, values: CellValues) {
     const col = cols.get(id);
     if (!col) continue;
     let v = value;
-    if (col.type === "multi" && Array.isArray(v)) v = v.filter((x) => col.options.choices?.some((c) => c.id === x));
+    if (col.type === "multi" && Array.isArray(v)) v = (v as string[]).filter((x) => col.options.choices?.some((c) => c.id === x));
     if (!invalidValue(col, v, people)) kept[id] = v;
   }
   return kept;

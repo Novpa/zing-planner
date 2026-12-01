@@ -26,3 +26,7 @@ tablesRoutes.delete("/views/:id", tables.deleteView);
 // Who changed what (kept forever); anyone who can edit the table can undo a change.
 tablesRoutes.get("/:id/history", tables.listHistory);
 tablesRoutes.post("/history/:id/restore", tables.restoreChange);
+// Files in cells: the browser uploads straight to storage, then confirms; opening checks access and redirects.
+tablesRoutes.post("/:id/files", requireFeature("files"), tables.startUpload);
+tablesRoutes.post("/files/:id/complete", requireFeature("files"), tables.completeUpload);
+tablesRoutes.get("/files/:id", requireFeature("files"), tables.openFile);

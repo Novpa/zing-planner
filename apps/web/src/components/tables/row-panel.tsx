@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Link2, Trash2, X } from "lucide-react";
-import { AUTO_COLUMN_TYPES, type CellValue, type ColumnDTO, type RowDTO } from "@orbit/shared";
+import { AUTO_COLUMN_TYPES, type CellValue, type ColumnDTO, type FileRef, type RowDTO } from "@orbit/shared";
 import { cellValue } from "@/lib/table-query";
 import { parseDate, parseNumber } from "@/lib/table-csv";
 import type { useTableActions } from "@/lib/tables";
@@ -10,6 +10,7 @@ import { useFocusTrap } from "@/lib/use-focus-trap";
 import { Button } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { HistoryList } from "./history";
+import { FilesPanel } from "./files";
 import { CellView, Picker, PICKER_TYPES, TYPE_ICONS, type Directory } from "./cells";
 
 type Actions = ReturnType<typeof useTableActions>;
@@ -92,10 +93,10 @@ export function RowPanel({
             <HistoryList tableId={tableId} people={people} rowId={row.id} row={row} />
           ) : (
             <>
-              {title && <Field key={`${row.id}:${title.id}`} col={title} row={row} people={people} actions={actions} big />}
+              {title && <Field key={`${row.id}:${title.id}`} tableId={tableId} col={title} row={row} people={people} actions={actions} big />}
               <div className="mt-4 space-y-3">
                 {rest.map((col) => (
-                  <Field key={`${row.id}:${col.id}`} col={col} row={row} people={people} actions={actions} />
+                  <Field key={`${row.id}:${col.id}`} tableId={tableId} col={col} row={row} people={people} actions={actions} />
                 ))}
               </div>
               <p className="mt-6 text-xs text-muted">
@@ -110,7 +111,7 @@ export function RowPanel({
   );
 }
 
-function Field({ col, row, people, actions, big }: { col: ColumnDTO; row: RowDTO; people: Directory; actions: Actions; big?: boolean }) {
+function Field({ tableId, col, row, people, actions, big }: { tableId: string; col: ColumnDTO; row: RowDTO; people: Directory; actions: Actions; big?: boolean }) {
   const Icon = TYPE_ICONS[col.type];
   const value = cellValue(col, row);
   const [picking, setPicking] = useState<HTMLElement | null>(null);
@@ -130,6 +131,15 @@ function Field({ col, row, people, actions, big }: { col: ColumnDTO; row: RowDTO
       <button id={id} onClick={() => save(value !== true)} className="px-2 py-1.5" aria-pressed={value === true}>
         <CellView col={col} row={row} people={people} />
       </button>
+    );
+  else if (col.type === "files")
+    editor = (
+      <FilesPanel
+        tableId={tableId}
+        files={(value as FileRef[] | null) ?? []}
+        onAdd={(file) => actions.addFile(row.id, col.id, file)}
+        onRemove={(file) => actions.removeFile(row.id, col.id, file.id)}
+      />
     );
   else if (PICKER_TYPES.includes(col.type))
     editor = (

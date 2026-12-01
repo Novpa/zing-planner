@@ -163,6 +163,7 @@ export default function TablePage() {
       )}
 
       <Grid
+        tableId={table.id}
         columns={columns}
         rows={rows}
         groups={groups}

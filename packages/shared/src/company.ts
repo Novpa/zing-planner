@@ -6,6 +6,7 @@ export const FEATURES = {
   calls: { label: "Video calls", description: "Calls in chat and from calendar blocks, with recording" },
   notes: { label: "Notes", description: "Notion-like pages inside spaces, edited together live" },
   tables: { label: "Tables", description: "Custom databases inside spaces: your own columns, tags, sorting and filters" },
+  files: { label: "Files in tables", description: "Attach documents and images to table cells (needs Cloudflare R2 on the server)" },
   assistant: { label: "AI assistant", description: "Ask Orbit about tasks and plan the day" },
   google: { label: "Google Calendar & Drive", description: "Two-way calendar sync and a copy of notes in Drive" },
   reports: { label: "Reports", description: "Team workload and time reports" },

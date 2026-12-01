@@ -158,7 +158,7 @@ export function ImportDialog({ target, people, onClose }: { target: Target; peop
                       onChange={(e) => setPlan((all) => all.map((x, j) => (j === i ? { ...x, type: e.target.value as ColumnType } : x)))}
                       className="h-8 w-32 rounded-lg border border-border bg-surface px-1.5 text-sm"
                     >
-                      {COLUMN_TYPE_KEYS.filter((t) => t !== "created_by" && t !== "last_edited").map((t) => (
+                      {COLUMN_TYPE_KEYS.filter((t) => t !== "created_by" && t !== "last_edited" && t !== "files").map((t) => (
                         <option key={t} value={t}>
                           {COLUMN_TYPES[t].label}
                         </option>

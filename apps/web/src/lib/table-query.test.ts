@@ -101,6 +101,24 @@ describe("table views", () => {
   });
 });
 
+describe("files cells", () => {
+  const docs = col("docs", "files");
+  const contract = { id: "f1", name: "Contract PT Maju.pdf", size: 1200, mime: "application/pdf" };
+  const withFiles = [row({ name: "a", docs: [contract] }), row({ name: "b" })];
+
+  it("read as their file names: search, filters and copy", () => {
+    expect(cellText(docs, [contract, { ...contract, id: "f2", name: "photo.jpg" }], people)).toBe("Contract PT Maju.pdf, photo.jpg");
+    expect(applyView(withFiles, [name, docs], view({}), "maju", people).map((r) => r.values.name)).toEqual(["a"]);
+    const names = (filters: ViewConfig["filters"]) => applyView(withFiles, [name, docs], view({ filters }), "", people).map((r) => r.values.name);
+    expect(names([{ columnId: "docs", op: "contains", value: "contract" }])).toEqual(["a"]);
+    expect(names([{ columnId: "docs", op: "empty" }])).toEqual(["b"]);
+  });
+
+  it("are never filled from typed or pasted text", () => {
+    expect(valueFromText(docs, "Contract PT Maju.pdf", people)).toBeNull();
+  });
+});
+
 describe("spreadsheet text", () => {
   it("parses CSV and TSV with quotes, line breaks and the right separator", () => {
     expect(parseDelimited('Name,Notes\n"Acme, Inc","said ""hi""\nthen left"\nBeta,\n')).toEqual([

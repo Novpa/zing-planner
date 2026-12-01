@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { AUTO_COLUMN_TYPES, CHOICE_COLORS, cellValueSchemas, type CellValue, type CellValues, type Choice, type ColumnOptions, type ColumnType } from "@orbit/shared";
+import { AUTO_COLUMN_TYPES, CHOICE_COLORS, cellValueSchemas, type CellValue, type CellValues, type Choice, type ColumnOptions, type ColumnType, type FileRef } from "@orbit/shared";
 
 /** Cell values: checking what people type, converting when a column changes type, and the search text. */
 
@@ -45,6 +45,8 @@ export function cellText(col: Col, value: CellValue | undefined, people: Map<str
       return value ? "Yes" : "";
     case "person":
       return people.get(value as string)?.name ?? "";
+    case "files":
+      return (value as FileRef[]).map((f) => f.name).join(", ");
     default:
       return String(value);
   }

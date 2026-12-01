@@ -12,6 +12,7 @@ import {
   type CreateRowsInput,
   type CreateTableInput,
   type CreateViewInput,
+  type FileRef,
   type TableChange,
   type TableSearchHitDTO,
   type UpdateColumnInput,
@@ -28,6 +29,8 @@ import { compact, convertValue, invalidValue, rowText, type Col, type Person } f
 import { tableSummarySelect, toColumnDTO, toRowDTO, toTableDTO, toTableSummaryDTO, toViewDTO } from "../mappers/table.mapper";
 import { resolveListPlace, visibleSpaceWhere } from "./spaces.service";
 import * as history from "./table-history.service";
+import { checkFileRefs, removeTableFiles } from "./table-files.service";
+import { activeCompany, hasFeature } from "./companies.service";
 
 /**
  * Tables (custom databases) inside spaces. Whoever can see the space can see and edit its tables,
@@ -58,6 +61,12 @@ const treeChanged = () => broadcast("tables:changed");
 const touch = (auth: AccessClaims, tableId: string) => prisma.dataTable.update({ where: { id: tableId }, data: { updatedById: auth.sub } });
 
 const asCol = (c: DataColumn) => toColumnDTO(c);
+
+/** A Files column needs the files feature (switched on for the company, and storage set up on the server). */
+async function assertTypeAllowed(auth: AccessClaims, types: (ColumnType | undefined)[]) {
+  if (types.includes("files") && !hasFeature(await activeCompany(auth.companyId), "files"))
+    throw new HttpError(403, "File columns aren't available for your company", "feature_disabled");
+}
 
 async function people(): Promise<Map<string, Person>> {
   const users = await prisma.user.findMany({ where: { active: true }, select: { id: true, name: true, email: true } });
@@ -91,6 +100,7 @@ export async function createTable(auth: AccessClaims, input: CreateTableInput) {
   const place = await resolveListPlace(auth, { spaceId: input.spaceId, folderId: input.folderId });
   if (input.id && (await prisma.dataTable.count({ where: { id: input.id } }))) throw new HttpError(409, "That table already exists", "table_exists");
   const columns: { id?: string; name: string; type: ColumnType; options?: object }[] = input.columns ?? DEFAULT_COLUMNS;
+  await assertTypeAllowed(auth, columns.map((c) => c.type));
   const table = await prisma.dataTable.create({
     data: {
       id: input.id,
@@ -174,6 +184,7 @@ export async function deleteTable(auth: AccessClaims, id: string) {
   if (auth.role !== "ADMIN") throw new HttpError(403, "Only admins can delete tables permanently", "forbidden");
   const table = await findVisibleTable(auth, id, { archived: true });
   if (!table.archivedAt) throw new HttpError(409, "Move it to the trash first", "not_archived");
+  await removeTableFiles(id);
   await prisma.dataTable.delete({ where: { id } });
 }
 
@@ -197,6 +208,7 @@ async function findColumn(auth: AccessClaims, id: string) {
 
 export async function createColumn(auth: AccessClaims, tableId: string, input: CreateColumnInput) {
   await findVisibleTable(auth, tableId);
+  await assertTypeAllowed(auth, [input.type]);
   if ((await prisma.dataColumn.count({ where: { tableId } })) >= TABLE_MAX_COLUMNS)
     throw new HttpError(400, `Tables can have up to ${TABLE_MAX_COLUMNS} columns`, "too_many_columns");
   const column = await prisma.dataColumn.create({
@@ -251,6 +263,7 @@ export async function restoreColumn(
 /** Rename, resize, move, edit options, or change type (values are converted as well as they can be). */
 export async function updateColumn(auth: AccessClaims, id: string, input: UpdateColumnInput) {
   const before = await findColumn(auth, id);
+  if (input.type !== before.type) await assertTypeAllowed(auth, [input.type]);
   const from = asCol(before);
   const to: Col = { id, type: input.type ?? from.type, options: structuredClone(input.options ?? from.options) };
   const typeChanged = to.type !== from.type;
@@ -266,7 +279,7 @@ export async function updateColumn(auth: AccessClaims, id: string, input: Update
       const values = (row.values ?? {}) as CellValues;
       let value = values[id];
       if (value === undefined) continue;
-      if (removedChoices.size && Array.isArray(value)) value = value.filter((v) => !removedChoices.has(v));
+      if (removedChoices.size && Array.isArray(value)) value = (value as string[]).filter((v) => !removedChoices.has(v));
       else if (removedChoices.size && typeof value === "string" && removedChoices.has(value)) value = null;
       if (typeChanged) value = convertValue(value, { ...from, options: to.options }, to, directory);
       updates.push({ id: row.id, values: compact({ ...values, [id]: value }) });
@@ -332,17 +345,20 @@ export async function deleteColumn(auth: AccessClaims, id: string) {
 
 // ---------- Rows
 
-/** Checks every value against its column; unknown columns and wrong types are refused. */
-async function checkValues(tableId: string, values: CellValues) {
+/** Checks every value (of every row) against its column; unknown columns and wrong types are refused. */
+async function checkValues(tableId: string, rows: CellValues[]) {
   const columns = new Map((await prisma.dataColumn.findMany({ where: { tableId } })).map((c) => [c.id, asCol(c)]));
   const directory = await people();
   const ids = new Set(directory.keys());
-  for (const [columnId, value] of Object.entries(values)) {
+  const files: FileRef[] = [];
+  for (const [columnId, value] of rows.flatMap((values) => Object.entries(values))) {
     const col = columns.get(columnId);
     if (!col) throw new HttpError(400, "That column doesn't exist (any more)", "unknown_column");
     const problem = invalidValue(col, value, ids);
     if (problem) throw new HttpError(400, problem, "invalid_value");
+    if (col.type === "files" && Array.isArray(value)) files.push(...(value as FileRef[]));
   }
+  await checkFileRefs(tableId, files);
   return { columns: [...columns.values()], directory };
 }
 
@@ -362,8 +378,10 @@ export async function createRows(auth: AccessClaims, tableId: string, input: Cre
   await findVisibleTable(auth, tableId);
   const count = await prisma.dataRow.count({ where: { tableId } });
   if (count + input.rows.length > TABLE_MAX_ROWS) throw new HttpError(400, `Tables can have up to ${TABLE_MAX_ROWS.toLocaleString("en")} rows`, "too_many_rows");
-  const all: CellValues = Object.assign({}, ...input.rows.map((r) => r.values ?? {}));
-  const { columns, directory } = await checkValues(tableId, all);
+  const { columns, directory } = await checkValues(
+    tableId,
+    input.rows.map((r) => r.values ?? {}),
+  );
   let position = await nextPosition("row", { tableId });
   const ids = input.rows.map((r) => r.id).filter((x): x is string => !!x);
   if (ids.length && (await prisma.dataRow.count({ where: { id: { in: ids } } }))) throw new HttpError(409, "Those rows already exist", "row_exists");
@@ -406,7 +424,7 @@ export async function updateRow(auth: AccessClaims, id: string, input: UpdateRow
   const existing = await prisma.dataRow.findUnique({ where: { id }, select: { tableId: true } });
   if (!existing) throw notFound("Row");
   await findVisibleTable(auth, existing.tableId);
-  const { columns, directory } = await checkValues(existing.tableId, input.values ?? {});
+  const { columns, directory } = await checkValues(existing.tableId, [input.values ?? {}]);
   const companyId = currentCompanyId();
 
   const row = await prisma.$transaction(async (tx) => {

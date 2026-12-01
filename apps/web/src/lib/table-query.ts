@@ -1,4 +1,4 @@
-import type { CellValue, ColumnDTO, ColumnType, FilterOp, RowDTO, ViewConfig } from "@orbit/shared";
+import type { CellValue, ColumnDTO, ColumnType, FileRef, FilterOp, RowDTO, ViewConfig } from "@orbit/shared";
 
 /**
  * Everything a table view does to its rows (search, filters, sorting, grouping), in the browser:
@@ -51,6 +51,8 @@ export function cellText(col: ColumnDTO, value: CellValue | undefined, people: P
     case "person":
     case "created_by":
       return people.get(value as string)?.name ?? "";
+    case "files":
+      return (value as FileRef[]).map((f) => f.name).join(", ");
     case "last_edited":
       return new Date(value as string).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
     default:
@@ -87,6 +89,7 @@ export const FILTER_OPS_FOR: Record<ColumnType, FilterOp[]> = {
   multi: ["contains", "not_contains", "empty", "not_empty"],
   checkbox: ["checked", "unchecked"],
   person: ["is", "is_not", "empty", "not_empty"],
+  files: ["contains", "not_contains", "empty", "not_empty"],
   created_by: ["is", "is_not"],
   last_edited: ["is", "before", "after"],
 };
@@ -143,7 +146,7 @@ export function matchesFilter(col: ColumnDTO, row: RowDTO, f: Filter, people: Pe
     case "created_by":
       return f.op === "is" ? value === f.value : f.op === "is_not" ? value !== f.value : true;
     case "multi": {
-      const has = Array.isArray(value) && value.includes(String(f.value));
+      const has = Array.isArray(value) && (value as string[]).includes(String(f.value));
       return f.op === "contains" ? has : f.op === "not_contains" ? !has : true;
     }
     default: {
@@ -176,7 +179,7 @@ function compare(col: ColumnDTO, a: CellValue, b: CellValue, people: People): nu
     case "multi": {
       // By the options' own order (how people arranged them), not alphabetically.
       const order = new Map((col.options.choices ?? []).map((c, i) => [c.id, i]));
-      const first = (v: CellValue) => order.get(Array.isArray(v) ? v[0] : (v as string)) ?? Infinity;
+      const first = (v: CellValue) => order.get(Array.isArray(v) ? (v as string[])[0] : (v as string)) ?? Infinity;
       return first(a) - first(b) || (Array.isArray(a) && Array.isArray(b) ? a.length - b.length : 0);
     }
     default:

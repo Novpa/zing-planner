@@ -78,6 +78,7 @@ model Company {
   dataRows      DataRow[]
   dataViews     DataView[]
   dataChanges   DataChange[]
+  dataFiles     DataFile[]
 }
 
 model User {
@@ -639,6 +640,7 @@ model DataTable {
   rows    DataRow[]
   views   DataView[]
   changes DataChange[]
+  files   DataFile[]
 
   @@index([spaceId, folderId])
 }
@@ -724,4 +726,28 @@ model DataChange {
 
   @@index([tableId, updatedAt])
   @@index([tableId, rowId, updatedAt])
+}
+
+/// A file in a table's Files column, stored in Cloudflare R2 (private; served through short-lived links).
+/// Kept when removed from a cell, so history can bring it back; deleted with the table.
+model DataFile {
+  id           String   @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId    String   @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tableId      String
+  /// Where it lives in the bucket: <companyId>/tables/<tableId>/<id>
+  key          String   @unique
+  name         String
+  size         Int
+  mime         String
+  /// pending until the browser's upload is checked; only ready files can go in a cell
+  status       String   @default("pending")
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  table DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId, status])
+  @@index([status, createdAt])
 }

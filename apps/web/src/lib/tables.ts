@@ -7,6 +7,7 @@ import {
   TABLE_BATCH_MAX,
   type CellValue,
   type CellValues,
+  type FileRef,
   type ColumnDTO,
   type CreateColumnInput,
   type CreateTableInput,
@@ -190,6 +191,16 @@ export function useTableActions(tableId: string, onError: (message: string) => v
       },
 
       setCell: (rowId: string, columnId: string, value: CellValue) => actions.setCells(rowId, { [columnId]: value }),
+      /** Adds an uploaded file to a cell, on top of whatever it holds by then (uploads take a while). */
+      addFile: (rowId: string, columnId: string, file: FileRef) => {
+        const current = (get()?.rows.find((r) => r.id === rowId)?.values[columnId] ?? []) as FileRef[];
+        return actions.setCell(rowId, columnId, [...current.filter((f) => f.id !== file.id), file]);
+      },
+      /** Takes a file out of a cell (it stays in storage, so history can bring it back). */
+      removeFile: (rowId: string, columnId: string, fileId: string) => {
+        const current = (get()?.rows.find((r) => r.id === rowId)?.values[columnId] ?? []) as FileRef[];
+        return actions.setCell(rowId, columnId, current.filter((f) => f.id !== fileId));
+      },
       setCells: (rowId: string, values: CellValues) => {
         set((t) => ({
           ...t,

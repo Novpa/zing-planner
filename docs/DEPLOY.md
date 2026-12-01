@@ -122,6 +122,12 @@ TOKEN_ENCRYPTION_KEY=<openssl rand -base64 32>
 # AI assistant (copy from your local apps/api/.env)
 OPENAI_API_KEY=<from local .env>
 
+# Files in tables (Cloudflare R2: production bucket and its token)
+R2_ACCOUNT_ID=<Cloudflare account id>
+R2_ACCESS_KEY_ID=<R2 token access key id>
+R2_SECRET_ACCESS_KEY=<R2 token secret>
+R2_BUCKET=orbit-files
+
 # Google Calendar (copy from your local apps/api/.env)
 GOOGLE_CLIENT_ID=<from local .env>
 GOOGLE_CLIENT_SECRET=<from local .env>
@@ -378,7 +384,7 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 **Railway (orbit-gaynav):**
 - **Required:** `NODE_ENV`, `DATABASE_URL`, `REDIS_URL`, `WEB_ORIGIN`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`.
 - **Required for Google Calendar:** `TOKEN_ENCRYPTION_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-- **Feature switches:** `OPENAI_API_KEY` turns on Ask Orbit; `JAAS_*` turns on video calls.
+- **Feature switches:** `OPENAI_API_KEY` turns on Ask Orbit; `R2_*` turns on files in tables (the bucket's CORS rule must allow the Vercel address); `JAAS_*` turns on video calls.
 - **Recommended:** `GOOGLE_WEBHOOK_BASE_URL`, `RECORDINGS_DIR`, `SMTP_URL`, `MAIL_FROM`.
 
 **Vercel:** `API_URL` and `NEXT_PUBLIC_SOCKET_URL`, both set to the Railway API URL.

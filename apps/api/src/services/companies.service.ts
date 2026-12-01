@@ -4,6 +4,7 @@ import { HttpError, notFound } from "../lib/http";
 import { companyLogoPath, MIME_BY_EXT } from "../lib/note-files";
 import { prisma } from "../lib/prisma";
 import { asSystem } from "../lib/tenant";
+import { getStorage } from "../lib/storage";
 
 /**
  * Companies as the rest of the API sees them: status and features are checked on every request,
@@ -33,8 +34,10 @@ export async function activeCompany(id: string): Promise<Company> {
   return company;
 }
 
-export const enabledFeatures = (company: Pick<Company, "features">): Feature[] => FEATURE_KEYS.filter((f) => company.features.includes(f));
-export const hasFeature = (company: Pick<Company, "features">, feature: Feature) => company.features.includes(feature);
+/** Some features also need the server set up for them: files need storage (R2). */
+const serverSupports = (feature: Feature) => feature !== "files" || !!getStorage();
+export const enabledFeatures = (company: Pick<Company, "features">): Feature[] => FEATURE_KEYS.filter((f) => company.features.includes(f) && serverSupports(f));
+export const hasFeature = (company: Pick<Company, "features">, feature: Feature) => company.features.includes(feature) && serverSupports(feature);
 
 export const companyLogoUrl = (company: Pick<Company, "id" | "logoKey">) => (company.logoKey ? `/api/v1/company/${company.id}/logo/${company.logoKey}` : null);
 

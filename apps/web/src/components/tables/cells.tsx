@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { AtSign, Calendar, Check, CheckSquare, CircleChevronDown, Clock, Hash, Link2, Phone, Plus, Tags, Type, User, UserRound } from "lucide-react";
-import { CHOICE_COLORS, type CellValue, type Choice, type ColumnDTO, type ColumnType, type RowDTO } from "@orbit/shared";
+import { AtSign, Calendar, Check, CheckSquare, CircleChevronDown, Clock, Hash, Link2, Paperclip, Phone, Plus, Tags, Type, User, UserRound } from "lucide-react";
+import { CHOICE_COLORS, type CellValue, type Choice, type ColumnDTO, type ColumnType, type FileRef, type RowDTO } from "@orbit/shared";
 import { cellText, cellValue, formatNumber, isEmptyValue } from "@/lib/table-query";
 import { parseDate, parseNumber } from "@/lib/table-csv";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui";
 import { Chip, CHOICE_DOT, Floating } from "./floating";
+import { FilesCell } from "./files";
 
 export type Directory = Map<string, { name: string; email: string; avatarColor: string }>;
 
@@ -22,6 +23,7 @@ export const TYPE_ICONS: Record<ColumnType, React.ComponentType<{ className?: st
   email: AtSign,
   phone: Phone,
   person: User,
+  files: Paperclip,
   created_by: UserRound,
   last_edited: Clock,
 };
@@ -79,6 +81,8 @@ export function CellView({ col, row, people, wrap }: { col: ColumnDTO; row: RowD
         </span>
       ) : null;
     }
+    case "files":
+      return <FilesCell files={value as FileRef[]} />;
     case "last_edited":
       return <span className="truncate text-muted">{cellText(col, value, people)}</span>;
     case "url":
@@ -178,7 +182,7 @@ export function Picker({
 }) {
   const [q, setQ] = useState("");
   const multi = col.type === "multi";
-  const selected = new Set(Array.isArray(value) ? value : value ? [String(value)] : []);
+  const selected = new Set(Array.isArray(value) ? (value as string[]) : value ? [String(value)] : []);
   const options = useMemo(() => {
     if (col.type === "person") return [...people].map(([id, p]) => ({ id, label: p.name, color: null as string | null, avatar: p.avatarColor }));
     return (col.options.choices ?? []).map((c) => ({ id: c.id, label: c.label, color: c.color as string | null, avatar: null as string | null }));

@@ -13,6 +13,7 @@ import {
   type Choice,
   type ColumnDTO,
   type ColumnType,
+  type FileRef,
   type RowDTO,
 } from "@orbit/shared";
 import { cellRawText, cellValue, type RowGroup } from "@/lib/table-query";
@@ -22,6 +23,8 @@ import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui";
 import { CellView, InlineEditor, Picker, PICKER_TYPES, TYPE_ICONS, type Directory } from "./cells";
 import { ColumnMenu } from "./column-menu";
+import { FilesPanel } from "./files";
+import { useFeature } from "@/lib/company";
 import { Chip, Floating } from "./floating";
 
 type Actions = ReturnType<typeof useTableActions>;
@@ -41,6 +44,7 @@ const TYPABLE: ColumnType[] = ["text", "number", "date", "url", "email", "phone"
  * edit; arrows, Tab and Enter move; paste blocks of cells from Excel or Google Sheets.
  */
 export function Grid({
+  tableId,
   columns,
   rows,
   groups,
@@ -51,6 +55,7 @@ export function Grid({
   onSort,
   onHide,
 }: {
+  tableId: string;
   columns: ColumnDTO[];
   rows: RowDTO[];
   groups: RowGroup[] | null;
@@ -64,7 +69,8 @@ export function Grid({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<Pos | null>(null);
-  const [editing, setEditing] = useState<(Pos & { seed?: string }) | null>(null);
+  /** `files`: dropped or pasted on a Files cell, uploaded as its panel opens. */
+  const [editing, setEditing] = useState<(Pos & { seed?: string; files?: File[] }) | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ col: ColumnDTO; anchor: HTMLElement } | null>(null);
@@ -186,6 +192,11 @@ export function Grid({
   /** A block of cells pasted at the active cell: fills right and down, adding rows (and new options) as needed. */
   const onPaste = async (e: React.ClipboardEvent) => {
     if (editing || !active) return;
+    const pastedFiles = Array.from(e.clipboardData.files);
+    if (pastedFiles.length && columns.find((c) => c.id === active.colId)?.type === "files") {
+      e.preventDefault();
+      return setEditing({ ...active, files: pastedFiles });
+    }
     const text = e.clipboardData.getData("text/plain");
     if (!text) return;
     e.preventDefault();
@@ -203,7 +214,8 @@ export function Grid({
       const values: CellValues = {};
       cells.forEach((cell, j) => {
         const col = columns[c0 + j];
-        if (col && !isAuto(col)) values[col.id] = valueFromText(col, cell, people, added.get(col.id));
+        // Files are uploaded, never typed: pasted text leaves a Files cell as it is.
+        if (col && !isAuto(col) && col.type !== "files") values[col.id] = valueFromText(col, cell, people, added.get(col.id));
       });
       return values;
     };
@@ -275,6 +287,8 @@ export function Grid({
 
   const pickerFor = editing && columns.find((c) => c.id === editing.colId && PICKER_TYPES.includes(c.type));
   const pickerRow = pickerFor && rows.find((r) => r.id === editing!.rowId);
+  const filesFor = editing && columns.find((c) => c.id === editing.colId && c.type === "files");
+  const filesRow = filesFor && rows.find((r) => r.id === editing!.rowId);
   const allSelected = visibleRows.length > 0 && visibleRows.every((r) => selected.has(r.id));
 
   return (
@@ -439,6 +453,18 @@ export function Grid({
                           if (col.type === "checkbox" || (wasActive.current && !isEditing)) startEdit(p);
                         }}
                         onDoubleClick={() => startEdit(p)}
+                        onDragOver={(e) => {
+                          if (col.type !== "files" || !Array.from(e.dataTransfer.types).includes("Files")) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onDrop={(e) => {
+                          if (col.type !== "files" || !e.dataTransfer.files.length) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActive(p);
+                          setEditing({ ...p, files: Array.from(e.dataTransfer.files) });
+                        }}
                         className={cn(
                           "relative flex shrink-0 items-center border-r border-border",
                           !isEditing && "px-2",
@@ -480,6 +506,19 @@ export function Grid({
           onClose={() => (setEditing(null), focusGrid())}
         />
       )}
+      {filesFor && filesRow && (
+        <Floating anchor={cellEl(editing!)} onClose={() => (setEditing(null), focusGrid())} width={340}>
+          <FilesPanel
+            key={`${filesRow.id}:${filesFor.id}`}
+            tableId={tableId}
+            files={(cellValue(filesFor, filesRow) as FileRef[] | null) ?? []}
+            initial={editing!.files}
+            onAdd={(file) => actions.addFile(filesRow.id, filesFor.id, file)}
+            onRemove={(file) => actions.removeFile(filesRow.id, filesFor.id, file.id)}
+            className="p-1"
+          />
+        </Floating>
+      )}
       {menu && (
         <ColumnMenu
           key={menu.col.id}
@@ -500,6 +539,7 @@ export function Grid({
 
 function AddColumn({ anchor, onClose, onAdd }: { anchor: HTMLElement; onClose: () => void; onAdd: (name: string, type: ColumnType) => void }) {
   const [name, setName] = useState("");
+  const filesOn = useFeature("files");
   const add = (type: ColumnType) => {
     onAdd(name.trim() || COLUMN_TYPES[type].label, type);
     onClose();
@@ -516,7 +556,7 @@ function AddColumn({ anchor, onClose, onAdd }: { anchor: HTMLElement; onClose: (
         className="mb-1 h-8 w-full rounded-lg border border-border bg-surface px-2 text-sm outline-none focus:border-accent"
       />
       <p className="px-2 pb-1 pt-1 text-xs text-muted">Type</p>
-      {COLUMN_TYPE_KEYS.map((t) => {
+      {COLUMN_TYPE_KEYS.filter((t) => t !== "files" || filesOn).map((t) => {
         const Icon = TYPE_ICONS[t];
         return (
           <button key={t} onClick={() => add(t)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5">

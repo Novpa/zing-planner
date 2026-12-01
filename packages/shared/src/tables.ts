@@ -10,6 +10,9 @@ export const TABLE_MAX_ROWS = 5000;
 export const TABLE_MAX_COLUMNS = 100;
 export const TABLE_BATCH_MAX = 500;
 export const TABLE_CELL_MAX = 10_000;
+/** Files column: per file, and per cell. */
+export const FILE_MAX_BYTES = 25 * 1024 * 1024;
+export const FILES_PER_CELL = 20;
 
 export const COLUMN_TYPES = {
   text: { label: "Text" },
@@ -22,6 +25,7 @@ export const COLUMN_TYPES = {
   email: { label: "Email" },
   phone: { label: "Phone" },
   person: { label: "Person" },
+  files: { label: "Files" },
   created_by: { label: "Created by" },
   last_edited: { label: "Last edited" },
 } as const;
@@ -57,8 +61,17 @@ export const columnOptionsSchema = z
   .strict();
 export type ColumnOptions = z.infer<typeof columnOptionsSchema>;
 
+/** A file in a Files cell. The file itself is in storage; the server checks each one belongs to the table. */
+export const fileRefSchema = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().min(1).max(255),
+  size: z.number().int().min(0).max(FILE_MAX_BYTES),
+  mime: z.string().min(1).max(255),
+});
+export type FileRef = z.infer<typeof fileRefSchema>;
+
 /** A stored cell value; null or missing means empty. */
-export type CellValue = string | number | boolean | string[] | null;
+export type CellValue = string | number | boolean | string[] | FileRef[] | null;
 
 const text = z.string().max(TABLE_CELL_MAX);
 /** What each column type may hold (dates are calendar days: YYYY-MM-DD). */
@@ -73,12 +86,13 @@ export const cellValueSchemas: Record<ColumnType, z.ZodType<CellValue>> = {
   email: z.string().trim().max(320),
   phone: z.string().trim().max(50),
   person: z.string().min(1).max(40),
+  files: z.array(fileRefSchema).max(FILES_PER_CELL, `Up to ${FILES_PER_CELL} files per cell`),
   created_by: z.null(),
   last_edited: z.null(),
 };
 
 export type CellValues = Record<string, CellValue>;
-const cellValues = z.record(z.string().min(1).max(40), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]));
+const cellValues = z.record(z.string().min(1).max(40), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.array(fileRefSchema), z.null()]));
 
 // ---------- Tables
 
@@ -130,6 +144,30 @@ export type CreateRowsInput = z.input<typeof createRowsSchema>;
 /** Only the cells sent change; the rest of the row is left alone (two people can edit one row). */
 export const updateRowSchema = z.object({ values: cellValues.optional(), position: z.number().finite().optional() });
 export type UpdateRowInput = z.input<typeof updateRowSchema>;
+
+// ---------- Files
+
+/** Step 1 of an upload: the server records the file and answers with a short-lived link the browser uploads to. */
+export const startUploadSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  size: z
+    .number()
+    .int()
+    .min(0)
+    .max(FILE_MAX_BYTES, `Files can be up to ${FILE_MAX_BYTES / 1024 / 1024} MB`),
+  mime: z.string().trim().max(255).default(""),
+});
+export type StartUploadInput = z.input<typeof startUploadSchema>;
+export interface StartUploadDTO {
+  file: FileRef;
+  /** PUT the file's bytes here with the same Content-Type, then call complete. */
+  uploadUrl: string;
+}
+/** Opens or downloads a file (the server checks access, then redirects to storage). */
+export const fileUrl = (id: string, opts: { download?: boolean } = {}) => `/api/v1/tables/files/${id}${opts.download ? "?download=1" : ""}`;
+/** Files the browser can show itself (others are downloaded). */
+export const isPreviewable = (mime: string) => /^(image\/(png|jpe?g|gif|webp|avif|bmp)|application\/pdf|text\/plain|video\/(mp4|webm)|audio\/[a-z0-9.+-]+)$/i.test(mime);
+export const isImage = (mime: string) => /^image\/(png|jpe?g|gif|webp|avif|bmp)$/i.test(mime);
 
 export const deleteRowsSchema = z.object({ ids: z.array(z.string().min(1)).min(1).max(TABLE_BATCH_MAX) });
 

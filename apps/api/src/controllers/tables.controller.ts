@@ -8,6 +8,7 @@ import {
   deleteRowsSchema,
   historyQuerySchema,
   searchTablesQuerySchema,
+  startUploadSchema,
   updateColumnSchema,
   updateRowSchema,
   updateTableSchema,
@@ -17,6 +18,8 @@ import { idParams, parse } from "../lib/http";
 import { getAuth } from "../middleware/auth";
 import * as tables from "../services/tables.service";
 import * as history from "../services/table-history.service";
+import * as files from "../services/table-files.service";
+import { DOWNLOAD_LINK_SECONDS } from "../lib/storage";
 
 const id = (req: Parameters<RequestHandler>[0]) => parse(idParams, req.params).id;
 
@@ -100,4 +103,20 @@ export const listHistory: RequestHandler = async (req, res) => {
 
 export const restoreChange: RequestHandler = async (req, res) => {
   res.json(await history.restore(getAuth(req), id(req)));
+};
+
+export const startUpload: RequestHandler = async (req, res) => {
+  res.status(201).json(await files.startUpload(getAuth(req), id(req), parse(startUploadSchema, req.body)));
+};
+
+export const completeUpload: RequestHandler = async (req, res) => {
+  res.json({ file: await files.completeUpload(getAuth(req), id(req)) });
+};
+
+/** Redirects to a short-lived storage link, so <img src> and plain links work with the sign-in cookie. */
+export const openFile: RequestHandler = async (req, res) => {
+  const url = await files.openUrl(getAuth(req), id(req), req.query.download === "1");
+  // The browser may reuse the redirect while the link is still valid (thumbnails don't re-ask every render).
+  res.set("Cache-Control", `private, max-age=${Math.floor(DOWNLOAD_LINK_SECONDS / 2)}`);
+  res.redirect(302, url);
 };

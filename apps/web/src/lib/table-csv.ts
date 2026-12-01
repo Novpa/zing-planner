@@ -119,6 +119,7 @@ export function valueFromText(col: ColumnDTO, text: string, people: Map<string, 
       for (const [id, p] of people) if (p.name.toLowerCase() === lower || p.email?.toLowerCase() === lower) return id;
       return null;
     }
+    case "files": // files are added by uploading, not by typing their names
     case "created_by":
     case "last_edited":
       return null;
