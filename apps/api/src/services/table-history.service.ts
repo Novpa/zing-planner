@@ -1,5 +1,5 @@
 import type { DataChange, Prisma } from "@prisma/client";
-import type { CellValue, CellValues, ColumnOptions, ColumnType, HistoryEntryDTO, HistoryKind, HistoryMeta } from "@orbit/shared";
+import { REMOVED_FILES_KEPT_DAYS, type CellValue, type CellValues, type ColumnOptions, type ColumnType, type FileRef, type HistoryEntryDTO, type HistoryKind, type HistoryMeta } from "@orbit/shared";
 import { HttpError, notFound } from "../lib/http";
 import { prisma } from "../lib/prisma";
 import type { AccessClaims } from "../lib/tokens";
@@ -109,18 +109,29 @@ export async function list(
 
 // ---------- Undo / restore
 
-/** Values that still fit the table as it is now (columns or options may have gone since). */
+/** The files that still exist (a file out of every cell for REMOVED_FILES_KEPT_DAYS is deleted). */
+async function existingFiles(tableId: string, values: CellValue[]) {
+  const ids = values.flatMap((v) => (Array.isArray(v) ? v.filter((x): x is FileRef => typeof x === "object" && x !== null).map((f) => f.id) : []));
+  if (!ids.length) return new Set<string>();
+  return new Set((await prisma.dataFile.findMany({ where: { tableId, id: { in: ids }, status: "ready" }, select: { id: true } })).map((f) => f.id));
+}
+const withoutDeletedFiles = (v: CellValue, exists: Set<string>): CellValue => (v as FileRef[]).filter((f) => exists.has(f.id));
+const FILE_GONE = `That file was deleted: files are kept for ${REMOVED_FILES_KEPT_DAYS} days after they're removed`;
+
+/** Values that still fit the table as it is now (columns, options or files may have gone since). */
 async function stillValid(tableId: string, values: CellValues) {
   const cols = new Map(
     (await prisma.dataColumn.findMany({ where: { tableId } })).map((c) => [c.id, { id: c.id, type: c.type as ColumnType, options: c.options as ColumnOptions }]),
   );
   const people = new Set((await prisma.user.findMany({ where: { active: true }, select: { id: true } })).map((u) => u.id));
+  const files = await existingFiles(tableId, Object.values(values));
   const kept: CellValues = {};
   for (const [id, value] of Object.entries(values)) {
     const col = cols.get(id);
     if (!col) continue;
     let v = value;
     if (col.type === "multi" && Array.isArray(v)) v = (v as string[]).filter((x) => col.options.choices?.some((c) => c.id === x));
+    if (col.type === "files" && Array.isArray(v)) v = withoutDeletedFiles(v, files);
     if (!invalidValue(col, v, people)) kept[id] = v;
   }
   return kept;
@@ -133,7 +144,12 @@ export async function restore(auth: AccessClaims, changeId: string) {
 
   if (change.kind === "cell" && change.rowId && change.columnId) {
     const values = await stillValid(change.tableId, { [change.columnId]: unwrap(change.before) });
-    if (!(change.columnId in values) && unwrap(change.before) !== null)
+    const before = unwrap(change.before);
+    const after = values[change.columnId];
+    // Files: whatever still exists comes back; nothing left means they were all deleted.
+    if (Array.isArray(before) && before.length && Array.isArray(after) && !after.length && change.meta && (change.meta as HistoryMeta).columnType === "files")
+      throw new HttpError(409, FILE_GONE, "cant_restore");
+    if (!(change.columnId in values) && before !== null)
       throw new HttpError(409, "That old value doesn't fit the column any more (its option or person is gone)", "cant_restore");
     return { rows: [await tables.updateRow(auth, change.rowId, { values: { [change.columnId]: values[change.columnId] ?? null } }, { restored: true })] };
   }
@@ -151,7 +167,12 @@ export async function restore(auth: AccessClaims, changeId: string) {
   if (change.kind === "column:delete" && change.columnId) {
     const snap = change.before as unknown as ColumnSnapshot;
     if (await prisma.dataColumn.count({ where: { id: change.columnId } })) throw new HttpError(409, "That column is already back", "cant_restore");
-    return tables.restoreColumn(auth, change.tableId, snap.column, snap.values);
+    let held = snap.values;
+    if (snap.column.type === "files") {
+      const files = await existingFiles(change.tableId, Object.values(held));
+      held = Object.fromEntries(Object.entries(held).map(([rowId, v]) => [rowId, withoutDeletedFiles(v, files)]));
+    }
+    return tables.restoreColumn(auth, change.tableId, snap.column, held);
   }
 
   throw new HttpError(400, "This change can't be undone", "cant_restore");

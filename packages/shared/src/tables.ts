@@ -13,6 +13,8 @@ export const TABLE_CELL_MAX = 10_000;
 /** Files column: per file, and per cell. */
 export const FILE_MAX_BYTES = 25 * 1024 * 1024;
 export const FILES_PER_CELL = 20;
+/** A file taken out of every cell is kept this long (so Undo can bring it back), then deleted from storage. */
+export const REMOVED_FILES_KEPT_DAYS = 30;
 
 export const COLUMN_TYPES = {
   text: { label: "Text" },

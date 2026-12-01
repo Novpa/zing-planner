@@ -6,6 +6,7 @@ import { dispatchDue } from "../services/reminders.service";
 import { sendDueDigests } from "../services/digest.service";
 import { sweepCalls } from "../services/calls.service";
 import { queueDriveAll, queueSyncAll, runGoogleJob, type GoogleJob } from "../services/google-calendar.service";
+import { sweepRemovedFiles } from "../services/table-files.service";
 
 const REMINDER_EVERY_MS = 30_000;
 const DIGEST_EVERY_MS = 5 * 60_000;
@@ -14,6 +15,8 @@ const GOOGLE_SYNC_EVERY_MS = 2 * 60_000;
 const CALL_SWEEP_EVERY_MS = 30_000;
 /** Full check of everyone's notes copy in Google Drive (edits are pushed within a minute anyway). */
 const DRIVE_NOTES_EVERY_MS = 60 * 60_000;
+/** Files taken out of every table cell: noted, then deleted from storage 30 days later. */
+const FILE_SWEEP_EVERY_MS = 6 * 60 * 60_000;
 
 // They work across every company; each one then handles its items inside their own company (lib/tenant.ts).
 const scheduled: Record<string, () => Promise<unknown>> = {
@@ -22,6 +25,7 @@ const scheduled: Record<string, () => Promise<unknown>> = {
   "google-sync": () => asSystem(() => queueSyncAll()),
   "sweep-calls": () => asSystem(() => sweepCalls()),
   "drive-notes": () => asSystem(() => queueDriveAll()),
+  "sweep-files": () => asSystem(() => sweepRemovedFiles()),
 };
 
 /**
@@ -40,6 +44,7 @@ export async function startBackgroundJobs(): Promise<() => Promise<void>> {
       setInterval(() => scheduled["google-sync"]().catch(console.error), GOOGLE_SYNC_EVERY_MS),
       setInterval(() => scheduled["sweep-calls"]().catch(console.error), CALL_SWEEP_EVERY_MS),
       setInterval(() => scheduled["drive-notes"]().catch(console.error), DRIVE_NOTES_EVERY_MS),
+      setInterval(() => scheduled["sweep-files"]().catch(console.error), FILE_SWEEP_EVERY_MS),
     ];
     return async () => timers.forEach(clearInterval);
   }
@@ -50,6 +55,7 @@ export async function startBackgroundJobs(): Promise<() => Promise<void>> {
   await scheduler.upsertJobScheduler("google-sync", { every: GOOGLE_SYNC_EVERY_MS }, { name: "google-sync" });
   await scheduler.upsertJobScheduler("sweep-calls", { every: CALL_SWEEP_EVERY_MS }, { name: "sweep-calls" });
   await scheduler.upsertJobScheduler("drive-notes", { every: DRIVE_NOTES_EVERY_MS }, { name: "drive-notes" });
+  await scheduler.upsertJobScheduler("sweep-files", { every: FILE_SWEEP_EVERY_MS }, { name: "sweep-files" });
 
   const workers = [
     new Worker(

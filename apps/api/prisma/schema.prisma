@@ -729,25 +729,28 @@ model DataChange {
 }
 
 /// A file in a table's Files column, stored in Cloudflare R2 (private; served through short-lived links).
-/// Kept when removed from a cell, so history can bring it back; deleted with the table.
+/// Kept for 30 days after it's in no cell any more, so history can bring it back; deleted with the table.
 model DataFile {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
-  companyId    String   @default(dbgenerated("current_setting('orbit.company_id'::text)"))
-  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId    String    @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   tableId      String
   /// Where it lives in the bucket: <companyId>/tables/<tableId>/<id>
-  key          String   @unique
+  key          String    @unique
   name         String
   size         Int
   mime         String
   /// pending until the browser's upload is checked; only ready files can go in a cell
-  status       String   @default("pending")
+  status       String    @default("pending")
   uploadedById String?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
+  /// When the cleanup first found it in no cell; cleared if it's put back. Deleted 30 days later.
+  detachedAt   DateTime?
 
   table DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
 
   @@index([tableId, status])
   @@index([status, createdAt])
+  @@index([detachedAt])
 }

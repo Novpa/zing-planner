@@ -1,13 +1,39 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Download, File, FileArchive, FileAudio, FileImage, FileSpreadsheet, FileText, FileVideo, Paperclip, Upload, X } from "lucide-react";
-import { FILE_MAX_BYTES, FILES_PER_CELL, fileUrl, isImage, type FileRef } from "@orbit/shared";
+import {
+  AlertCircle,
+  Download,
+  File,
+  FileArchive,
+  FileAudio,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
+  Paperclip,
+  Upload,
+  X,
+} from "lucide-react";
+import {
+  FILE_MAX_BYTES,
+  FILES_PER_CELL,
+  REMOVED_FILES_KEPT_DAYS,
+  fileUrl,
+  isImage,
+  type FileRef,
+} from "@orbit/shared";
 import { formatBytes, useUploader } from "@/lib/table-files";
 import { cn } from "@/lib/cn";
 
 /** An icon that says what kind of file it is. */
-export function FileIcon({ mime, className }: { mime: string; className?: string }) {
+export function FileIcon({
+  mime,
+  className,
+}: {
+  mime: string;
+  className?: string;
+}) {
   const Icon = mime.startsWith("image/")
     ? FileImage
     : mime.startsWith("video/")
@@ -29,13 +55,26 @@ function Thumb({ file, size }: { file: FileRef; size: number }) {
   const [failed, setFailed] = useState(false);
   if (!isImage(file.mime) || failed)
     return (
-      <span className="flex shrink-0 items-center justify-center rounded bg-foreground/5 text-muted" style={{ width: size, height: size }}>
-        <FileIcon mime={file.mime} className={size > 24 ? "size-5" : "size-3.5"} />
+      <span
+        className="flex shrink-0 items-center justify-center rounded bg-foreground/5 text-muted"
+        style={{ width: size, height: size }}
+      >
+        <FileIcon
+          mime={file.mime}
+          className={size > 24 ? "size-5" : "size-3.5"}
+        />
       </span>
     );
   return (
     // eslint-disable-next-line @next/next/no-img-element -- private file behind sign-in, redirected to storage
-    <img src={fileUrl(file.id)} alt="" loading="lazy" onError={() => setFailed(true)} className="shrink-0 rounded object-cover" style={{ width: size, height: size }} />
+    <img
+      src={fileUrl(file.id)}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="shrink-0 rounded object-cover"
+      style={{ width: size, height: size }}
+    />
   );
 }
 
@@ -45,17 +84,25 @@ export function FilesCell({ files }: { files: FileRef[] }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
       {shown.map((f) => (
-        <span key={f.id} className="flex min-w-0 max-w-40 shrink items-center gap-1 rounded-md border border-border bg-surface py-0.5 pl-0.5 pr-1.5 text-xs">
+        <span
+          key={f.id}
+          className="flex min-w-0 max-w-40 shrink items-center gap-1 rounded-md border border-border bg-surface py-0.5 pl-0.5 pr-1.5 text-xs"
+        >
           <Thumb file={f} size={18} />
           <span className="truncate">{f.name}</span>
         </span>
       ))}
-      {files.length > shown.length && <span className="shrink-0 text-xs text-muted">+{files.length - shown.length}</span>}
+      {files.length > shown.length && (
+        <span className="shrink-0 text-xs text-muted">
+          +{files.length - shown.length}
+        </span>
+      )}
     </span>
   );
 }
 
-const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
+const hasFiles = (e: React.DragEvent) =>
+  Array.from(e.dataTransfer.types).includes("Files");
 
 /**
  * Everything about one Files cell: open, download or remove each file, and add more (button, drag and
@@ -80,7 +127,8 @@ export function FilesPanel({
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const { uploads, upload, dismiss } = useUploader(tableId, onAdd);
-  const room = FILES_PER_CELL - files.length - uploads.filter((u) => !u.error).length;
+  const room =
+    FILES_PER_CELL - files.length - uploads.filter((u) => !u.error).length;
   const started = useRef(false);
   const [tooMany, setTooMany] = useState(false);
 
@@ -123,12 +171,25 @@ export function FilesPanel({
       {files.length > 0 && (
         <ul className="space-y-1">
           {files.map((f) => (
-            <li key={f.id} className="group/f flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-foreground/5">
-              <a href={fileUrl(f.id)} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-2" title={`Open ${f.name}`}>
+            <li
+              key={f.id}
+              className="group/f flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-foreground/5"
+            >
+              <a
+                href={fileUrl(f.id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-w-0 flex-1 items-center gap-2"
+                title={`Open ${f.name}`}
+              >
                 <Thumb file={f} size={32} />
                 <span className="min-w-0">
-                  <span className="block truncate text-sm hover:underline">{f.name}</span>
-                  <span className="block text-xs text-muted">{formatBytes(f.size)}</span>
+                  <span className="block truncate text-sm hover:underline">
+                    {f.name}
+                  </span>
+                  <span className="block text-xs text-muted">
+                    {formatBytes(f.size)}
+                  </span>
                 </span>
               </a>
               <a
@@ -139,7 +200,12 @@ export function FilesPanel({
               >
                 <Download className="size-4" />
               </a>
-              <button onClick={() => onRemove(f)} className="rounded p-1.5 text-muted hover:bg-danger/10 hover:text-danger" aria-label={`Remove ${f.name}`} title="Remove">
+              <button
+                onClick={() => onRemove(f)}
+                className="rounded p-1.5 text-muted hover:bg-danger/10 hover:text-danger"
+                aria-label={`Remove ${f.name}`}
+                title={`Remove (Undo in History brings it back for ${REMOVED_FILES_KEPT_DAYS} days)`}
+              >
                 <X className="size-4" />
               </button>
             </li>
@@ -150,23 +216,47 @@ export function FilesPanel({
       {uploads.length > 0 && (
         <ul className="space-y-1" aria-live="polite">
           {uploads.map((u) => (
-            <li key={u.key} className="rounded-lg border border-border px-2 py-1.5 text-sm">
+            <li
+              key={u.key}
+              className="rounded-lg border border-border px-2 py-1.5 text-sm"
+            >
               <div className="flex items-center gap-2">
-                {u.error ? <AlertCircle className="size-4 shrink-0 text-danger" aria-hidden /> : <Upload className="size-4 shrink-0 text-muted" aria-hidden />}
+                {u.error ? (
+                  <AlertCircle
+                    className="size-4 shrink-0 text-danger"
+                    aria-hidden
+                  />
+                ) : (
+                  <Upload className="size-4 shrink-0 text-muted" aria-hidden />
+                )}
                 <span className="min-w-0 flex-1 truncate">{u.name}</span>
                 {u.error ? (
-                  <button onClick={() => dismiss(u.key)} className="rounded p-0.5 text-muted hover:text-foreground" aria-label="Dismiss">
+                  <button
+                    onClick={() => dismiss(u.key)}
+                    className="rounded p-0.5 text-muted hover:text-foreground"
+                    aria-label="Dismiss"
+                  >
                     <X className="size-3.5" />
                   </button>
                 ) : (
-                  <span className="text-xs tabular-nums text-muted">{Math.round(u.progress * 100)}%</span>
+                  <span className="text-xs tabular-nums text-muted">
+                    {Math.round(u.progress * 100)}%
+                  </span>
                 )}
               </div>
               {u.error ? (
                 <p className="mt-0.5 text-xs text-danger">{u.error}</p>
               ) : (
-                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-foreground/10" role="progressbar" aria-label={`Uploading ${u.name}`} aria-valuenow={Math.round(u.progress * 100)}>
-                  <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${Math.max(4, u.progress * 100)}%` }} />
+                <div
+                  className="mt-1.5 h-1 overflow-hidden rounded-full bg-foreground/10"
+                  role="progressbar"
+                  aria-label={`Uploading ${u.name}`}
+                  aria-valuenow={Math.round(u.progress * 100)}
+                >
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width]"
+                    style={{ width: `${Math.max(4, u.progress * 100)}%` }}
+                  />
                 </div>
               )}
             </li>
@@ -174,20 +264,30 @@ export function FilesPanel({
         </ul>
       )}
 
-      {tooMany && <p className="text-xs text-danger">A cell can hold up to {FILES_PER_CELL} files; the extra ones weren&apos;t added.</p>}
+      {tooMany && (
+        <p className="text-xs text-danger">
+          A cell can hold up to {FILES_PER_CELL} files; the extra ones
+          weren&apos;t added.
+        </p>
+      )}
 
       <button
         onClick={() => input.current?.click()}
         disabled={room <= 0}
         className={cn(
           "flex w-full flex-col items-center gap-1 rounded-lg border border-dashed px-3 py-3 text-sm transition-colors disabled:opacity-50",
-          over ? "border-accent bg-accent/5 text-accent" : "border-border text-muted hover:border-accent hover:text-foreground",
+          over
+            ? "border-accent bg-accent/5 text-accent"
+            : "border-border text-muted hover:border-accent hover:text-foreground",
         )}
       >
         <span className="flex items-center gap-1.5 font-medium">
-          <Paperclip className="size-4" aria-hidden /> {files.length ? "Add more files" : "Add files"}
+          <Paperclip className="size-4" aria-hidden />{" "}
+          {files.length ? "Add more files" : "Add files"}
         </span>
-        <span className="text-xs">Drop or paste here · up to {formatBytes(FILE_MAX_BYTES)} each</span>
+        <span className="text-xs">
+          Drop or paste here · up to {formatBytes(FILE_MAX_BYTES)} each
+        </span>
       </button>
       <input
         ref={input}

@@ -3,6 +3,8 @@ import { FILE_MAX_BYTES } from "@orbit/shared";
 import { prisma } from "../src/lib/prisma";
 import { contentDisposition, setStorageForTests, type Storage } from "../src/lib/storage";
 import { forgetCompany } from "../src/services/companies.service";
+import { sweepRemovedFiles } from "../src/services/table-files.service";
+import { asSystem } from "../src/lib/tenant";
 import { createCompany, resetDb, signedIn, TEST_COMPANY } from "./helpers";
 
 type Agent = Awaited<ReturnType<typeof signedIn>>["agent"];
@@ -147,6 +149,64 @@ describe("files in table cells", () => {
     await admin.agent.delete(`/api/v1/tables/${table.id}`).expect(204);
     expect(store.removed).toEqual([`${TEST_COMPANY}/tables/${table.id}/${file.id}`]);
     expect(await prisma.dataFile.count()).toBe(0);
+  });
+
+  it("are deleted from storage 30 days after they're in no cell, unless Undo brings them back first", async () => {
+    const { agent } = await signedIn("u@x.io");
+    const { table, column, rowId } = await tableWithFiles(agent);
+    const keep = await uploadFile(agent, table.id, { name: "keep.pdf", size: 10, mime: "application/pdf" });
+    const drop = await uploadFile(agent, table.id, { name: "drop.pdf", size: 10, mime: "application/pdf" });
+    const back = await uploadFile(agent, table.id, { name: "back.pdf", size: 10, mime: "application/pdf" });
+    const cell = (value: unknown) => agent.patch(`/api/v1/tables/rows/${rowId}`).send({ values: { [column.id]: value } }).expect(200);
+    const day = 24 * 60 * 60_000;
+    const sweep = (daysFromNow: number) => asSystem(() => sweepRemovedFiles(new Date(Date.now() + daysFromNow * day)));
+    const detached = async () =>
+      Object.fromEntries((await prisma.dataFile.findMany({ orderBy: { name: "asc" } })).map((f) => [f.name, f.detachedAt !== null]));
+
+    await cell([keep, drop, back]);
+    await sweep(0);
+    expect(await detached()).toEqual({ "back.pdf": false, "drop.pdf": false, "keep.pdf": false });
+
+    // Removed today: noted, not deleted.
+    await prisma.dataChange.updateMany({ data: { updatedAt: new Date(Date.now() - 10 * 60_000) } });
+    await cell([keep]);
+    await sweep(0);
+    expect(await detached()).toEqual({ "back.pdf": true, "drop.pdf": true, "keep.pdf": false });
+
+    // Undo after 10 days brings back.pdf (and drop.pdf with it: the undo restores the whole cell).
+    const [removal] = (await agent.get(`/api/v1/tables/${table.id}/history?rowId=${rowId}`).expect(200)).body.entries;
+    await agent.post(`/api/v1/tables/history/${removal.id}/restore`).expect(200);
+    await sweep(10);
+    expect(await detached()).toEqual({ "back.pdf": false, "drop.pdf": false, "keep.pdf": false });
+
+    // Removed again; 29 days later still there, past 30 days deleted from storage and Orbit.
+    await prisma.dataChange.updateMany({ data: { updatedAt: new Date(Date.now() - 10 * 60_000) } });
+    await cell([keep, back]);
+    await sweep(0);
+    expect((await sweep(29)).deleted).toBe(0);
+    expect((await sweep(31)).deleted).toBe(1);
+    expect(store.removed).toEqual([`${TEST_COMPANY}/tables/${table.id}/${drop.id}`]);
+    expect((await prisma.dataFile.findMany()).map((f) => f.name).sort()).toEqual(["back.pdf", "keep.pdf"]);
+    await agent.get(`/api/v1/tables/files/${drop.id}`).expect(404);
+
+    // Undoing that removal now brings back what still exists; a cell whose files are all gone says why.
+    const [latest] = (await agent.get(`/api/v1/tables/${table.id}/history?rowId=${rowId}`).expect(200)).body.entries;
+    const restored = (await agent.post(`/api/v1/tables/history/${latest.id}/restore`).expect(200)).body.rows[0];
+    expect(restored.values[column.id].map((f: FileRef) => f.name)).toEqual(["keep.pdf", "back.pdf"]);
+
+    const {
+      table: { id: otherTable },
+      column: other,
+      rowId: otherRow,
+    } = await tableWithFiles(agent);
+    const gone = await uploadFile(agent, otherTable, { name: "gone.pdf", size: 10, mime: "application/pdf" });
+    await agent.patch(`/api/v1/tables/rows/${otherRow}`).send({ values: { [other.id]: [gone] } }).expect(200);
+    await prisma.dataChange.updateMany({ data: { updatedAt: new Date(Date.now() - 10 * 60_000) } });
+    await agent.patch(`/api/v1/tables/rows/${otherRow}`).send({ values: { [other.id]: null } }).expect(200);
+    await sweep(0);
+    await sweep(31);
+    const [cleared] = (await agent.get(`/api/v1/tables/${otherTable}/history?rowId=${otherRow}`).expect(200)).body.entries;
+    expect((await agent.post(`/api/v1/tables/history/${cleared.id}/restore`).expect(409)).body.error.message).toMatch(/kept for 30 days/);
   });
 
   it("are off without storage on the server, or when the company's switch is off", async () => {
