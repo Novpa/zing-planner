@@ -119,7 +119,7 @@ function Palette({ onClose }: { onClose: () => void }) {
               </Command.Item>
             )}
             {assistant.enabled && (
-              <Command.Item value="ask orbit ai assistant gemini" onSelect={run(assistant.toggle)}>
+              <Command.Item value="ask orbit ai assistant chatgpt gpt openai" onSelect={run(assistant.toggle)}>
                 <Sparkles className="size-4 text-muted" /> Ask Orbit <kbd className="ml-auto text-xs text-muted">{mod} J</kbd>
               </Command.Item>
             )}

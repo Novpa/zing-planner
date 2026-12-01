@@ -79,15 +79,16 @@ domain or set `NEXT_PUBLIC_SOCKET_URL`.
 
 ## AI assistant (optional)
 
-Set `GEMINI_API_KEY` in `apps/api/.env` (from Google AI Studio) and the **Ask Orbit** panel appears (⌘J).
+Set `OPENAI_API_KEY` in `apps/api/.env` (platform.openai.com → your project → API keys) and the **Ask Orbit** panel appears (⌘J).
 - It can *read* through the normal services with the signed-in user's permissions (tasks, calendar, free time,
   time summaries, projects, people, running timer).
 - It never writes: changes come back as cards and only happen when the user clicks **Confirm**, through the
   regular API.
-- Models are tried in order (`GEMINI_MODEL`, then `GEMINI_FALLBACK_MODELS`); a model that rate-limits, errors or
+- Models are tried in order (`OPENAI_MODEL`, default `gpt-5.4-mini`, then `OPENAI_FALLBACK_MODELS`, default
+  `gpt-4.1-mini`); a model that rate-limits, errors or
   stalls is skipped for a while. Per-user limit: 20 questions / 5 minutes.
-- Workspace data in a conversation is sent to Google. On the Gemini API free tier Google may use it to improve
-  its products; use a paid (billing-enabled) key for company data.
+- Workspace data in a conversation is sent to OpenAI. By default OpenAI doesn't train on API data. Set a monthly
+  budget in the OpenAI dashboard (Settings → Limits).
 
 ## Google Calendar sync (optional)
 
@@ -183,7 +184,7 @@ npm test   # API integration tests against the orbit_test database
 5. ✅ Reminders & notifications: bell + toasts, email (BullMQ + Mailpit), morning summary, settings
 6. ✅ Reports: KPIs, hours per day, by project, team utilization, estimates vs actual, CSV export
 7. ✅ Team live chat: channels, DMs, @mentions, task cards, unread, typing, presence (Socket.IO + Redis adapter)
-8. ✅ AI assistant "Ask Orbit" (Gemini, ⌘J): reads tasks/calendar/time, proposes changes you confirm
+8. ✅ AI assistant "Ask Orbit" (OpenAI, ⌘J): reads tasks/calendar/time, proposes changes you confirm
 9. ✅ Polish: accessible mobile menu, ⌘K command menu, keyboard shortcuts (`?`)
 10. ✅ Two-way Google Calendar sync (encrypted tokens, incremental sync, push or 2-minute polling)
 11. ✅ Video calls on 8x8 JaaS (chat, calendar, ringing) with free in-browser recording; next: AI summaries

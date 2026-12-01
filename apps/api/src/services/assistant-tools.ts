@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { addDays, endOfWeek, format, startOfDay } from "date-fns";
-import { Type } from "@google/genai";
 import type { User } from "@prisma/client";
 import { PRIORITIES, type AssistantAction, type Feature, type Priority, type TaskDTO, type TaskStatus } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../lib/http";
-import type { FunctionDeclaration } from "../lib/llm";
+import type { ToolDeclaration } from "../lib/llm";
 import type { AccessClaims } from "../lib/tokens";
 import * as tasksService from "./tasks.service";
 import * as eventsService from "./events.service";
@@ -94,7 +93,7 @@ function compactTask(t: TaskDTO, tz: string) {
 
 type Args = Record<string, unknown>;
 interface Tool {
-  declaration: FunctionDeclaration;
+  declaration: ToolDeclaration;
   /** Short progress text shown while it runs. */
   status: string;
   run: (args: Args, ctx: ToolContext) => Promise<unknown>;
@@ -102,9 +101,9 @@ interface Tool {
   feature?: Feature;
 }
 
-const str = (description: string) => ({ type: Type.STRING, description });
-const int = (description: string) => ({ type: Type.INTEGER, description });
-const oneOf = (values: readonly string[], description: string) => ({ type: Type.STRING, enum: [...values], description });
+const str = (description: string) => ({ type: "string", description });
+const int = (description: string) => ({ type: "integer", description });
+const oneOf = (values: readonly string[], description: string) => ({ type: "string", enum: [...values], description });
 const STATUS_GROUPS: Record<string, TaskStatus[]> = { open: ["TODO", "IN_PROGRESS"], done: ["DONE"], all: ["TODO", "IN_PROGRESS", "DONE"] };
 
 const tools: Record<string, Tool> = {
@@ -114,7 +113,7 @@ const tools: Record<string, Tool> = {
       name: "list_tasks",
       description: "List tasks the user can see. Defaults to the user's own open tasks.",
       parameters: {
-        type: Type.OBJECT,
+        type: "object" as const,
         properties: {
           scope: oneOf(["mine", "everyone"], "'mine' = assigned to the user (default); 'everyone' = all tasks they can see"),
           status: oneOf(["open", "done", "all"], "Default 'open'"),
@@ -153,7 +152,7 @@ const tools: Record<string, Tool> = {
     declaration: {
       name: "get_task",
       description: "Full details of one task, including description and subtasks.",
-      parameters: { type: Type.OBJECT, properties: { task_id: str("Task id from list_tasks") }, required: ["task_id"] },
+      parameters: { type: "object" as const, properties: { task_id: str("Task id from list_tasks") }, required: ["task_id"] },
     },
     async run(a, ctx) {
       const t = await tasksService.getDetail(ctx.auth, String(a.task_id));
@@ -171,7 +170,7 @@ const tools: Record<string, Tool> = {
       name: "list_calendar",
       description: "Calendar blocks (meetings and scheduled task time) between two dates, inclusive.",
       parameters: {
-        type: Type.OBJECT,
+        type: "object" as const,
         properties: {
           from_date: str("YYYY-MM-DD"),
           to_date: str("YYYY-MM-DD (inclusive)"),
@@ -205,7 +204,7 @@ const tools: Record<string, Tool> = {
       name: "find_free_time",
       description: "Free gaps in the user's working hours on a day (after now if it's today).",
       parameters: {
-        type: Type.OBJECT,
+        type: "object" as const,
         properties: { date: str("YYYY-MM-DD"), min_minutes: int("Only gaps at least this long; default 30") },
         required: ["date"],
       },
@@ -238,7 +237,7 @@ const tools: Record<string, Tool> = {
       name: "time_summary",
       description: "Tracked time, completed tasks, overdue count, utilization, time by project (and by person for 'team') for a date range.",
       parameters: {
-        type: Type.OBJECT,
+        type: "object" as const,
         properties: {
           from_date: str("YYYY-MM-DD"),
           to_date: str("YYYY-MM-DD (inclusive)"),
@@ -267,13 +266,13 @@ const tools: Record<string, Tool> = {
 
   list_projects: {
     status: "Checking projects…",
-    declaration: { name: "list_projects", description: "Active projects (shown as Lists in the app) with their open task counts.", parameters: { type: Type.OBJECT, properties: {} } },
+    declaration: { name: "list_projects", description: "Active projects (shown as Lists in the app) with their open task counts.", parameters: { type: "object" as const, properties: {} } },
     run: async (_args, ctx) => ({ projects: (await projectsService.list(ctx.auth, { includeArchived: false })).map((p) => ({ name: p.name, open_tasks: p.openTaskCount })) }),
   },
 
   list_people: {
     status: "Checking the team…",
-    declaration: { name: "list_people", description: "Everyone in the workspace (names and roles).", parameters: { type: Type.OBJECT, properties: {} } },
+    declaration: { name: "list_people", description: "Everyone in the workspace (names and roles).", parameters: { type: "object" as const, properties: {} } },
     run: async () => ({
       people: (await prisma.user.findMany({ where: { active: true }, select: { name: true, role: true }, orderBy: { name: "asc" } })).map((p) => ({ name: p.name, role: p.role.toLowerCase() })),
     }),
@@ -282,7 +281,7 @@ const tools: Record<string, Tool> = {
   get_running_timer: {
     feature: "time",
     status: "Checking your timer…",
-    declaration: { name: "get_running_timer", description: "The user's currently running timer, if any.", parameters: { type: Type.OBJECT, properties: {} } },
+    declaration: { name: "get_running_timer", description: "The user's currently running timer, if any.", parameters: { type: "object" as const, properties: {} } },
     async run(_a, ctx) {
       const t = await timeEntriesService.getCurrent(ctx.auth);
       return t ? { running: true, task: t.task?.title ?? null, task_id: t.taskId, started: fmtLocal(t.startedAt, ctx.tz) } : { running: false };
@@ -297,7 +296,7 @@ const tools: Record<string, Tool> = {
       name: "propose_create_task",
       description: "Suggest a new task. The user must confirm before it's created.",
       parameters: {
-        type: Type.OBJECT,
+        type: "object" as const,
         properties: {
           title: str("Short, action-oriented title"),
           due: str("YYYY-MM-DD, or YYYY-MM-DDTHH:mm for a specific time"),
@@ -346,7 +345,7 @@ const tools: Record<string, Tool> = {
       name: "propose_update_task",
       description: "Suggest changing an existing task (complete it, reschedule, reprioritize…). The user must confirm.",
       parameters: {
-        type: Type.OBJECT,
+        type: "object" as const,
         properties: {
           task_id: str("Task id from list_tasks/get_task"),
           status: oneOf(["TODO", "IN_PROGRESS", "DONE", "CANCELLED"], "New status"),
@@ -401,7 +400,7 @@ const tools: Record<string, Tool> = {
       name: "propose_schedule_block",
       description: "Suggest a block on the user's calendar, optionally for a task. The user must confirm. Check find_free_time first.",
       parameters: {
-        type: Type.OBJECT,
+        type: "object" as const,
         properties: {
           start: str("YYYY-MM-DDTHH:mm"),
           end: str("YYYY-MM-DDTHH:mm (or give duration_min)"),
@@ -438,7 +437,7 @@ const tools: Record<string, Tool> = {
     declaration: {
       name: "propose_start_timer",
       description: "Suggest starting the time tracker, optionally on a task. The user must confirm.",
-      parameters: { type: Type.OBJECT, properties: { task_id: str("Task to track"), note: str("What they're working on, if no task") } },
+      parameters: { type: "object" as const, properties: { task_id: str("Task to track"), note: str("What they're working on, if no task") } },
     },
     async run(a, ctx) {
       const task = a.task_id ? await tasksService.findVisible(ctx.auth, String(a.task_id)) : null;

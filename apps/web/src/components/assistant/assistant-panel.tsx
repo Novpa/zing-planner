@@ -258,7 +258,7 @@ function Panel({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Mounts the assistant panel; ⌘J / Ctrl+J toggles it from anywhere. Hidden when the API has no Gemini key. */
+/** Mounts the assistant panel; ⌘J / Ctrl+J toggles it from anywhere. Hidden when the API has no OpenAI key. */
 export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const { data: status } = useAssistantStatus();
   const enabled = !!status?.enabled;

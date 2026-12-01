@@ -1,26 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AssistantStreamEvent } from "@orbit/shared";
 import { prisma } from "../src/lib/prisma";
-import { setLlmForTests, type Content, type LlmClient, type Part } from "../src/lib/llm";
+import { createOpenAiClient, setLlmForTests, type LlmChunk, type LlmClient, type LlmMessage, type ToolCall } from "../src/lib/llm";
 import { assistantLimiter } from "../src/services/assistant.service";
 import { parseLocal } from "../src/services/assistant-tools";
 import { resetDb, signedIn, spaceId } from "./helpers";
 
-/** A fake model: each step gets the conversation so far and returns the parts to "stream". */
-function fakeModel(steps: ((contents: Content[]) => Part[])[]): LlmClient & { calls: Content[][] } {
-  const calls: Content[][] = [];
+/** A fake model: each step gets the conversation so far and returns the chunks to "stream". */
+function fakeModel(steps: ((messages: LlmMessage[]) => LlmChunk[])[]): LlmClient & { calls: LlmMessage[][] } {
+  const calls: LlmMessage[][] = [];
   return {
     model: "fake",
     calls,
-    async *stream({ contents }) {
-      calls.push(structuredClone(contents));
+    async *stream({ messages }) {
+      calls.push(structuredClone(messages));
       const step = steps[Math.min(calls.length - 1, steps.length - 1)];
-      for (const part of step(contents)) yield [part];
+      for (const chunk of step(messages)) yield chunk;
     },
   };
 }
-const call = (name: string, args: Record<string, unknown> = {}): Part => ({ functionCall: { name, args, id: `c-${name}` } });
-const lastToolResponse = (contents: Content[]) => contents[contents.length - 1].parts![0].functionResponse!.response as Record<string, unknown>;
+const toolCall = (name: string, args: Record<string, unknown> = {}): ToolCall => ({ name, args, id: `c-${name}` });
+const call = (name: string, args: Record<string, unknown> = {}): LlmChunk => ({ toolCall: toolCall(name, args) });
+const toolResults = (messages: LlmMessage[]) => messages.filter((m) => m.role === "tool").map((m) => (m as Extract<LlmMessage, { role: "tool" }>).result);
+const lastToolResponse = (messages: LlmMessage[]) => toolResults(messages).at(-1) as Record<string, unknown>;
 
 function events(text: string): AssistantStreamEvent[] {
   return text
@@ -73,8 +75,9 @@ describe("assistant", () => {
       { type: "text", delta: "You can see 1 task(s)." },
       { type: "done" },
     ]);
-    // The model's own turn (with any thought signature) is replayed verbatim before the tool result.
-    expect(model.calls[1].at(-2)).toEqual({ role: "model", parts: [call("list_tasks", { scope: "everyone" })] });
+    // The model's own turn (its tool call) goes back before the tool result, matched by id.
+    expect(model.calls[1].at(-2)).toEqual({ role: "assistant", text: "", toolCalls: [toolCall("list_tasks", { scope: "everyone" })] });
+    expect(model.calls[1].at(-1)).toMatchObject({ role: "tool", callId: "c-list_tasks" });
     expect(alice).toBeTruthy();
   });
 
@@ -124,7 +127,7 @@ describe("assistant", () => {
     setLlmForTests(model);
     const res = await ask(agent, "Finish it").expect(200);
 
-    const responses = model.calls[1].at(-1)!.parts!.map((p) => p.functionResponse!.response);
+    const responses = toolResults(model.calls[1]);
     expect(responses[0]).toEqual({ error: "Task not found" });
     expect(responses[1]).toMatchObject({ error: expect.stringContaining("Couldn't read \"next tuesday\"") });
     expect(events(res.text).some((e) => e.type === "action")).toBe(false);
@@ -146,6 +149,77 @@ describe("assistant", () => {
     await agent.post("/api/v1/assistant/chat").send({ messages: [] }).expect(400);
     for (let i = 0; i < 20; i++) await ask(agent, `q${i}`).expect(200);
     await ask(agent, "one too many").expect(429);
+  });
+});
+
+/** A fake OpenAI server: answers each request with a status, or streams the given chunks as server-sent events. */
+function fakeOpenAi(replies: Record<string, number | object[]>) {
+  const requests: { model: string; body: Record<string, unknown> }[] = [];
+  const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    requests.push({ model: body.model, body });
+    const reply = replies[body.model];
+    if (typeof reply === "number") return new Response(JSON.stringify({ error: { message: "nope" } }), { status: reply, headers: { "content-type": "application/json" } });
+    const sse = reply.map((c) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", created: 0, model: body.model, choices: [{ index: 0, ...c }] })}\n\n`).join("") + "data: [DONE]\n\n";
+    return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+  }) as typeof fetch;
+  return { fetchImpl, requests };
+}
+const collect = async (client: LlmClient, messages: LlmMessage[] = [{ role: "user", text: "hi" }]) => {
+  const out: LlmChunk[] = [];
+  for await (const c of client.stream({ system: "Be nice", messages, tools: [{ name: "list_tasks", description: "Tasks", parameters: { type: "object", properties: {} } }] })) out.push(c);
+  return out;
+};
+
+describe("OpenAI client", () => {
+  it("streams text and puts tool calls back together from their pieces", async () => {
+    const { fetchImpl, requests } = fakeOpenAi({
+      "gpt-test": [
+        { delta: { role: "assistant", content: "Let me " } },
+        { delta: { content: "check." } },
+        { delta: { tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "list_tasks", arguments: '{"sco' } }] } },
+        { delta: { tool_calls: [{ index: 0, function: { arguments: 'pe":"mine"}' } }] } },
+        { delta: { tool_calls: [{ index: 1, id: "call_2", type: "function", function: { name: "list_projects", arguments: "{}" } }] } },
+        { delta: {}, finish_reason: "tool_calls" },
+      ],
+    });
+    const client = createOpenAiClient("sk-test", ["gpt-test"], fetchImpl);
+    const history: LlmMessage[] = [
+      { role: "user", text: "hi" },
+      { role: "assistant", text: "", toolCalls: [{ id: "c0", name: "list_people", args: {} }] },
+      { role: "tool", callId: "c0", result: { people: [] } },
+    ];
+    expect(await collect(client, history)).toEqual([
+      { text: "Let me " },
+      { text: "check." },
+      { toolCall: { id: "call_1", name: "list_tasks", args: { scope: "mine" } } },
+      { toolCall: { id: "call_2", name: "list_projects", args: {} } },
+    ]);
+    // Sent in OpenAI's format: system prompt first, tool calls and results matched by id.
+    expect(requests[0].body.messages).toEqual([
+      { role: "system", content: "Be nice" },
+      { role: "user", content: "hi" },
+      { role: "assistant", content: null, tool_calls: [{ id: "c0", type: "function", function: { name: "list_people", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "c0", content: '{"people":[]}' },
+    ]);
+    expect(requests[0].body).toMatchObject({ stream: true, tools: [{ type: "function", function: { name: "list_tasks" } }] });
+    expect(requests[0].body.reasoning_effort).toBeUndefined(); // each model's default: the only one newer models allow with tools
+  });
+
+  it("falls back to the next model when one fails, and skips it for a while", async () => {
+    const { fetchImpl, requests } = fakeOpenAi({ "gpt-5-busy": 429, "gpt-4.1-mini": [{ delta: { content: "Hi!" } }] });
+    const client = createOpenAiClient("sk-test", ["gpt-5-busy", "gpt-4.1-mini"], fetchImpl);
+    expect(await collect(client)).toEqual([{ text: "Hi!" }]);
+    expect(requests.map((r) => r.model)).toEqual(["gpt-5-busy", "gpt-4.1-mini"]);
+    expect(client.model).toBe("gpt-4.1-mini");
+
+    await collect(client); // the busy model is cooling down: straight to the fallback
+    expect(requests.map((r) => r.model)).toEqual(["gpt-5-busy", "gpt-4.1-mini", "gpt-4.1-mini"]);
+  });
+
+  it("says the assistant is busy when every model fails", async () => {
+    const { fetchImpl } = fakeOpenAi({ a: 500, b: 401 });
+    await expect(collect(createOpenAiClient("sk-test", ["a", "b"], fetchImpl))).rejects.toThrow(/busy right now/);
   });
 });
 

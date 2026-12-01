@@ -25,7 +25,7 @@ Orbit has two halves that need different kinds of hosting:
 - **Railway:** Hobby plan, about $5–10/month.
 - **Vercel:** Hobby is free, but Vercel's terms allow only non-commercial use on it. A company tool officially needs **Pro ($20/month)**.
 - **8x8 JaaS:** free for 25 monthly active devices.
-- **Gemini:** your existing key.
+- **OpenAI (Ask Orbit):** prepaid credits, pay per question; set a monthly budget under Settings → Limits on platform.openai.com.
 
 **Time needed:** about 45–60 minutes the first time.
 
@@ -120,7 +120,7 @@ JWT_REFRESH_SECRET=<second openssl rand -base64 48>
 TOKEN_ENCRYPTION_KEY=<openssl rand -base64 32>
 
 # AI assistant (copy from your local apps/api/.env)
-GEMINI_API_KEY=<from local .env>
+OPENAI_API_KEY=<from local .env>
 
 # Google Calendar (copy from your local apps/api/.env)
 GOOGLE_CLIENT_ID=<from local .env>
@@ -378,7 +378,7 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 **Railway (orbit-gaynav):**
 - **Required:** `NODE_ENV`, `DATABASE_URL`, `REDIS_URL`, `WEB_ORIGIN`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`.
 - **Required for Google Calendar:** `TOKEN_ENCRYPTION_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-- **Feature switches:** `GEMINI_API_KEY` turns on Ask Orbit; `JAAS_*` turns on video calls.
+- **Feature switches:** `OPENAI_API_KEY` turns on Ask Orbit; `JAAS_*` turns on video calls.
 - **Recommended:** `GOOGLE_WEBHOOK_BASE_URL`, `RECORDINGS_DIR`, `SMTP_URL`, `MAIL_FROM`.
 
 **Vercel:** `API_URL` and `NEXT_PUBLIC_SOCKET_URL`, both set to the Railway API URL.

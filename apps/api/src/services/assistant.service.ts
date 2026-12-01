@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { AssistantStatusDTO, AssistantStreamEvent, assistantChatSchema } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../lib/http";
-import { getLlm, type Content, type Part } from "../lib/llm";
+import { getLlm, type LlmMessage, type ToolCall } from "../lib/llm";
 import { createRateLimiter } from "../lib/rate-limit";
 import type { AccessClaims } from "../lib/tokens";
 import { runTool, toolDeclarationsFor, toolStatus, type ToolContext } from "./assistant-tools";
@@ -29,7 +29,7 @@ export function status(): AssistantStatusDTO {
 
 /** Checks done before the response starts streaming, so they can still be normal HTTP errors. */
 export function assertCanChat(auth: AccessClaims) {
-  if (!getLlm()) throw new HttpError(503, "The assistant isn't set up. Add GEMINI_API_KEY to the API's .env.", "assistant_disabled");
+  if (!getLlm()) throw new HttpError(503, "The assistant isn't set up. Add OPENAI_API_KEY to the API's .env.", "assistant_disabled");
   assistantLimiter.check(auth.sub);
 }
 
@@ -81,33 +81,30 @@ export async function chat(auth: AccessClaims, input: ChatInput, emit: (event: A
     },
   };
 
-  // Earlier turns are replayed as plain text; this turn keeps the model's raw parts (incl. thought signatures).
-  const contents: Content[] = input.messages.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] }));
+  const messages: LlmMessage[] = input.messages.map((m) => ({ role: m.role, text: m.text }));
   const system = systemPrompt({ name: user.name, role: user.role, tz, now, workStartMin: user.workStartMin, workEndMin: user.workEndMin });
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const parts: Part[] = [];
-    for await (const batch of llm.stream({ system, contents, tools: toolDeclarationsFor(features), signal })) {
-      for (const part of batch) {
-        parts.push(part);
-        if (part.text && !part.thought) emit({ type: "text", delta: part.text });
+    let text = "";
+    const calls: ToolCall[] = [];
+    for await (const chunk of llm.stream({ system, messages, tools: toolDeclarationsFor(features), signal })) {
+      if ("toolCall" in chunk) calls.push(chunk.toolCall);
+      else {
+        text += chunk.text;
+        emit({ type: "text", delta: chunk.text });
       }
     }
-    const calls = parts.filter((p) => p.functionCall);
     if (!calls.length) {
       emit({ type: "done" });
       return;
     }
 
-    contents.push({ role: "model", parts });
-    const responses: Part[] = [];
-    for (const { functionCall } of calls) {
-      const name = functionCall!.name ?? "";
-      emit({ type: "status", text: toolStatus(name) });
-      const response = await runTool(name, (functionCall!.args ?? {}) as Record<string, unknown>, ctx);
-      responses.push({ functionResponse: { name, id: functionCall!.id, response } });
+    // The model's turn (with its tool calls) goes back first, then one result per call.
+    messages.push({ role: "assistant", text, toolCalls: calls });
+    for (const call of calls) {
+      emit({ type: "status", text: toolStatus(call.name) });
+      messages.push({ role: "tool", callId: call.id, result: await runTool(call.name, call.args, ctx) });
     }
-    contents.push({ role: "user", parts: responses });
   }
 
   emit({ type: "text", delta: "\n\nThat needed more steps than I'm allowed. Could you narrow the question down?" });

@@ -33,7 +33,7 @@ export default function PrivacyPage() {
       <p>
         Orbit runs on hosting providers (Vercel for the website, Railway for the server and database). Video calls are carried by 8x8
         (Jitsi as a Service). The optional AI assistant sends the question you ask, plus the task and calendar details needed to answer
-        it, to Google Gemini.
+        it, to OpenAI.
       </p>
 
       <h2>Your choices</h2>

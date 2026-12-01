@@ -42,12 +42,12 @@ export const env = {
   /** Without SMTP, emails are printed to the console. */
   smtpUrl: process.env.SMTP_URL,
   mailFrom: process.env.MAIL_FROM ?? "Orbit <no-reply@orbit.local>",
-  /** AI assistant; the feature is hidden when no key is set. */
-  geminiApiKey: process.env.GEMINI_API_KEY || undefined,
+  /** AI assistant (OpenAI); the feature is hidden when no key is set. */
+  openaiApiKey: process.env.OPENAI_API_KEY || undefined,
   /** Tried in order; a model that fails or stalls is skipped for a while. */
-  geminiModels: [
-    process.env.GEMINI_MODEL || "gemini-3-flash-preview",
-    ...(process.env.GEMINI_FALLBACK_MODELS ?? "gemini-3.5-flash-lite").split(",").map((m) => m.trim()),
+  openaiModels: [
+    process.env.OPENAI_MODEL || "gpt-5.4-mini",
+    ...(process.env.OPENAI_FALLBACK_MODELS ?? "gpt-4.1-mini").split(",").map((m) => m.trim()),
   ].filter((m, i, all) => m && all.indexOf(m) === i),
   /** Google Calendar sync; the integration is hidden until both are set. */
   googleClientId: process.env.GOOGLE_CLIENT_ID || undefined,
