@@ -138,7 +138,7 @@ export default function PlatformPage() {
           <Plus className="size-4" /> New company
         </Button>
       </div>
-      <p className="mb-6 text-sm text-muted">You set up each company: its profile, features, seats and first admins. What they put in Orbit stays private to their members.</p>
+      <p className="mb-6 text-sm text-muted">You set up each company: its profile, features, seats and first admins. What they put in Zing Planner stays private to their members.</p>
 
       {!isLoading && !companies?.length && (
         <EmptyState icon={<Building2 className="size-6" />} title="No companies yet">

@@ -13,7 +13,7 @@ import { useOpenTask } from "@/components/tasks/use-open-task";
 
 const URL_RE = /(https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])/g;
 
-/** Orbit task links (…?task=<id>) become live task cards. */
+/** Zing Planner task links (…?task=<id>) become live task cards. */
 export function taskIdsIn(body: string): string[] {
   const ids = new Set<string>();
   for (const [url] of body.matchAll(URL_RE)) {
@@ -28,7 +28,7 @@ export function taskIdsIn(body: string): string[] {
   return [...ids];
 }
 
-/** Orbit call links (/calls/<id>) become live call cards. */
+/** Zing Planner call links (/calls/<id>) become live call cards. */
 export function callIdsIn(body: string): string[] {
   const ids = new Set<string>();
   for (const [url] of body.matchAll(URL_RE)) {

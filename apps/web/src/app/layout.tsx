@@ -7,11 +7,11 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Orbit",
+  title: "Zing Planner",
   description: "Your team's workspace: tasks, calendar, notes, tables, chat and calls in one place.",
-  applicationName: "Orbit",
-  // Added to an iPhone's Home Screen: opens full screen, named "Orbit", with a status bar in the app's colours.
-  appleWebApp: { capable: true, title: "Orbit", statusBarStyle: "default" },
+  applicationName: "Zing Planner",
+  // Added to an iPhone's Home Screen: opens full screen, named "Zing Planner", with a status bar in the app's colours.
+  appleWebApp: { capable: true, title: "Zing Planner", statusBarStyle: "default" },
   formatDetection: { telephone: false },
 };
 

@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
 import { TZDate } from "@date-fns/tz";
 import { addDays, format } from "date-fns";
 import type { CalendarAccount, Event, User } from "@prisma/client";
-import { EVENT_COLORS, type IntegrationsStatusDTO } from "@orbit/shared";
+import { APP_NAME, EVENT_COLORS, type IntegrationsStatusDTO } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { env } from "../lib/env";
 import { HttpError } from "../lib/http";
@@ -108,7 +108,7 @@ export async function handleCallback(query: { code?: string; state?: string; err
   } catch {
     return fail("The sign-in link expired. Please try again.");
   }
-  if (sessionUserId && sessionUserId !== userId) return fail("You're signed in as a different Orbit user.");
+  if (sessionUserId && sessionUserId !== userId) return fail("You're signed in as a different Zing Planner user.");
 
   let tokens: google.TokenResponse;
   try {
@@ -153,11 +153,11 @@ export async function disconnect(auth: AccessClaims) {
     if (account.channelId && account.channelResourceId) {
       await google.stopChannel(await accessToken(account), account.channelId, account.channelResourceId).catch(() => {});
     }
-    await google.revokeToken(refresh); // Orbit loses access at Google too
+    await google.revokeToken(refresh); // Zing Planner loses access at Google too
   } catch (err) {
     console.warn("[google] revoke failed (continuing)", err instanceof Error ? err.message : err);
   }
-  // Imported meetings were only copies; Orbit's own blocks stay (and stay in Google).
+  // Imported meetings were only copies; Zing Planner's own blocks stay (and stay in Google).
   const imported = await prisma.event.findMany({ where: { ownerId: auth.sub, source: SOURCE }, select: { id: true } });
   await prisma.$transaction([
     prisma.reminder.deleteMany({ where: { kind: "EVENT_START", targetId: { in: imported.map((e) => e.id) } } }),
@@ -282,7 +282,7 @@ async function accessToken(account: CalendarAccount): Promise<string> {
   }
 }
 
-// ---------- Sync: Google → Orbit
+// ---------- Sync: Google → Zing Planner
 
 let syncing = new Set<string>();
 
@@ -356,7 +356,7 @@ function safeTz(tz: string) {
   }
 }
 
-/** Google start/end → Orbit times. All-day dates become midnight in the user's timezone (end exclusive). */
+/** Google start/end → Zing Planner times. All-day dates become midnight in the user's timezone (end exclusive). */
 export function toOrbitTimes(item: google.GoogleEvent, tz: string): Pick<Event, "startAt" | "endAt" | "allDay"> | null {
   const s = item.start;
   const e = item.end;
@@ -379,11 +379,11 @@ export function toOrbitTimes(item: google.GoogleEvent, tz: string): Pick<Event, 
   return null;
 }
 
-/** Applies one Google change. Returns true if Orbit's data changed. */
-/** The line Orbit appends to the Google copy (a link back), so it can be told apart from the person's own text. */
-const orbitFooter = (event: { task: { id: string } | null }) => (event.task ? `Orbit task: ${env.webOrigin}/tasks?task=${event.task.id}` : "Planned in Orbit");
+/** Applies one Google change. Returns true if Zing Planner's data changed. */
+/** The line Zing Planner appends to the Google copy (a link back), so it can be told apart from the person's own text. */
+const orbitFooter = (event: { task: { id: string } | null }) => (event.task ? `${APP_NAME} task: ${env.webOrigin}/tasks?task=${event.task.id}` : `Planned in ${APP_NAME}`);
 
-/** Google descriptions may be HTML; keep readable plain text, without Orbit's own footer. */
+/** Google descriptions may be HTML; keep readable plain text, without Zing Planner's own footer. */
 export function descriptionFromGoogle(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const text = raw
@@ -397,7 +397,8 @@ export function descriptionFromGoogle(raw: string | null | undefined): string | 
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .split("\n")
-    .filter((line) => !/^\s*(Orbit task: \S+|Planned in Orbit)\s*$/.test(line))
+    // Ours, including the wording from before the rename (events synced earlier still carry it).
+    .filter((line) => !/^\s*((Orbit|Zing Planner) task: \S+|Planned in (Orbit|Zing Planner))\s*$/.test(line))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -427,7 +428,7 @@ async function applyInbound(item: google.GoogleEvent, user: User): Promise<boole
     return true;
   }
 
-  // An Orbit block we pushed but whose Google id we haven't stored yet (sync raced the push).
+  // A Zing Planner block we pushed but whose Google id we haven't stored yet (sync raced the push).
   const orbitId = item.extendedProperties?.private?.orbitEventId;
   if (orbitId) {
     const own = await prisma.event.findFirst({ where: { id: orbitId, ownerId: user.id } });
@@ -443,7 +444,7 @@ async function applyInbound(item: google.GoogleEvent, user: User): Promise<boole
   return true;
 }
 
-// ---------- Push: Orbit → Google
+// ---------- Push: Zing Planner → Google
 
 function toGoogle(event: Event & { task: { id: string } | null }, tz: string, leadMin: number): Partial<google.GoogleEvent> & Record<string, unknown> {
   const date = (d: Date) => format(new TZDate(d.getTime(), tz), "yyyy-MM-dd");
@@ -451,12 +452,12 @@ function toGoogle(event: Event & { task: { id: string } | null }, tz: string, le
     summary: event.title,
     start: event.allDay ? { date: date(event.startAt) } : { dateTime: event.startAt.toISOString(), timeZone: tz },
     end: event.allDay ? { date: date(event.endAt) } : { dateTime: event.endAt.toISOString(), timeZone: tz },
-    // Their notes, then a link back to Orbit (stripped again when the event syncs back).
+    // Their notes, then a link back to Zing Planner (stripped again when the event syncs back).
     description: [event.description?.trim(), orbitFooter(event)].filter(Boolean).join("\n\n"),
     extendedProperties: { private: { orbitEventId: event.id } },
     // null clears a color set earlier (back to the calendar's default)
     colorId: googleColorId(event.color) ?? null,
-    // The Google Calendar app on your phone reminds you too, at the same lead time as Orbit.
+    // The Google Calendar app on your phone reminds you too, at the same lead time as Zing Planner.
     reminders: leadMin > 0 && !event.allDay ? { useDefault: false, overrides: [{ method: "popup", minutes: leadMin }] } : { useDefault: true },
   };
 }
@@ -465,7 +466,7 @@ async function accountFor(userId: string) {
   return prisma.calendarAccount.findUnique({ where: { userId_provider: { userId, provider: PROVIDER } }, include: { user: true } });
 }
 
-/** Creates or updates the Google copy of an Orbit block. */
+/** Creates or updates the Google copy of a Zing Planner block. */
 export async function pushEvent(eventId: string) {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: { task: { select: { id: true } } } });
   if (!event || event.source !== "orbit") return; // imported meetings are edited in Google
@@ -502,7 +503,7 @@ export async function pushDelete(ownerId: string, externalId: string) {
   }
 }
 
-/** After connecting: put upcoming Orbit blocks into Google too. */
+/** After connecting: put upcoming Zing Planner blocks into Google too. */
 async function backfillPush(userId: string): Promise<number> {
   const pending = await prisma.event.findMany({
     where: { ownerId: userId, source: "orbit", externalId: null, endAt: { gt: addDays(new Date(), -1) } },

@@ -8,7 +8,7 @@ import type { CellValue, ColumnDTO, ColumnType, FileRef, FilterOp, RowDTO, ViewC
 export type People = Map<string, { name: string }>;
 type Filter = ViewConfig["filters"][number];
 
-/** A cell's value, including the columns Orbit fills in from the row itself. */
+/** A cell's value, including the columns Zing Planner fills in from the row itself. */
 export function cellValue(col: ColumnDTO, row: RowDTO): CellValue {
   if (col.type === "created_by") return row.createdById;
   if (col.type === "last_edited") return row.updatedAt;

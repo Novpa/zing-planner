@@ -10,7 +10,7 @@ import { outsideCompany } from "./lib/tenant";
 export function createApp() {
   const app = express();
   app.use(helmet());
-  app.use(cors({ origin: env.webOrigin, credentials: true }));
+  app.use(cors({ origin: env.webOrigins, credentials: true }));
   // Tables take pasted/imported batches of rows; everything else stays small.
   const json = express.json({ limit: "1mb" });
   const tableJson = express.json({ limit: "4mb" });

@@ -73,7 +73,8 @@ export function ShortcutsProvider({ children }: { children: React.ReactNode }) {
       [
         { label: "Command menu", keys: [mod, "K"] },
         { label: "New task", keys: ["N"] },
-        { label: "Ask Orbit (AI)", keys: [mod, "J"] },
+        { label: "Ask Zing (AI)", keys: [mod, "J"] },
+        { label: "Collapse or expand the sidebar", keys: [mod, "\\"] },
         { label: "Show shortcuts", keys: ["?"] },
         { label: "Close panel or dialog", keys: ["Esc"] },
       ],

@@ -38,8 +38,8 @@ describe("platform console", () => {
 
     const { admin, inviteUrl } = (await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins`).send({ email: "Ada@Acme.io", name: "Ada" }).expect(201)).body;
     expect(admin).toMatchObject({ email: "ada@acme.io", pending: true });
-    expect(testOutbox.at(-1)).toMatchObject({ to: "ada@acme.io", subject: "owner invited you to Acme Inc on Orbit" });
-    // Someone who already has an account anywhere in Orbit can't be invited again.
+    expect(testOutbox.at(-1)).toMatchObject({ to: "ada@acme.io", subject: "owner invited you to Acme Inc on Zing Planner" });
+    // Someone who already has an account anywhere in Zing Planner can't be invited again.
     await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins`).send({ email: "owner@orbit.io", name: "Me" }).expect(409);
 
     // A fresh link replaces the old one.
@@ -118,7 +118,7 @@ describe("platform console", () => {
 
     const { url, company } = (await owner.agent.post("/api/v1/platform/password-reset").send({ email: "ADA@acme.io" }).expect(200)).body;
     expect(company).toBe("Acme");
-    expect(testOutbox.at(-1)).toMatchObject({ to: "ada@acme.io", subject: "Set a new Orbit password" });
+    expect(testOutbox.at(-1)).toMatchObject({ to: "ada@acme.io", subject: "Set a new Zing Planner password" });
     expect(testOutbox.at(-1)!.text).toContain(url);
 
     // The old password still works until the new one is set.

@@ -352,10 +352,15 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 - **Recordings:** the `/data` volume lives on one Railway machine. For "forever", copy it regularly to cheap
   object storage (Backblaze B2 ≈ $7/TB/month). This can be automated later.
 
-**Custom domain (optional), e.g. `orbit.yourdomain.com`:**
-1. Vercel → project → **Settings → Domains → Add** → `orbit.yourdomain.com`.
-2. In Hostinger → **DNS**, add the record Vercel shows (usually a `CNAME` to `cname.vercel-dns.com`).
-3. When it's verified, change `WEB_ORIGIN` and `GOOGLE_WEBHOOK_BASE_URL` on Railway, and the two Google URLs (Step 14), to the new domain.
+**Custom domain (currently `zingplanner.com`, bought at GoDaddy):**
+1. Vercel → project → **Settings → Domains → Add** → `zingplanner.com` (and `www.zingplanner.com`, redirecting to it).
+2. At the domain's DNS (GoDaddy → My Products → domain → DNS): remove the default "Parked" `@` record and `www` CNAME,
+   add exactly the records Vercel shows, and make sure GoDaddy **Forwarding** is off.
+3. When Vercel says **Valid**, on Railway set `WEB_ORIGIN` to the new domain and put the old address in
+   `EXTRA_WEB_ORIGINS` (comma-separated), so people still on it keep working; change `GOOGLE_WEBHOOK_BASE_URL` if set.
+4. Add the new domain to: the two Google URLs (Step 14) and the OAuth consent screen's authorized domains,
+   and the production R2 bucket's CORS `AllowedOrigins`.
+5. People sign in again on the new address, re-add the app to their Home Screen and turn notifications back on.
 
 ---
 

@@ -50,7 +50,7 @@ function DeviceNotifications() {
   const thisDevice = status?.devices.find((d) => d.endpoint === endpoint);
 
   return (
-    <Card title="Phone & laptop notifications" description="Reminders, mentions, new tasks and incoming calls pop up on this device, even when Orbit is closed.">
+    <Card title="Phone & laptop notifications" description="Reminders, mentions, new tasks and incoming calls pop up on this device, even when Zing Planner is closed.">
       <Row
         label="This device"
         hint={
@@ -61,7 +61,7 @@ function DeviceNotifications() {
               : state === "blocked"
                 ? "Blocked in this browser's settings."
                 : state === "ios-install"
-                  ? "On iPhone and iPad, add Orbit to your Home Screen first."
+                  ? "On iPhone and iPad, add Zing Planner to your Home Screen first."
                   : state === "unsupported"
                     ? "This browser can't show notifications."
                     : "Checking…"
@@ -92,7 +92,7 @@ function DeviceNotifications() {
             <li>
               In Safari, tap <b className="text-foreground">Share</b> (the square with an arrow) → <b className="text-foreground">Add to Home Screen</b>.
             </li>
-            <li>Open Orbit from the new icon on your Home Screen and sign in.</li>
+            <li>Open Zing Planner from the new icon on your Home Screen and sign in.</li>
             <li>
               Come back here (Settings) and tap <b className="text-foreground">Turn on</b>. Needs iOS 16.4 or newer.
             </li>
@@ -151,7 +151,7 @@ function Integrations() {
   const [notice] = useState(() => {
     const result = params.get("google");
     if (result === "connected") return { ok: true, text: "Google Calendar connected. Your meetings are being imported." };
-    if (result === "drive") return { ok: true, text: "Your notes are being copied to Google Drive, in the “Orbit notes” folder." };
+    if (result === "drive") return { ok: true, text: "Your notes are being copied to Google Drive, in the “Zing Planner notes” folder." };
     if (result === "error") return { ok: false, text: params.get("reason") ?? "Couldn't connect Google Calendar." };
     return null;
   });
@@ -161,7 +161,7 @@ function Integrations() {
 
   const g = data?.google;
   return (
-    <Card title="Integrations" description="Connect your calendar so meetings and Orbit blocks stay in sync both ways.">
+    <Card title="Integrations" description="Connect your calendar so meetings and Zing Planner blocks stay in sync both ways.">
       {notice && (
         <p role="status" className={cn("mx-5 mt-4 flex items-start gap-2 rounded-lg px-3 py-2 text-sm", notice.ok ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-danger/10 text-danger")}>
           {notice.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
@@ -177,14 +177,14 @@ function Integrations() {
           ) : !g.configured ? (
             <p className="text-xs text-muted">Not available yet: an admin needs to add Google OAuth credentials to the server.</p>
           ) : !g.connected ? (
-            <p className="text-xs text-muted">Meetings from Google appear in Orbit, and blocks you plan in Orbit appear in Google.</p>
+            <p className="text-xs text-muted">Meetings from Google appear in Zing Planner, and blocks you plan in Zing Planner appear in Google.</p>
           ) : (
             <div className="space-y-1 text-xs text-muted">
               <p>
                 Connected as <span className="font-medium text-foreground">{g.email}</span>
                 {g.lastSyncedAt && <> · synced {formatDistanceToNowStrict(new Date(g.lastSyncedAt), { addSuffix: true })}</>}
               </p>
-              <p>{g.realtime ? "Changes in Google show up within seconds." : "Orbit checks Google for changes every couple of minutes."} Meetings from Google are edited in Google.</p>
+              <p>{g.realtime ? "Changes in Google show up within seconds." : "Zing Planner checks Google for changes every couple of minutes."} Meetings from Google are edited in Google.</p>
               {g.status === "error" && (
                 <p className="flex items-start gap-1.5 text-danger">
                   <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden /> {g.lastError ?? "The last sync failed."}
@@ -210,7 +210,7 @@ function Integrations() {
                   variant="ghost"
                   className="text-muted hover:text-danger"
                   disabled={disconnect.isPending}
-                  onClick={() => confirm("Disconnect Google Calendar? Imported meetings will be removed from Orbit. Your Orbit blocks stay.") && disconnect.mutate()}
+                  onClick={() => confirm("Disconnect Google Calendar? Imported meetings will be removed from Zing Planner. Your Zing Planner blocks stay.") && disconnect.mutate()}
                 >
                   Disconnect
                 </Button>
@@ -240,8 +240,8 @@ function DriveNotes({ drive }: { drive: IntegrationsStatusDTO["google"]["drive"]
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Copy my notes to Google Drive</p>
           <p className="text-xs text-muted">
-            Every note you can see, as a Google Doc in an “Orbit notes” folder in your Drive, updated about a minute after changes. Orbit stays the original: edit notes
-            here. Private spaces only reach their members&apos; Drives. Orbit can only touch the files it creates.
+            Every note you can see, as a Google Doc in a “Zing Planner notes” folder in your Drive, updated about a minute after changes. Zing Planner stays the original: edit notes
+            here. Private spaces only reach their members&apos; Drives. Zing Planner can only touch the files it creates.
           </p>
           {drive.enabled && (
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">

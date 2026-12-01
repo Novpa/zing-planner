@@ -40,7 +40,7 @@ function readCookie(header: string | undefined, name: string) {
 /** Attach Socket.IO to the HTTP server. Clients authenticate with the same access cookie as the REST API. */
 export function initRealtime(server: HttpServer): IO {
   io = new Server(server, {
-    cors: { origin: env.webOrigin, credentials: true },
+    cors: { origin: env.webOrigins, credentials: true },
     serveClient: false,
   });
 

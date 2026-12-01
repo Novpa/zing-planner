@@ -115,7 +115,7 @@ describe("connecting", () => {
     expect(u.searchParams.get("redirect_uri")).toBe(`${env.webOrigin}/api/v1/integrations/google/callback`);
     expect(u.searchParams.get("scope")).toContain("https://www.googleapis.com/auth/calendar.events");
     expect(u.searchParams.get("access_type")).toBe("offline");
-    // The Google account is chosen freshly every time (it's usually a Gmail, not the Orbit login email).
+    // The Google account is chosen freshly every time (it's usually a Gmail, not the Zing Planner login email).
     expect(u.searchParams.get("login_hint")).toBeNull();
     expect(u.searchParams.get("prompt")).toBe("select_account consent");
   });
@@ -132,7 +132,7 @@ describe("connecting", () => {
     }
   });
 
-  it("stores encrypted tokens, imports meetings, and pushes existing Orbit blocks", async () => {
+  it("stores encrypted tokens, imports meetings, and pushes existing Zing Planner blocks", async () => {
     const s = await signedIn("u@x.io");
     const block = (await s.agent.post("/api/v1/events").send({ title: "Deep work", startAt: inHours(24), endAt: inHours(26) })).body.event;
     google.add({ id: "meet1", summary: "Client call", start: { dateTime: inHours(3) }, end: { dateTime: inHours(4) } });
@@ -159,7 +159,7 @@ describe("connecting", () => {
     expect(pushed?.body).toMatchObject({
       summary: "Deep work",
       extendedProperties: { private: { orbitEventId: block.id } },
-      // The Google Calendar app reminds them too, at their Orbit lead time (default 15 min).
+      // The Google Calendar app reminds them too, at their Zing Planner lead time (default 15 min).
       reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 15 }] },
     });
     expect((await prisma.event.findUniqueOrThrow({ where: { id: block.id } })).externalId).toMatch(/^g\d+$/);
@@ -182,7 +182,7 @@ describe("connecting", () => {
 });
 
 describe("two-way sync", () => {
-  it("pushes Orbit changes to Google and keeps imported meetings read-only", async () => {
+  it("pushes Zing Planner changes to Google and keeps imported meetings read-only", async () => {
     const { agent } = await connected();
     const block = (await agent.post("/api/v1/events").send({ title: "Focus", startAt: inHours(30), endAt: inHours(31) }).expect(201)).body.event;
     const { externalId } = await prisma.event.findUniqueOrThrow({ where: { id: block.id } });
@@ -209,7 +209,7 @@ describe("two-way sync", () => {
     const block = (await agent.post("/api/v1/events").send({ title: "Write spec", startAt: inHours(8), endAt: inHours(9) })).body.event;
     await runSync(account.id);
 
-    // Someone renames the meeting and the user drags the Orbit block in Google.
+    // Someone renames the meeting and the user drags the Zing Planner block in Google.
     const m1 = google.events.get("m1")!;
     google.events.set("m1", { ...m1, summary: "Design review", updated: new Date(Date.now() + 5000).toISOString() });
     google.touch("m1");
@@ -223,9 +223,9 @@ describe("two-way sync", () => {
     expect((await prisma.event.findFirstOrThrow({ where: { externalId: "m1" } })).title).toBe("Design review");
     const moved = await prisma.event.findUniqueOrThrow({ where: { id: block.id } });
     expect(moved.startAt.toISOString()).toBe(movedTo);
-    expect(moved.source).toBe("orbit"); // still an Orbit block, still editable
+    expect(moved.source).toBe("orbit"); // still a Zing Planner block, still editable
 
-    // Cancelled in Google → gone from Orbit.
+    // Cancelled in Google → gone from Zing Planner.
     google.events.set("m1", { ...google.events.get("m1")!, status: "cancelled" });
     google.touch("m1");
     await runSync(account.id);
@@ -233,13 +233,14 @@ describe("two-way sync", () => {
     expect(user).toBeTruthy();
   });
 
-  it("syncs descriptions both ways, keeping Orbit's link line out of the text", async () => {
+  it("syncs descriptions both ways, keeping Zing Planner's link line out of the text", async () => {
     const { agent, account } = await connected();
     const block = (await agent.post("/api/v1/events").send({ title: "Plan", description: "Agenda:\n- budget", startAt: inHours(8), endAt: inHours(9) }).expect(201)).body.event;
     const gid = (await prisma.event.findUniqueOrThrow({ where: { id: block.id } })).externalId!;
-    expect(google.events.get(gid)?.description).toBe("Agenda:\n- budget\n\nPlanned in Orbit");
+    expect(google.events.get(gid)?.description).toBe("Agenda:\n- budget\n\nPlanned in Zing Planner");
 
-    // Edited in Google (HTML, as Google's web app writes it): Orbit gets the plain text back, minus its footer.
+    // Edited in Google (HTML, as Google's web app writes it): Zing Planner gets the plain text back, minus its footer
+    // (here the wording from before the rename, as on events synced back then).
     google.events.set(gid, { ...google.events.get(gid)!, description: "Agenda:<br>- budget<br>- hiring &amp; roles<br><br>Planned in Orbit", updated: new Date(Date.now() + 5000).toISOString() });
     google.touch(gid);
     google.add({ id: "m2", summary: "Sync", description: "Dial-in: <b>123</b>", start: { dateTime: inHours(3) }, end: { dateTime: inHours(4) } });
@@ -259,7 +260,7 @@ describe("two-way sync", () => {
     await agent.patch(`/api/v1/events/${block.id}`).send({ color: null }).expect(200);
     expect(google.events.get(gid)?.colorId).toBeNull(); // back to the calendar's default
 
-    // Recolored in Google → comes back to Orbit.
+    // Recolored in Google → comes back to Zing Planner.
     google.events.set(gid, { ...google.events.get(gid)!, colorId: "11", updated: new Date(Date.now() + 5000).toISOString() });
     google.touch(gid);
     await runSync(account.id);
@@ -307,7 +308,7 @@ describe("two-way sync", () => {
     });
   });
 
-  it("disconnects cleanly: revokes access, removes imported copies, keeps Orbit blocks", async () => {
+  it("disconnects cleanly: revokes access, removes imported copies, keeps Zing Planner blocks", async () => {
     const { agent, user } = await connected();
     google.add({ id: "m", summary: "Meeting", start: { dateTime: inHours(1) }, end: { dateTime: inHours(2) } });
     const block = (await agent.post("/api/v1/events").send({ title: "Mine", startAt: inHours(3), endAt: inHours(4) })).body.event;

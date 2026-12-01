@@ -160,10 +160,10 @@ function Panel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <aside className="animate-slide-in fixed inset-y-0 right-0 z-40 flex w-[440px] max-w-full flex-col border-l border-border bg-surface shadow-2xl" aria-label="Orbit assistant">
+    <aside className="animate-slide-in fixed inset-y-0 right-0 z-40 flex w-[440px] max-w-full flex-col border-l border-border bg-surface shadow-2xl" aria-label="Zing Planner assistant">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
         <Sparkles className="size-4 text-accent" />
-        <h2 className="text-sm font-semibold">Ask Orbit</h2>
+        <h2 className="text-sm font-semibold">Ask Zing</h2>
         <span className="ml-auto" />
         {turns.length > 0 && (
           <button
@@ -239,7 +239,7 @@ function Panel({ onClose }: { onClose: () => void }) {
               }
             }}
             placeholder="Ask about your tasks, calendar or time…"
-            aria-label="Ask Orbit"
+            aria-label="Ask Zing"
             className="max-h-32 min-h-6 flex-1 resize-none bg-transparent py-0.5 text-sm placeholder:text-muted focus:outline-none"
           />
           {busy ? (

@@ -50,7 +50,7 @@ export function FileIcon({
   return <Icon className={className} aria-hidden />;
 }
 
-/** Images show a small picture of themselves (loaded through Orbit's access check). */
+/** Images show a small picture of themselves (loaded through Zing Planner's access check). */
 function Thumb({ file, size }: { file: FileRef; size: number }) {
   const [failed, setFailed] = useState(false);
   if (!isImage(file.mime) || failed)

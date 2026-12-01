@@ -109,7 +109,7 @@ export function ColumnMenu({
       <button className={cn(row, "text-danger")} onClick={run(() => confirm(`Delete the column “${col.name}”? Everything in it is removed for everyone.`) && actions.remove())}>
         <Trash2 className="size-4" /> Delete column
       </button>
-      {AUTO_COLUMN_TYPES.includes(col.type) && <p className="px-2 pb-1 pt-0.5 text-xs text-muted">Filled in automatically by Orbit.</p>}
+      {AUTO_COLUMN_TYPES.includes(col.type) && <p className="px-2 pb-1 pt-0.5 text-xs text-muted">Filled in automatically by Zing Planner.</p>}
     </Floating>
   );
 }

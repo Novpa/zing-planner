@@ -168,7 +168,7 @@ function Admins({ companyId, admins }: { companyId: string; admins: { id: string
   const link = reset.data ? { url: reset.data.url, label: `Reset sent to ${reset.data.name}. Link:` } : sent ? { url: sent, label: "Invite emailed. Link:" } : null;
 
   return (
-    <Card title="Admins" description="They manage the company in Orbit and invite its members.">
+    <Card title="Admins" description="They manage the company in Zing Planner and invite its members.">
       {admins.map((a) => (
         <div key={a.id} className="flex items-center gap-3 px-5 py-3">
           <div className="min-w-0 flex-1">

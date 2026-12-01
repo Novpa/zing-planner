@@ -57,7 +57,7 @@ class FakeDrive {
     }
     const file = id ? this.files.get(decodeURIComponent(id)) : undefined;
     if (!file) return this.json(404, { error: { status: "NOT_FOUND" } });
-    if (method === "GET") return this.json(200, { id: file.id, trashed: file.trashed });
+    if (method === "GET") return this.json(200, { id: file.id, name: file.name, trashed: file.trashed });
     if (method === "PATCH") {
       if (upload) {
         const { meta, html } = this.multipart(String(init?.body));
@@ -173,7 +173,7 @@ describe("notes copy in Google Drive", () => {
     expect(ok.headers.location).toBe(`${env.webOrigin}/settings?google=drive`);
     const status = (await s.agent.get("/api/v1/integrations").expect(200)).body.google.drive;
     expect(status).toMatchObject({ granted: true, enabled: true });
-    expect(drive.byName("Orbit notes")).toBeTruthy(); // first copy started
+    expect(drive.byName("Zing Planner notes")).toBeTruthy(); // first copy started
   });
 
   it("copies the notes each person can see into their Drive, mirroring spaces and folders", async () => {
@@ -203,7 +203,7 @@ describe("notes copy in Google Drive", () => {
       );
     expect(doc?.mimeType).toBe("application/vnd.google-apps.document");
     expect(doc?.html).toContain("Welcome aboard");
-    expect(doc?.html).toContain(`${env.webOrigin}/notes/${onboarding.id}`); // "Open in Orbit"
+    expect(doc?.html).toContain(`${env.webOrigin}/notes/${onboarding.id}`); // "Open in Zing Planner"
     expect(drive.byName("Onboarding › Day one")).toBeTruthy(); // sub-pages named with their path
     // Private means private: only Alice gets the secret note, not even the admin.
     expect(drive.live().filter((f) => f.name === "Salaries")).toHaveLength(1);
@@ -242,13 +242,20 @@ describe("notes copy in Google Drive", () => {
     expect(drive.byName("Runbook v2")).toBeUndefined();
     expect(drive.byName("🚀 Ops")).toBeUndefined(); // its now-empty folder too
 
-    // They deleted the whole "Orbit notes" folder in Drive: it's rebuilt.
+    // They deleted the whole "Zing Planner notes" folder in Drive: it's rebuilt.
     await prisma.space.update({ where: { id: space.id }, data: { isPrivate: false } });
     await syncAccount(alice.account.id);
     const root = (await prisma.calendarAccount.findUniqueOrThrow({ where: { id: alice.account.id } })).driveRootId!;
     drive.files.get(root)!.trashed = true;
     await syncAccount(alice.account.id);
-    expect(drive.live().filter((f) => f.name === "Orbit notes")).toHaveLength(1);
+    expect(drive.live().filter((f) => f.name === "Zing Planner notes")).toHaveLength(1);
     expect(drive.byName("Runbook v2")).toBeTruthy();
+
+    // A folder made before the app was renamed keeps its contents and gets the new name.
+    const current = (await prisma.calendarAccount.findUniqueOrThrow({ where: { id: alice.account.id } })).driveRootId!;
+    drive.files.get(current)!.name = "Orbit notes";
+    await syncAccount(alice.account.id);
+    expect(drive.byName("Zing Planner notes")?.id).toBe(current);
+    expect(drive.byName("Orbit notes")).toBeUndefined();
   });
 });

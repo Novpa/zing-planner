@@ -10,7 +10,7 @@ import { startBackgroundJobs } from "./jobs";
 const server = createServer(createApp());
 initRealtime(server);
 server.listen(env.port, () => {
-  console.log(`Orbit API listening on http://localhost:${env.port}`);
+  console.log(`Zing Planner API listening on http://localhost:${env.port}`);
 });
 
 const stopJobs = env.runWorkers ? await startBackgroundJobs() : async () => {};

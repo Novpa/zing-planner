@@ -3,7 +3,9 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Keyboard, LogOut, Menu, Orbit, Plus, Search, Settings, Sparkles } from "lucide-react";
+import { Keyboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sparkles } from "lucide-react";
+import { APP_NAME, ASSISTANT_NAME } from "@orbit/shared";
+import { AppLogo } from "./brand";
 import { useLogout, useMe, useUpdateMe } from "@/lib/auth";
 import { useChannels } from "@/lib/chat";
 import { useCompany, useFeature } from "@/lib/company";
@@ -23,7 +25,7 @@ import { SpaceTree } from "./spaces/space-tree";
 import { useKeepPushRegistered } from "@/lib/push";
 import { useServiceWorker } from "@/lib/pwa";
 import { InstallBanner } from "./install-banner";
-import { clampSidebar, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useSidebarWidth } from "@/lib/sidebar-width";
+import { clampSidebar, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useSidebarCollapsed, useSidebarWidth } from "@/lib/sidebar-width";
 import { AssistantProvider, useAssistant } from "./assistant/assistant-panel";
 import { CommandPaletteProvider, useCommandPalette } from "./command-palette";
 import { ShortcutsProvider, useModKey, useShortcuts } from "./shortcuts";
@@ -59,9 +61,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
 /**
  * Everything in the sidebar. Rendered in the desktop sidebar and inside the mobile menu,
- * so the two can never drift apart. `mobile` makes touch targets bigger and hides keyboard hints.
+ * so the two can never drift apart. `mobile` makes touch targets bigger and hides keyboard hints;
+ * `collapsed` shows icons only (names stay as tooltips and for screen readers).
  */
-function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () => void }) {
+function NavContent({ mobile, collapsed, onNavigate }: { mobile?: boolean; collapsed?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { data: me } = useMe();
   const logout = useLogout();
@@ -73,7 +76,14 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
   const chatUnread = channels?.reduce((n, c) => n + c.unreadCount, 0) ?? 0;
   const mod = useModKey();
   const timeOn = useFeature("time");
-  const row = cn("flex items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors", mobile ? "min-h-11" : "py-1.5");
+  const row = cn(
+    "flex items-center gap-2.5 rounded-lg text-sm transition-colors",
+    collapsed ? "mx-auto size-10 justify-center" : "px-2.5",
+    mobile ? "min-h-11" : !collapsed && "py-1.5",
+  );
+  /** A row's words: hidden when collapsed (still read out, and shown as the tooltip). */
+  const text = (label: React.ReactNode) => <span className={collapsed ? "sr-only" : undefined}>{label}</span>;
+  const keys = !mobile && !collapsed;
   const act = (fn: () => void) => () => {
     onNavigate?.();
     fn();
@@ -84,25 +94,35 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
       <div className="space-y-1.5">
         <button
           onClick={act(openQuickAdd)}
-          className={cn(row, "w-full border border-border text-muted hover:border-accent hover:text-foreground", !mobile && "h-9")}
+          title={collapsed ? "New task (N)" : undefined}
+          className={cn(row, !collapsed && "w-full", "border border-border text-muted hover:border-accent hover:text-foreground", !mobile && !collapsed && "h-9")}
         >
-          <Plus className="size-4" /> New task
-          {!mobile && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">N</kbd>}
+          <Plus className="size-4" /> {text("New task")}
+          {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">N</kbd>}
         </button>
         {!mobile && (
-          <button onClick={openPalette} className={cn(row, "h-9 w-full text-muted hover:bg-foreground/5 hover:text-foreground")}>
-            <Search className="size-4" /> Search
-            <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">{mod}K</kbd>
+          <button
+            onClick={openPalette}
+            title={collapsed ? `Search (${mod}K)` : undefined}
+            className={cn(row, !collapsed && "h-9 w-full", "text-muted hover:bg-foreground/5 hover:text-foreground")}
+          >
+            <Search className="size-4" /> {text("Search")}
+            {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">{mod}K</kbd>}
           </button>
         )}
         {assistant.enabled && (
-          <button onClick={act(assistant.toggle)} className={cn(row, "w-full text-muted hover:bg-accent/10 hover:text-accent", !mobile && "h-9")}>
-            <Sparkles className="size-4" /> Ask Orbit
-            {!mobile && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">{mod}J</kbd>}
+          <button
+            onClick={act(assistant.toggle)}
+            title={collapsed ? `Ask ${ASSISTANT_NAME} (${mod}J)` : undefined}
+            className={cn(row, !collapsed && "w-full", "text-muted hover:bg-accent/10 hover:text-accent", !mobile && !collapsed && "h-9")}
+          >
+            <Sparkles className="size-4" /> {text(`Ask ${ASSISTANT_NAME}`)}
+            {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">{mod}J</kbd>}
           </button>
         )}
       </div>
-      {timeOn && (
+      {/* Collapsed, a running timer shows as the floating pill instead (see Shell). */}
+      {timeOn && !collapsed && (
         <div className="my-3">
           <Suspense>
             <TimerWidget />
@@ -110,10 +130,10 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
         </div>
       )}
 
-      <nav aria-label="Main" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+      <nav aria-label="Main" className={cn("-mx-1 min-h-0 flex-1 overflow-y-auto px-1", collapsed && "mt-3")}>
         <ul className="space-y-0.5">
           {navFor(me)
-            .filter((n) => n.inMenu && n.href !== "/spaces") // Spaces is the tree below
+            .filter((n) => n.inMenu && (collapsed || n.href !== "/spaces")) // Spaces is the tree below (a plain link when collapsed)
             .map(({ href, label, icon: Icon }) => {
               const active = isActive(href, pathname);
               return (
@@ -122,10 +142,16 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
                     href={href}
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
-                    className={cn(row, active ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-foreground/5 hover:text-foreground")}
+                    title={collapsed ? label : undefined}
+                    className={cn(row, "relative", active ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-foreground/5 hover:text-foreground")}
                   >
-                    <Icon className="size-4" aria-hidden /> {label}
-                    {href === "/chat" && chatUnread > 0 && (
+                    <Icon className="size-4" aria-hidden /> {text(label)}
+                    {href === "/chat" && chatUnread > 0 && collapsed && (
+                      <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent">
+                        <span className="sr-only">, {chatUnread} unread</span>
+                      </span>
+                    )}
+                    {href === "/chat" && chatUnread > 0 && !collapsed && (
                       <span className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-5 text-accent-foreground">
                         <span className="sr-only">, </span>
                         {chatUnread > 99 ? "99+" : chatUnread}
@@ -137,15 +163,26 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
               );
             })}
         </ul>
-        <SpaceTree mobile={mobile} onNavigate={onNavigate} />
+        {!collapsed && <SpaceTree mobile={mobile} onNavigate={onNavigate} />}
       </nav>
 
       {!mobile && (
-        <button onClick={openHelp} className={cn(row, "mb-2 w-full text-xs text-muted hover:text-foreground")}>
-          <Keyboard className="size-3.5" /> Keyboard shortcuts <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">?</kbd>
+        <button onClick={openHelp} title={collapsed ? "Keyboard shortcuts (?)" : undefined} className={cn(row, !collapsed && "w-full", "mb-2 text-xs text-muted hover:text-foreground")}>
+          <Keyboard className="size-3.5" /> {text("Keyboard shortcuts")}
+          {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">?</kbd>}
         </button>
       )}
-      {me && (
+      {me && collapsed && (
+        <div className="flex flex-col items-center gap-1 border-t border-border pt-3">
+          <Link href="/settings" title={`${me.name} · Settings`} aria-label="Settings" aria-current={isActive("/settings", pathname) ? "page" : undefined} className="rounded-full">
+            <Avatar name={me.name} color={me.avatarColor} />
+          </Link>
+          <button onClick={() => logout.mutate()} title="Sign out" className="rounded-md p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" aria-label="Sign out">
+            <LogOut className="size-4" />
+          </button>
+        </div>
+      )}
+      {me && !collapsed && (
         <div className="flex items-center gap-2 border-t border-border px-1 pt-3">
           <Avatar name={me.name} color={me.avatarColor} />
           <div className="min-w-0 flex-1">
@@ -170,18 +207,18 @@ function NavContent({ mobile, onNavigate }: { mobile?: boolean; onNavigate?: () 
   );
 }
 
-/** The company's logo and name at the top of the sidebar (Orbit's own mark until it has a logo). */
-function CompanyMark() {
+/** The company's logo and name at the top of the sidebar (Zing Planner's own mark until it has a logo). */
+function CompanyMark({ iconOnly }: { iconOnly?: boolean }) {
   const company = useCompany();
   return (
-    <span className="flex min-w-0 items-center gap-2">
+    <span className="flex min-w-0 items-center gap-2" title={iconOnly ? (company?.name ?? APP_NAME) : undefined}>
       {company?.logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- served by the API behind sign-in
         <img src={company.logoUrl} alt="" className="size-6 shrink-0 rounded object-contain" />
       ) : (
-        <Orbit className="size-5 shrink-0 text-accent" aria-hidden />
+        <AppLogo className="size-5 shrink-0 text-accent" />
       )}
-      <span className="truncate">{company?.name ?? "Orbit"}</span>
+      <span className={iconOnly ? "sr-only" : "truncate"}>{company?.name ?? APP_NAME}</span>
     </span>
   );
 }
@@ -211,9 +248,9 @@ function MobileBar() {
           <Menu className="size-5" />
           {chatUnread > 0 && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full border-2 border-surface bg-accent" aria-hidden />}
         </button>
-        <Link href="/" className="flex min-w-0 items-center gap-2 px-1 font-semibold" aria-label="Orbit, go to Today">
-          <Orbit className="size-5 shrink-0 text-accent" aria-hidden />
-          <span className="truncate">{current?.label ?? (pathname.startsWith("/lists/") ? "List" : "Orbit")}</span>
+        <Link href="/" className="flex min-w-0 items-center gap-2 px-1 font-semibold" aria-label={`${APP_NAME}, go to Today`}>
+          <AppLogo className="size-5 shrink-0 text-accent" />
+          <span className="truncate">{current?.label ?? (pathname.startsWith("/lists/") ? "List" : APP_NAME)}</span>
         </Link>
         <span className="ml-auto" />
         <button onClick={openPalette} className="rounded-lg p-2.5 text-muted hover:bg-foreground/5 hover:text-foreground" aria-label="Search and commands">
@@ -324,6 +361,31 @@ function Shell({ children }: { children: React.ReactNode }) {
   useShortcutLinks();
   const aside = useRef<HTMLElement>(null);
   const [width, setWidth] = useSidebarWidth();
+  const [collapsed, setCollapsed] = useSidebarCollapsed();
+  const mod = useModKey();
+
+  // ⌘\ / Ctrl+\ collapses or expands the sidebar from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        e.preventDefault();
+        setCollapsed(!collapsed);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [collapsed, setCollapsed]);
+  const toggle = (
+    <button
+      onClick={() => setCollapsed(!collapsed)}
+      className="rounded-md p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground"
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      aria-expanded={!collapsed}
+      title={`${collapsed ? "Expand" : "Collapse"} sidebar (${mod}\\)`}
+    >
+      {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+    </button>
+  );
 
   return (
     <div className="min-h-dvh md:flex">
@@ -334,19 +396,30 @@ function Shell({ children }: { children: React.ReactNode }) {
       <InstallBanner />
       <aside
         ref={aside}
-        style={{ width }}
-        className="sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface px-3 py-4 md:flex"
+        style={{ width: collapsed ? SIDEBAR_COLLAPSED : width }}
+        className={cn("sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface py-4 md:flex", collapsed ? "px-2" : "px-3")}
       >
-        <SidebarResizer aside={aside} width={width} onResize={setWidth} />
-        <div className="mb-5 flex items-center gap-2 px-2 font-semibold">
-          <CompanyMark />
-          <span className="ml-auto">
+        {!collapsed && <SidebarResizer aside={aside} width={width} onResize={setWidth} />}
+        {collapsed ? (
+          <div className="mb-3 flex flex-col items-center gap-2 font-semibold">
+            <CompanyMark iconOnly />
+            {toggle}
             <Suspense>
               <NotificationBell />
             </Suspense>
-          </span>
-        </div>
-        <NavContent />
+          </div>
+        ) : (
+          <div className="mb-5 flex items-center gap-1 px-2 font-semibold">
+            <CompanyMark />
+            <span className="ml-auto flex items-center">
+              <Suspense>
+                <NotificationBell />
+              </Suspense>
+              {toggle}
+            </span>
+          </div>
+        )}
+        <NavContent collapsed={collapsed} />
       </aside>
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 outline-none md:px-8">
         <Suspense>{children}</Suspense>
@@ -355,7 +428,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <TaskDrawer />
       </Suspense>
       {me && <RealtimeProvider userId={me.id} />}
-      {me?.company.features.includes("time") && <TimerPill />}
+      {me?.company.features.includes("time") && <TimerPill onDesktop={collapsed} />}
       <Suspense>
         <NotificationToasts />
         <UndoBar />

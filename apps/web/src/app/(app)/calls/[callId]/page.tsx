@@ -153,7 +153,7 @@ function LiveCall({ call }: { call: CallDTO }) {
             <p>Everyone in the call will see a red “recording” bar. Let them know before you start.</p>
             <ol className="list-decimal space-y-1.5 pl-5 text-muted">
               <li>
-                In the window that opens, pick <strong className="text-foreground">this tab</strong> (Orbit).
+                In the window that opens, pick <strong className="text-foreground">this tab</strong> (Zing Planner).
               </li>
               <li>
                 Keep <strong className="text-foreground">“Also share tab audio”</strong> switched on, or the others won&apos;t be heard.

@@ -10,7 +10,7 @@ import { findVisibleTable } from "./tables.service";
 
 /**
  * Files in table cells. The browser uploads straight to storage (R2) with a short-lived link, then asks
- * Orbit to confirm it arrived; only confirmed files can go in a cell. Opening a file checks the table's
+ * Zing Planner to confirm it arrived; only confirmed files can go in a cell. Opening a file checks the table's
  * access every time and redirects to a link that expires in minutes. A file taken out of every cell is
  * kept for REMOVED_FILES_KEPT_DAYS (so Undo can bring it back), then deleted by `sweepRemovedFiles`.
  */

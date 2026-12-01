@@ -30,9 +30,16 @@ function required(name: string): string {
   return value;
 }
 
+const webOrigin = url(process.env.WEB_ORIGIN) ?? "http://localhost:3100";
+
 export const env = {
   port: Number(process.env.PORT ?? 4100),
-  webOrigin: url(process.env.WEB_ORIGIN) ?? "http://localhost:3100",
+  /** The web app's main address: every link Zing Planner sends (emails, invites, Google) uses it. */
+  webOrigin,
+  /** Every address the web app may be opened from (the main one, plus e.g. an old domain while people move). */
+  webOrigins: [webOrigin, ...(process.env.EXTRA_WEB_ORIGINS ?? "").split(",").map((o) => url(o))].filter(
+    (o, i, all): o is string => !!o && all.indexOf(o) === i,
+  ),
   jwtAccessSecret: required("JWT_ACCESS_SECRET"),
   jwtRefreshSecret: required("JWT_REFRESH_SECRET"),
   isProd: process.env.NODE_ENV === "production",
@@ -41,7 +48,7 @@ export const env = {
   redisUrl: process.env.REDIS_URL,
   /** Without SMTP, emails are printed to the console. */
   smtpUrl: process.env.SMTP_URL,
-  mailFrom: process.env.MAIL_FROM ?? "Orbit <no-reply@orbit.local>",
+  mailFrom: process.env.MAIL_FROM ?? "Zing Planner <no-reply@zingplanner.local>",
   /** AI assistant (OpenAI); the feature is hidden when no key is set. */
   openaiApiKey: process.env.OPENAI_API_KEY || undefined,
   /** Tried in order; a model that fails or stalls is skipped for a while. */
@@ -59,7 +66,7 @@ export const env = {
   /** Google Calendar sync; the integration is hidden until both are set. */
   googleClientId: process.env.GOOGLE_CLIENT_ID || undefined,
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || undefined,
-  /** Public HTTPS origin Google can reach for push notifications; without it Orbit polls. */
+  /** Public HTTPS origin Google can reach for push notifications; without it Zing Planner polls. */
   googleWebhookBaseUrl: url(process.env.GOOGLE_WEBHOOK_BASE_URL),
   /** Web Push (system notifications on phones and laptops); hidden until both keys are set. */
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY?.trim() || undefined,

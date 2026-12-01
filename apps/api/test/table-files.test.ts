@@ -179,7 +179,7 @@ describe("files in table cells", () => {
     await sweep(10);
     expect(await detached()).toEqual({ "back.pdf": false, "drop.pdf": false, "keep.pdf": false });
 
-    // Removed again; 29 days later still there, past 30 days deleted from storage and Orbit.
+    // Removed again; 29 days later still there, past 30 days deleted from storage and Zing Planner.
     await prisma.dataChange.updateMany({ data: { updatedAt: new Date(Date.now() - 10 * 60_000) } });
     await cell([keep, back]);
     await sweep(0);

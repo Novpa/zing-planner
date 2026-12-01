@@ -4,7 +4,7 @@ import { env } from "./env";
 
 /**
  * Private file storage in Cloudflare R2 (S3-compatible). Nothing is public: the browser uploads and
- * downloads through short-lived signed links, handed out only after Orbit has checked access.
+ * downloads through short-lived signed links, handed out only after Zing Planner has checked access.
  */
 
 const UPLOAD_LINK_SECONDS = 15 * 60;

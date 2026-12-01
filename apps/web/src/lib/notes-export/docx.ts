@@ -204,7 +204,7 @@ export async function toDocx(title: string, outline: ExportNode[]): Promise<Blob
   const body = (await Promise.all(outline.map(toParagraphs))).flat();
   const doc = new Document({
     title,
-    creator: "Orbit",
+    creator: "Zing Planner",
     styles: { default: { document: { run: { font: "Calibri", size: 22 } } } },
     numbering: {
       config: [

@@ -6,6 +6,8 @@ export default defineConfig({
       DATABASE_URL: "postgresql://orbit:orbit@localhost:5440/orbit_test",
       JWT_ACCESS_SECRET: "test-access",
       JWT_REFRESH_SECRET: "test-refresh",
+      // The web app is also reachable at an old address (e.g. while moving to a new domain).
+      EXTRA_WEB_ORIGINS: "https://old-orbit.vercel.app/",
       GOOGLE_CLIENT_ID: "test-client-id",
       GOOGLE_CLIENT_SECRET: "test-client-secret",
       RECORDINGS_DIR: "storage/test-recordings",

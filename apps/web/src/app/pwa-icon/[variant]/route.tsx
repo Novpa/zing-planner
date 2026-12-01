@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-/** App icons from the Orbit logo: /pwa-icon/192, /pwa-icon/512, /pwa-icon/maskable (safe-zone padding),
+/** App icons from the Zing Planner logo (a bolt): /pwa-icon/192, /pwa-icon/512, /pwa-icon/maskable (safe-zone padding),
  *  and /pwa-icon/badge (white on transparent, for Android's status bar). */
 const VARIANTS = {
   "192": { size: 192, logo: 132, tile: true, color: "#818cf8" },
@@ -16,11 +16,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ variant
     (
       <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: v.tile ? "#18181b" : "transparent" }}>
         <svg width={v.logo} height={v.logo} viewBox="0 0 24 24" fill="none" stroke={v.color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="3" />
-          <circle cx="19" cy="5" r="2" />
-          <circle cx="5" cy="19" r="2" />
-          <path d="M10.4 21.9a10 10 0 0 0 9.941-15.416" />
-          <path d="M13.5 2.1a10 10 0 0 0-9.841 15.416" />
+          <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
         </svg>
       </div>
     ),

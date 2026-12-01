@@ -10,7 +10,7 @@ import { api } from "./api";
  * - unsupported: no Web Push here
  * - ios-install: iPhone/iPad Safari, which only allows it for apps added to the Home Screen
  * - blocked: the person (or the browser) denied permission; fixed in browser settings
- * - off / on: whether this device is registered for Orbit's pushes
+ * - off / on: whether this device is registered for Zing Planner's pushes
  */
 export type DevicePushState = "loading" | "unsupported" | "ios-install" | "blocked" | "off" | "on";
 
@@ -67,7 +67,7 @@ export function useDevicePush() {
     mutationFn: async () => {
       if (!status?.publicKey) throw new Error("Notifications aren't set up on the server yet");
       const permission = await Notification.requestPermission();
-      if (permission !== "granted") throw new Error(permission === "denied" ? "Notifications are blocked for Orbit in this browser" : "Permission wasn't granted");
+      if (permission !== "granted") throw new Error(permission === "denied" ? "Notifications are blocked for Zing Planner in this browser" : "Permission wasn't granted");
       await register(status.publicKey);
     },
     onSettled: async () => {

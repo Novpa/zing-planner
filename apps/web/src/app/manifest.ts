@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 
-/** Makes Orbit installable (Add to Home Screen / Install app), which iPhones also require before they allow notifications. */
+/** Makes Zing Planner installable (Add to Home Screen / Install app), which iPhones also require before they allow notifications. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Orbit",
-    short_name: "Orbit",
+    name: "Zing Planner",
+    short_name: "Zing Planner",
     description: "Your team's workspace: tasks, calendar, notes, tables, chat and calls in one place.",
     start_url: "/",
     scope: "/",

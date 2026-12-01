@@ -4,7 +4,7 @@ import type { Priority, TaskStatus } from "./tasks";
 const MAX_RANGE_DAYS = 100;
 
 /**
- * Block colors = Google Calendar's event colors, so a color picked in Orbit shows the same in Google
+ * Block colors = Google Calendar's event colors, so a color picked in Zing Planner shows the same in Google
  * (and back). `googleId` is Google's colorId.
  */
 export const EVENT_COLORS = [
@@ -38,7 +38,7 @@ const eventFields = z.object({
 const endAfterStart = (e: { startAt?: Date; endAt?: Date }) => !e.startAt || !e.endAt || e.endAt > e.startAt;
 const endAfterStartIssue = { message: "End must be after start", path: ["endAt"] };
 
-/** Add the block to a list: Orbit creates a task there (title, length as estimate, assigned to you) and links it. */
+/** Add the block to a list: Zing Planner creates a task there (title, length as estimate, assigned to you) and links it. */
 const listId = z.string().min(1).nullish();
 
 /** A title is optional when scheduling a task: it defaults to the task's title. */
@@ -77,7 +77,7 @@ export interface EventDTO {
   /** Chosen block color (one of EVENT_COLORS), or null for automatic. */
   color: string | null;
   ownerId: string;
-  /** "orbit" for blocks made here; "google" for meetings imported from Google Calendar (read-only in Orbit). */
+  /** "orbit" for blocks made here; "google" for meetings imported from Google Calendar (read-only in Zing Planner). */
   source: string;
   /** Open the event in the external calendar. */
   externalUrl: string | null;

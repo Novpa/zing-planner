@@ -24,7 +24,7 @@ export async function getCompany(id: string): Promise<Company | null> {
 
 export const forgetCompany = (id: string) => cache.delete(id);
 
-export const paused = () => new HttpError(403, "Your company's access to Orbit is paused. Contact the person who set it up.", "company_suspended");
+export const paused = () => new HttpError(403, "Your company's access to Zing Planner is paused. Contact the person who set it up.", "company_suspended");
 
 /** The company of a signed-in request: must exist and be active. */
 export async function activeCompany(id: string): Promise<Company> {
@@ -56,7 +56,7 @@ export async function logoFile(companyId: string, file: string) {
 export async function assertSeatAvailable(company: Pick<Company, "id" | "maxSeats">) {
   if (company.maxSeats === null) return;
   const used = await asSystem(() => prisma.user.count({ where: { companyId: company.id, active: true } }));
-  if (used >= company.maxSeats) throw new HttpError(409, `Your company has used all ${company.maxSeats} seats. Ask the person who set up Orbit for more.`, "seat_limit");
+  if (used >= company.maxSeats) throw new HttpError(409, `Your company has used all ${company.maxSeats} seats. Ask the person who set up Zing Planner for more.`, "seat_limit");
 }
 
 export async function isSuperAdmin(userId: string) {

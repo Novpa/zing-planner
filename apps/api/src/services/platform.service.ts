@@ -130,7 +130,7 @@ export async function removeLogo(id: string) {
 export async function inviteAdmin(actorId: string, id: string, input: InviteCompanyAdminInput) {
   await findCompany(id);
   const actor = await asSystem(() => prisma.user.findUnique({ where: { id: actorId }, select: { name: true } }));
-  const { user, inviteUrl } = await inviteToCompany(id, actor?.name ?? "Orbit", { ...input, role: "ADMIN" });
+  const { user, inviteUrl } = await inviteToCompany(id, actor?.name ?? "Zing Planner", { ...input, role: "ADMIN" });
   return { admin: { id: user.id, name: user.name, email: user.email, pending: true, active: true } satisfies PlatformAdminDTO, inviteUrl };
 }
 
@@ -144,7 +144,7 @@ export async function resendAdminInvite(actorId: string, id: string, userId: str
   await asSystem(() => prisma.user.update({ where: { id: admin.id }, data: { inviteToken: sha256(token), inviteExpiry: new Date(Date.now() + INVITE_TTL_MS), active: true } }));
   const actor = await asSystem(() => prisma.user.findUnique({ where: { id: actorId }, select: { name: true } }));
   const inviteUrl = `${env.webOrigin}/invite/${token}`;
-  await sendEmail(admin.email, inviteEmail({ name: admin.name, inviteUrl, invitedBy: actor?.name ?? "Orbit", company: company.name }));
+  await sendEmail(admin.email, inviteEmail({ name: admin.name, inviteUrl, invitedBy: actor?.name ?? "Zing Planner", company: company.name }));
   return { inviteUrl };
 }
 
@@ -154,7 +154,7 @@ export async function resendAdminInvite(actorId: string, id: string, userId: str
  */
 export async function sendPasswordReset(actorId: string, email: string) {
   const user = await asSystem(() => prisma.user.findUnique({ where: { email: email.toLowerCase() } }));
-  if (!user) throw new HttpError(404, "No Orbit account uses this email", "not_found");
+  if (!user) throw new HttpError(404, "No Zing Planner account uses this email", "not_found");
   if (!user.active) throw new HttpError(409, "This account is deactivated. Their company admin can reactivate it first.", "inactive");
   const company = await findCompany(user.companyId);
   if (company.status !== "ACTIVE") throw new HttpError(409, `${company.name} is paused: resume it first`, "company_suspended");
@@ -164,10 +164,10 @@ export async function sendPasswordReset(actorId: string, email: string) {
   // Never set up yet: this is just a fresh invite.
   if (!user.passwordHash) {
     const inviteUrl = `${env.webOrigin}/invite/${token}`;
-    await sendEmail(user.email, inviteEmail({ name: user.name, inviteUrl, invitedBy: actor?.name ?? "Orbit", company: company.name }));
+    await sendEmail(user.email, inviteEmail({ name: user.name, inviteUrl, invitedBy: actor?.name ?? "Zing Planner", company: company.name }));
     return { url: inviteUrl, name: user.name, company: company.name };
   }
   const resetUrl = `${env.webOrigin}/invite/${token}?reset=1`;
-  await sendEmail(user.email, passwordResetEmail({ name: user.name, resetUrl, sentBy: actor?.name ?? "Orbit" }));
+  await sendEmail(user.email, passwordResetEmail({ name: user.name, resetUrl, sentBy: actor?.name ?? "Zing Planner" }));
   return { url: resetUrl, name: user.name, company: company.name };
 }

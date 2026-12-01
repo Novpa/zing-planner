@@ -15,7 +15,7 @@ function layout({ heading, body, cta }: { heading: string; body: string; cta?: {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
     <table role="presentation" width="100%" style="max-width:520px;background:#fff;border-radius:12px;border:1px solid #e4e4e7">
       <tr><td style="padding:28px">
-        <p style="margin:0 0 20px;font-weight:600;color:#6366f1">◎ Orbit</p>
+        <p style="margin:0 0 20px;font-weight:600;color:#6366f1">⚡ Zing Planner</p>
         <h1 style="margin:0 0 12px;font-size:20px">${escape(heading)}</h1>
         <div style="font-size:14px;line-height:1.6;color:#3f3f46">${body}</div>
         ${
@@ -25,18 +25,18 @@ function layout({ heading, body, cta }: { heading: string; body: string; cta?: {
         }
       </td></tr>
     </table>
-    <p style="font-size:12px;color:#a1a1aa;margin-top:16px">You can change email preferences in Orbit → Settings.</p>
+    <p style="font-size:12px;color:#a1a1aa;margin-top:16px">You can change email preferences in Zing Planner → Settings.</p>
   </td></tr></table>
 </body></html>`;
 }
 
 export function inviteEmail({ name, inviteUrl, invitedBy, company }: { name: string; inviteUrl: string; invitedBy: string; company: string }): EmailContent {
   return {
-    subject: `${invitedBy} invited you to ${company} on Orbit`,
-    text: `Hi ${name},\n\n${invitedBy} invited you to join ${company} on Orbit. Set your password here (link valid for 7 days):\n${inviteUrl}\n`,
+    subject: `${invitedBy} invited you to ${company} on Zing Planner`,
+    text: `Hi ${name},\n\n${invitedBy} invited you to join ${company} on Zing Planner. Set your password here (link valid for 7 days):\n${inviteUrl}\n`,
     html: layout({
       heading: `You're invited, ${name}`,
-      body: `<p>${escape(invitedBy)} invited you to join <b>${escape(company)}</b> on Orbit, your team's home for tasks, calendar and time tracking.</p><p>The link is valid for 7 days.</p>`,
+      body: `<p>${escape(invitedBy)} invited you to join <b>${escape(company)}</b> on Zing Planner, your team's home for tasks, calendar and time tracking.</p><p>The link is valid for 7 days.</p>`,
       cta: { label: "Set up my account", url: inviteUrl },
     }),
   };
@@ -44,11 +44,11 @@ export function inviteEmail({ name, inviteUrl, invitedBy, company }: { name: str
 
 export function passwordResetEmail({ name, resetUrl, sentBy }: { name: string; resetUrl: string; sentBy: string }): EmailContent {
   return {
-    subject: "Set a new Orbit password",
-    text: `Hi ${name},\n\n${sentBy} sent you a link to choose a new Orbit password (valid for 7 days):\n${resetUrl}\n\nYour current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.\n`,
+    subject: "Set a new Zing Planner password",
+    text: `Hi ${name},\n\n${sentBy} sent you a link to choose a new Zing Planner password (valid for 7 days):\n${resetUrl}\n\nYour current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.\n`,
     html: layout({
       heading: "Choose a new password",
-      body: `<p>Hi ${escape(name)}, ${escape(sentBy)} sent you a link to choose a new Orbit password. It's valid for 7 days.</p><p>Your current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.</p>`,
+      body: `<p>Hi ${escape(name)}, ${escape(sentBy)} sent you a link to choose a new Zing Planner password. It's valid for 7 days.</p><p>Your current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.</p>`,
       cta: { label: "Set a new password", url: resetUrl },
     }),
   };
@@ -57,8 +57,8 @@ export function passwordResetEmail({ name, resetUrl, sentBy }: { name: string; r
 export function reminderEmail({ title, whenText, path }: { title: string; whenText: string; path: string }): EmailContent {
   return {
     subject: `${title} ${whenText}`,
-    text: `${title} ${whenText}.\n\nOpen in Orbit: ${env.webOrigin}${path}\n`,
-    html: layout({ heading: title, body: `<p>${escape(whenText[0].toUpperCase() + whenText.slice(1))}.</p>`, cta: { label: "Open in Orbit", url: `${env.webOrigin}${path}` } }),
+    text: `${title} ${whenText}.\n\nOpen in Zing Planner: ${env.webOrigin}${path}\n`,
+    html: layout({ heading: title, body: `<p>${escape(whenText[0].toUpperCase() + whenText.slice(1))}.</p>`, cta: { label: "Open in Zing Planner", url: `${env.webOrigin}${path}` } }),
   };
 }
 

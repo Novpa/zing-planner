@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 
-/** A button with a small panel under it; closes on outside click and Escape (like every Orbit pop-up). */
+/** A button with a small panel under it; closes on outside click and Escape (like every Zing Planner pop-up). */
 export function Popover({
   trigger,
   children,

@@ -1,7 +1,7 @@
-/* Orbit service worker: shows push notifications (reminders, mentions, calls) even when no Orbit tab is open,
+/* Zing Planner service worker: shows push notifications (reminders, mentions, calls) even when no Zing Planner tab is open,
    and handles their buttons. Plain JS: it runs outside the app bundle. */
 
-/* ---------- Offline: when a page can't load (no connection), show Orbit's offline page instead of the browser's error.
+/* ---------- Offline: when a page can't load (no connection), show Zing Planner's offline page instead of the browser's error.
    Only page loads are handled; everything else (API, scripts, sockets) goes to the network untouched. */
 const OFFLINE_URL = "/offline.html";
 const CACHE = "orbit-offline-v1";
@@ -48,7 +48,7 @@ self.addEventListener("push", (event) => {
   try {
     msg = event.data.json();
   } catch {
-    msg = { title: "Orbit", body: event.data ? event.data.text() : "", url: "/", tag: "orbit" };
+    msg = { title: "Zing Planner", body: event.data ? event.data.text() : "", url: "/", tag: "orbit" };
   }
   const actions = msg.reminder
     ? [{ action: "snooze", title: "Snooze 10 min" }, ...(msg.reminder.taskId ? [{ action: "done", title: "Mark done" }] : [])]
@@ -69,7 +69,7 @@ self.addEventListener("push", (event) => {
   );
 });
 
-/** Calls the Orbit API with the session cookie; refreshes an expired session once. */
+/** Calls the Zing Planner API with the session cookie; refreshes an expired session once. */
 async function api(path, init) {
   const doFetch = () =>
     fetch(`/api/v1${path}`, { credentials: "include", headers: { "Content-Type": "application/json" }, ...init });

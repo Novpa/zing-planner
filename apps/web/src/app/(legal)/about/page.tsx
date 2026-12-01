@@ -1,21 +1,21 @@
 import Link from "next/link";
 
 export const metadata = {
-  title: "Orbit · Work planning for the gaynav team",
-  description: "Orbit is gaynav's internal app for planning tasks, scheduling work on a calendar, tracking time and talking as a team.",
+  title: "Zing Planner · Work planning for the gaynav team",
+  description: "Zing Planner is gaynav's internal app for planning tasks, scheduling work on a calendar, tracking time and talking as a team.",
 };
 
-/** Public home page for Google's consent screen: says what Orbit is without needing a login. */
+/** Public home page for Google's consent screen: says what Zing Planner is without needing a login. */
 export default function AboutPage() {
   return (
     <>
-      <h1>Orbit: work planning for the gaynav team</h1>
+      <h1>Zing Planner: work planning for the gaynav team</h1>
       <p>
-        Orbit is gaynav&apos;s internal app where our team plans its work. Everyone keeps their tasks, calendar, time tracking and team
+        Zing Planner is gaynav&apos;s internal app where our team plans its work. Everyone keeps their tasks, calendar, time tracking and team
         chat in one place, so it&apos;s easy to see what&apos;s planned today and how the week is going.
       </p>
 
-      <h2>What Orbit does</h2>
+      <h2>What Zing Planner does</h2>
       <ul>
         <li>
           <strong className="text-foreground">Tasks and lists:</strong> organise work in spaces, folders and lists, with due dates,
@@ -38,11 +38,11 @@ export default function AboutPage() {
         </li>
       </ul>
 
-      <h2>Why Orbit asks for Google Calendar access</h2>
+      <h2>Why Zing Planner asks for Google Calendar access</h2>
       <p>
-        Connecting Google Calendar is optional. When a team member connects their Google account, Orbit shows their Google Calendar
-        events inside Orbit and copies the time blocks they plan in Orbit back to their Google Calendar, so both calendars stay the same.
-        Orbit only uses calendar events for this sync. It does not read email, contacts or other Google data, and it never sells or shares
+        Connecting Google Calendar is optional. When a team member connects their Google account, Zing Planner shows their Google Calendar
+        events inside Zing Planner and copies the time blocks they plan in Zing Planner back to their Google Calendar, so both calendars stay the same.
+        Zing Planner only uses calendar events for this sync. It does not read email, contacts or other Google data, and it never sells or shares
         the data. See the{" "}
         <Link className="text-accent hover:underline" href="/privacy">
           privacy policy
@@ -52,7 +52,7 @@ export default function AboutPage() {
 
       <h2>Who can use it</h2>
       <p>
-        Orbit is for gaynav employees only. Accounts are created by an administrator; there is no public sign-up. Team members can{" "}
+        Zing Planner is for gaynav employees only. Accounts are created by an administrator; there is no public sign-up. Team members can{" "}
         <Link className="text-accent hover:underline" href="/login">
           sign in here
         </Link>

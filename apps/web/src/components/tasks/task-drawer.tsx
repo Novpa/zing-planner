@@ -323,7 +323,7 @@ export function TaskDrawer() {
       if (e.button !== 0) return;
       const target = e.target as HTMLElement | null;
       if (!target || panel.current?.contains(target)) return;
-      if (target.closest('[role="dialog"], [aria-label="Orbit assistant"]')) return;
+      if (target.closest('[role="dialog"], [aria-label="Zing Planner assistant"]')) return;
       openTask(null);
     };
     window.addEventListener("keydown", onKey);

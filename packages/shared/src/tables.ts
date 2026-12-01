@@ -34,7 +34,7 @@ export const COLUMN_TYPES = {
 export type ColumnType = keyof typeof COLUMN_TYPES;
 export const COLUMN_TYPE_KEYS = Object.keys(COLUMN_TYPES) as ColumnType[];
 export const columnTypeSchema = z.enum(COLUMN_TYPE_KEYS as [ColumnType, ...ColumnType[]]);
-/** Filled in by Orbit from the row itself; nobody types into them. */
+/** Filled in by Zing Planner from the row itself; nobody types into them. */
 export const AUTO_COLUMN_TYPES: readonly ColumnType[] = ["created_by", "last_edited"];
 
 /** Colours for select options and tags (light background, readable text). */

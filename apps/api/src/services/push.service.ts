@@ -51,7 +51,7 @@ export async function pushToUser(userId: string, message: PushMessage): Promise<
 }
 
 export async function sendTest(auth: AccessClaims) {
-  const sent = await pushToUser(auth.sub, { title: "Orbit notifications are on 🎉", body: "Reminders, mentions and calls will show up like this.", url: "/settings", tag: "orbit-test" });
+  const sent = await pushToUser(auth.sub, { title: "Zing Planner notifications are on 🎉", body: "Reminders, mentions and calls will show up like this.", url: "/settings", tag: "orbit-test" });
   if (!sent) throw new HttpError(409, "No device of yours is set up for notifications yet", "no_devices");
   return { sent };
 }
@@ -93,7 +93,7 @@ export function messageFor<T extends NotificationType>(type: T, p: NotificationP
     default: {
       const d = p as NotificationPayloads["digest"];
       const parts = [d.dueToday && `${d.dueToday} due today`, d.overdue && `${d.overdue} overdue`, d.events && `${d.events} on your calendar`].filter(Boolean);
-      return { title: "Your day in Orbit", body: parts.length ? parts.join(" · ") : "Nothing due today. Enjoy!", url: "/", tag: "digest" };
+      return { title: "Your day in Zing Planner", body: parts.length ? parts.join(" · ") : "Nothing due today. Enjoy!", url: "/", tag: "digest" };
     }
   }
 }

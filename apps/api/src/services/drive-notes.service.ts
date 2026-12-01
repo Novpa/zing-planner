@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { CalendarAccount, DriveNoteFile, Folder, Note, Space, User } from "@prisma/client";
-import { noteTitle } from "@orbit/shared";
+import { APP_NAME, noteTitle } from "@orbit/shared";
 import * as google from "../lib/google";
 import { env } from "../lib/env";
 import { prisma } from "../lib/prisma";
@@ -13,12 +13,12 @@ import { visibleSpaceWhere } from "./spaces.service";
 
 /**
  * "Copy my notes to Google Drive": a one-way copy of every note someone can see, as Google Docs in
- * their own Drive (Orbit notes / Space / Folder / Note). Orbit stays the original; the Doc is replaced
+ * their own Drive (Zing Planner notes / Space / Folder / Note). Zing Planner stays the original; the Doc is replaced
  * when the note changes. Private spaces only reach their members' Drives. Notes that are deleted, or
  * that the person can no longer see, go to the Drive trash.
  */
 
-const ROOT_NAME = "Orbit notes";
+const ROOT_NAME = `${APP_NAME} notes`;
 const MAX_INLINE_IMAGE = 2 * 1024 * 1024;
 
 type Account = CalendarAccount & { user: User };
@@ -68,11 +68,15 @@ async function context(accountId: string): Promise<Ctx | null> {
   return { account, token, rows, rootId: await ensureRoot(account, token, rows) };
 }
 
-/** The "Orbit notes" folder; recreated (with everything in it) if they deleted it. */
+/** The "Zing Planner notes" folder; recreated (with everything in it) if they deleted it. */
 async function ensureRoot(account: Account, token: string, rows: Map<string, DriveNoteFile>) {
   if (account.driveRootId) {
     const root = await google.getDriveFile(token, account.driveRootId).catch((err) => (notFound(err) ? null : Promise.reject(err)));
-    if (root && !root.trashed) return root.id;
+    if (root && !root.trashed) {
+      // Made before the app was renamed: give it the current name.
+      if (root.name && root.name !== ROOT_NAME) await google.patchDriveFile(token, root.id, { name: ROOT_NAME }).catch(() => {});
+      return root.id;
+    }
   }
   const root = await google.createDriveFolder(token, ROOT_NAME);
   await prisma.$transaction([
@@ -133,7 +137,7 @@ async function syncNote(ctx: Ctx, note: Note, place: Place) {
   if (folder) parentId = await ensureFolder(ctx, "folder", folder.id, `${folder.emoji} ${folder.name}`, parentId);
 
   const name = pathName(note, place);
-  const header = `<p style="color:#71717a"><i>A copy from Orbit, updated automatically. Edit it in Orbit: changes made here are replaced at the next sync.</i> <a href="${env.webOrigin}/notes/${note.id}">Open in Orbit</a></p>`;
+  const header = `<p style="color:#71717a"><i>A copy from Zing Planner, updated automatically. Edit it in Zing Planner: changes made here are replaced at the next sync.</i> <a href="${env.webOrigin}/notes/${note.id}">Open in Zing Planner</a></p>`;
   const html = noteHtml({ title: name, emoji: null, ydoc: note.ydoc ? new Uint8Array(note.ydoc) : null }, { origin: env.webOrigin, image: embedImage, header });
   const hash = sha(`${name}\n${parentId}\n${html}`);
   const row = ctx.rows.get(key("note", note.id));
@@ -176,7 +180,7 @@ async function recordResult(accountId: string, error: unknown) {
     error instanceof google.GoogleApiError && error.status === 403
       ? "Google Drive access is missing. Turn the Drive copy off and on again to re-allow it."
       : error
-        ? "Couldn't update your Drive copy. Orbit will try again."
+        ? "Couldn't update your Drive copy. Zing Planner will try again."
         : null;
   if (error) console.error("[drive-notes] sync failed", accountId, error instanceof Error ? error.message : error);
   await prisma.calendarAccount.update({ where: { id: accountId }, data: { driveError: message, ...(!error && { driveSyncedAt: new Date() }) } }).catch(() => {});

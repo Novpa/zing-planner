@@ -2,7 +2,7 @@
 
 import { use, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Orbit } from "lucide-react";
+import { AppLogo } from "@/components/brand";
 import { api } from "@/lib/api";
 import { Button, Input, Label } from "@/components/ui";
 
@@ -22,8 +22,8 @@ export default function InvitePage({ params, searchParams }: { params: Promise<{
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-2">
-          <Orbit className="size-9 text-accent" />
-          <h1 className="text-xl font-semibold">{reset ? "Choose a new password" : "Welcome to Orbit"}</h1>
+          <AppLogo className="size-9 text-accent" />
+          <h1 className="text-xl font-semibold">{reset ? "Choose a new password" : "Welcome to Zing Planner"}</h1>
           <p className="text-sm text-muted">{reset ? "You'll be signed out on your other devices." : "Choose a password to finish setting up your account."}</p>
         </div>
         <form

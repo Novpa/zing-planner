@@ -118,7 +118,7 @@ export async function startCall(auth: AccessClaims, input: StartCallInput): Prom
   if (input.channelId) await chatService.sendMessage(auth, input.channelId, `📹 Started a video call: ${env.webOrigin}/calls/${id}`);
   const call = await publish(id);
   ringIds.forEach((userId) => emitToUser(userId, "call:ringing", call));
-  // Ring phones and laptops too, even with Orbit closed. Not awaited: starting the call shouldn't wait on push services.
+  // Ring phones and laptops too, even with Zing Planner closed. Not awaited: starting the call shouldn't wait on push services.
   const ringBody = call.title.startsWith("#") ? `Started a call in ${call.title}` : "is calling you";
   for (const userId of ringIds) {
     void pushToUser(userId, { title: me.name, body: ringBody, url: `/calls/${call.id}`, tag: `call-${call.id}`, requireInteraction: true }).catch(() => {});

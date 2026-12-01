@@ -31,7 +31,7 @@ describe("push notifications", () => {
 
     results[device(2).endpoint] = "gone"; // e.g. notifications turned off in that browser
     expect((await agent.post("/api/v1/push/test").expect(200)).body).toEqual({ sent: 1 });
-    expect(testPushes.map((p) => p.message.title)).toEqual(["Orbit notifications are on 🎉", "Orbit notifications are on 🎉"]);
+    expect(testPushes.map((p) => p.message.title)).toEqual(["Zing Planner notifications are on 🎉", "Zing Planner notifications are on 🎉"]);
     expect((await agent.get("/api/v1/push")).body.devices).toHaveLength(1);
 
     await agent.post("/api/v1/push/subscriptions/remove").send({ endpoint: device(1).endpoint }).expect(204);

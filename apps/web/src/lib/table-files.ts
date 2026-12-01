@@ -17,7 +17,7 @@ export function formatBytes(n: number) {
   return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
 }
 
-/** Sends the bytes straight to storage (not through Orbit's server), reporting progress. */
+/** Sends the bytes straight to storage (not through Zing Planner's server), reporting progress. */
 function put(url: string, file: File, mime: string, onProgress: (fraction: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -30,7 +30,7 @@ function put(url: string, file: File, mime: string, onProgress: (fraction: numbe
   });
 }
 
-/** One file, start to finish: Orbit records it, the browser uploads it, Orbit checks it arrived. */
+/** One file, start to finish: Zing Planner records it, the browser uploads it, Zing Planner checks it arrived. */
 async function uploadOne(tableId: string, file: File, onProgress: (fraction: number) => void): Promise<FileRef> {
   const start = await api<StartUploadDTO>(`/tables/${tableId}/files`, { method: "POST", json: { name: file.name, size: file.size, mime: file.type } });
   await put(start.uploadUrl, file, start.file.mime, onProgress);

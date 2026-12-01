@@ -45,7 +45,7 @@ export function signJaasToken(config: JaasConfig, room: string, user: JaasUser):
       exp: now + TOKEN_TTL_SEC,
       context: {
         user: { id: user.id, name: user.name, email: user.email, moderator: user.moderator ? "true" : "false" },
-        // 8x8's own recording/transcription are paid add-ons: keep them off. Orbit records in the browser instead.
+        // 8x8's own recording/transcription are paid add-ons: keep them off. Zing Planner records in the browser instead.
         features: { recording: "false", livestreaming: "false", transcription: "false", "outbound-call": "false", "sip-outbound-call": "false" },
       },
     },

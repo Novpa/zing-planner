@@ -1,3 +1,4 @@
+export * from "./brand";
 export * from "./assistant";
 export * from "./auth";
 export * from "./chat";

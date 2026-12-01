@@ -8,7 +8,7 @@ export function useServiceWorker() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* best effort: Orbit works without it */
+      /* best effort: Zing Planner works without it */
     });
   }, []);
 }
@@ -47,7 +47,7 @@ function dismissedRecently() {
 }
 
 /**
- * Whether to offer installing Orbit on this device, and how:
+ * Whether to offer installing Zing Planner on this device, and how:
  * - "prompt": the browser can install it with one tap (Android Chrome, Edge…)
  * - "ios": iPhone/iPad, installed by hand with Share → Add to Home Screen
  * - null: already installed, not possible here, or recently dismissed

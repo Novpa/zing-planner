@@ -40,7 +40,7 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 const API = "https://www.googleapis.com/calendar/v3";
 export const GOOGLE_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar.events"];
-/** Optional, asked for only when someone turns on "copy my notes to Drive": access to files Orbit creates, nothing else. */
+/** Optional, asked for only when someone turns on "copy my notes to Drive": access to files Zing Planner creates, nothing else. */
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -66,7 +66,7 @@ async function call<T>(url: string, init: RequestInit): Promise<T> {
 
 /**
  * Google's consent screen. No login hint: the Google account to connect (usually a personal Gmail)
- * is often different from the Orbit login email, so people always pick it themselves.
+ * is often different from the Zing Planner login email, so people always pick it themselves.
  */
 export function authUrl(state: string, { drive = false } = {}) {
   const params = new URLSearchParams({
@@ -182,4 +182,4 @@ export function patchDriveFile(accessToken: string, id: string, changes: { name?
 }
 
 export const getDriveFile = (accessToken: string, id: string) =>
-  call<DriveFile & { trashed?: boolean }>(`${DRIVE}/${encodeURIComponent(id)}?fields=id,webViewLink,trashed`, { headers: auth(accessToken) });
+  call<DriveFile & { name?: string; trashed?: boolean }>(`${DRIVE}/${encodeURIComponent(id)}?fields=id,name,webViewLink,trashed`, { headers: auth(accessToken) });

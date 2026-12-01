@@ -23,7 +23,7 @@ export async function updateProfile(userId: string, data: UpdateProfileInput) {
   const user = await prisma.user.update({ where: { id: userId }, data });
   if (data.reminderLeadMin !== undefined && data.reminderLeadMin !== before?.reminderLeadMin) {
     await resyncUserReminders(userId);
-    // Upcoming Orbit blocks already in Google get the new reminder time too.
+    // Upcoming Zing Planner blocks already in Google get the new reminder time too.
     const upcoming = await prisma.event.findMany({ where: { ownerId: userId, source: { not: "google" }, externalId: { not: null }, startAt: { gt: new Date() } }, select: { id: true } });
     for (const e of upcoming) await queueGoogleJob({ type: "push", eventId: e.id });
   }
@@ -39,9 +39,9 @@ export async function invite(actorId: string, input: InviteUserInput) {
 /** Invites someone into a company (by its admin, or by the platform owner for a company's first admins). */
 export async function inviteToCompany(companyId: string, invitedBy: string, { email, name, role }: InviteUserInput) {
   const normalized = email.toLowerCase();
-  // Emails are unique across Orbit: one person belongs to one company.
+  // Emails are unique across Zing Planner: one person belongs to one company.
   if (await asSystem(() => prisma.user.findUnique({ where: { email: normalized }, select: { id: true } }))) {
-    throw new HttpError(409, "Someone with this email already has an Orbit account", "email_taken");
+    throw new HttpError(409, "Someone with this email already has a Zing Planner account", "email_taken");
   }
   const company = await activeCompany(companyId);
   await assertSeatAvailable(company);

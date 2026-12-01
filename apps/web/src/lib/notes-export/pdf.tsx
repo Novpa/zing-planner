@@ -260,7 +260,7 @@ export async function toPdf(title: string, outline: ExportNode[]): Promise<Blob>
     day: "numeric",
   });
   const doc = (
-    <Document title={title} creator="Orbit" producer="Orbit">
+    <Document title={title} creator="Zing Planner" producer="Zing Planner">
       <Page size="A4" style={s.page}>
         <Text style={s.title}>{title}</Text>
         {outline.map((node, i) => (
