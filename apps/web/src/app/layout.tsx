@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
@@ -8,7 +8,21 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 export const metadata: Metadata = {
   title: "Orbit",
-  description: "Plan your day, schedule your work, and track your time.",
+  description: "Your team's workspace: tasks, calendar, notes, tables, chat and calls in one place.",
+  applicationName: "Orbit",
+  // Added to an iPhone's Home Screen: opens full screen, named "Orbit", with a status bar in the app's colours.
+  appleWebApp: { capable: true, title: "Orbit", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+};
+
+// The browser bar and phone status bar take the app's surface colour, light or dark. Pinch-zoom stays allowed.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#18181b" },
+  ],
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

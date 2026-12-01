@@ -244,3 +244,14 @@ body {
   background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, currentColor 10%, transparent) 6px 12px);
   font-style: italic;
 }
+
+/*
+ * Phones and tablets: iOS zooms the page in when a field with text under 16px is focused.
+ * Give every field at least 16px on touch screens so it doesn't (pinch-zoom still works).
+ * Not in a layer, so it wins over Tailwind's text-xs/text-sm; bigger text (text-lg and up) is left alone.
+ */
+@media (hover: none) and (pointer: coarse) {
+  :is(input, textarea, select, [contenteditable="true"]):not([class*="text-lg"], [class*="text-xl"], [class*="text-2xl"], [class*="text-3xl"]) {
+    font-size: 16px;
+  }
+}

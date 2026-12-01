@@ -1,8 +1,47 @@
 /* Orbit service worker: shows push notifications (reminders, mentions, calls) even when no Orbit tab is open,
    and handles their buttons. Plain JS: it runs outside the app bundle. */
 
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+/* ---------- Offline: when a page can't load (no connection), show Orbit's offline page instead of the browser's error.
+   Only page loads are handled; everything else (API, scripts, sockets) goes to the network untouched. */
+const OFFLINE_URL = "/offline.html";
+const CACHE = "orbit-offline-v1";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.add(new Request(OFFLINE_URL, { cache: "reload" })))
+      .catch(() => {}) // never block notifications on this
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const names = await caches.keys();
+      await Promise.all(names.filter((n) => n.startsWith("orbit-") && n !== CACHE).map((n) => caches.delete(n)));
+      // Start loading the page while the worker wakes up, so handling page loads costs nothing.
+      if (self.registration.navigationPreload) await self.registration.navigationPreload.enable();
+      await self.clients.claim();
+    })(),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.mode !== "navigate") return;
+  event.respondWith(
+    (async () => {
+      try {
+        return (await event.preloadResponse) || (await fetch(event.request));
+      } catch {
+        return (await caches.match(OFFLINE_URL)) || Response.error();
+      }
+    })(),
+  );
+});
+
+/* ---------- Notifications */
 
 self.addEventListener("push", (event) => {
   let msg;

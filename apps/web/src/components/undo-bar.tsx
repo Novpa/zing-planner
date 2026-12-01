@@ -18,7 +18,7 @@ export function UndoBar() {
 
   if (!message) return null;
   return (
-    <div role="status" aria-live="polite" className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-foreground px-4 py-2.5 text-sm text-background shadow-xl max-md:bottom-20">
+    <div role="status" aria-live="polite" className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-foreground px-4 py-2.5 text-sm text-background shadow-xl max-md:bottom-[max(5rem,calc(4rem+env(safe-area-inset-bottom)))]">
       <span className="truncate">{message.text}</span>
       <button
         onClick={() => {

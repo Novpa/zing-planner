@@ -21,6 +21,8 @@ import { RealtimeProvider } from "./realtime-provider";
 import { IncomingCalls } from "./calls/incoming-call";
 import { SpaceTree } from "./spaces/space-tree";
 import { useKeepPushRegistered } from "@/lib/push";
+import { useServiceWorker } from "@/lib/pwa";
+import { InstallBanner } from "./install-banner";
 import { clampSidebar, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useSidebarWidth } from "@/lib/sidebar-width";
 import { AssistantProvider, useAssistant } from "./assistant/assistant-panel";
 import { CommandPaletteProvider, useCommandPalette } from "./command-palette";
@@ -302,10 +304,24 @@ function SidebarResizer({ aside, width, onResize }: { aside: React.RefObject<HTM
   );
 }
 
+/** Home-screen shortcuts open plain links; "/?new=task" opens the quick-add box, then tidies the address. */
+function useShortcutLinks() {
+  const { openQuickAdd } = useQuickAdd();
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("new") !== "task") return;
+    url.searchParams.delete("new");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    openQuickAdd();
+  }, [openQuickAdd]);
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
   useAutoTimezone();
   const { data: me } = useMe();
   useKeepPushRegistered(!!me);
+  useServiceWorker();
+  useShortcutLinks();
   const aside = useRef<HTMLElement>(null);
   const [width, setWidth] = useSidebarWidth();
 
@@ -315,6 +331,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
       <MobileBar />
+      <InstallBanner />
       <aside
         ref={aside}
         style={{ width }}

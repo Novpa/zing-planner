@@ -18,5 +18,5 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   // Assets the browser fetches on its own (icons, app manifest, service worker) must load without login.
-  matcher: ["/((?!api|_next|favicon.ico|icon.svg|apple-icon|pwa-icon|manifest.webmanifest|sw.js).*)"],
+  matcher: ["/((?!api|_next|favicon.ico|icon.svg|apple-icon|pwa-icon|manifest.webmanifest|sw.js|offline.html).*)"],
 };

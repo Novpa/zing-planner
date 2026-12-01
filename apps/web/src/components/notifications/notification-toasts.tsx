@@ -32,7 +32,7 @@ export function NotificationToasts() {
 
   if (!toasts.length) return null;
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2 max-md:bottom-20" role="status" aria-live="polite">
+    <div className="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2 max-md:bottom-[max(5rem,calc(4rem+env(safe-area-inset-bottom)))]" role="status" aria-live="polite">
       {toasts.map((n) => (
         <Toast key={n.id} notification={n} onDismiss={() => dismiss(n.id)} onOpen={() => (openNotification(n), dismiss(n.id))} />
       ))}

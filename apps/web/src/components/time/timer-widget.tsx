@@ -129,7 +129,7 @@ export function TimerPill() {
 
   if (!running) return null;
   return (
-    <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-emerald-500/30 bg-surface px-4 py-2 shadow-lg md:hidden">
+    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-emerald-500/30 bg-surface px-4 py-2 shadow-lg md:hidden">
       <Timer className="size-4 text-emerald-500" />
       <span className="max-w-40 truncate text-sm">{label}</span>
       <span className="font-mono text-sm font-semibold tabular-nums">{elapsed}</span>
