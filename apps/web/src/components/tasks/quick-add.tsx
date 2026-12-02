@@ -21,17 +21,24 @@ export function QuickAddInput({
   autoFocus,
   placeholder = "Add a task… try “Review deck tomorrow 3pm 1h #project !high @name”",
   onCreated,
+  onFailed,
+  initial,
   onCancel,
   className,
 }: {
   defaults?: Partial<CreateTaskInput>;
   autoFocus?: boolean;
   placeholder?: string;
+  /** Called as soon as Enter is pressed: the task already shows while it saves. */
   onCreated?: () => void;
+  /** The save failed after `onCreated` (this input may be gone by then): the text, to try again. */
+  onFailed?: (text: string, error: Error) => void;
+  initial?: { text: string; error: string };
   onCancel?: () => void;
   className?: string;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initial?.text ?? "");
+  const [failed, setFailed] = useState(initial?.error);
   const { data: projects = [] } = useProjects();
   const { data: users = [] } = useUsers();
   const create = useCreateTask();
@@ -39,8 +46,10 @@ export function QuickAddInput({
 
   function submit() {
     if (!parsed.title) return;
-    create.mutate(
-      {
+    const typed = text;
+    setFailed(undefined);
+    create
+      .mutateAsync({
         ...defaults,
         title: parsed.title,
         ...(parsed.dueAt && { dueAt: parsed.dueAt, dueHasTime: parsed.dueHasTime }),
@@ -48,10 +57,10 @@ export function QuickAddInput({
         ...(parsed.projectId && { projectId: parsed.projectId }),
         ...(parsed.assigneeId && { assigneeId: parsed.assigneeId }),
         ...(parsed.priority && { priority: parsed.priority }),
-      },
-      { onSuccess: () => onCreated?.() },
-    );
+      })
+      .catch((err: Error) => (onFailed ? onFailed(typed, err) : setFailed(err.message)));
     setText(""); // clear immediately so rapid entry feels instant
+    onCreated?.();
   }
 
   return (
@@ -91,7 +100,7 @@ export function QuickAddInput({
           })}
         </div>
       )}
-      {create.error && <p className="border-t border-border px-3 py-2 text-xs text-danger">{create.error.message}</p>}
+      {failed && <p className="border-t border-border px-3 py-2 text-xs text-danger">Couldn&apos;t save: {failed}</p>}
     </div>
   );
 }
@@ -107,7 +116,13 @@ function isTypingTarget(el: EventTarget | null) {
 /** Global quick-add: press N anywhere (outside a text field) to open. */
 export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  /** A task whose save failed after the box closed: shown again with the error. */
+  const [retry, setRetry] = useState<{ text: string; error: string }>();
   const openQuickAdd = useCallback(() => setOpen(true), []);
+  const close = useCallback(() => {
+    setOpen(false);
+    setRetry(undefined);
+  }, []);
   const backdrop = useRef<HTMLDivElement>(null);
   const pressedBackdrop = useRef(false);
 
@@ -135,12 +150,23 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
             pressedBackdrop.current = e.target === backdrop.current;
           }}
           onClick={(e) => {
-            if (pressedBackdrop.current && e.target === backdrop.current) setOpen(false);
+            if (pressedBackdrop.current && e.target === backdrop.current) close();
             pressedBackdrop.current = false;
           }}
         >
           <div className="w-full max-w-xl">
-            <QuickAddInput autoFocus className="shadow-2xl" onCreated={() => setOpen(false)} onCancel={() => setOpen(false)} />
+            <QuickAddInput
+              key={retry?.text}
+              autoFocus
+              className="shadow-2xl"
+              initial={retry}
+              onCreated={close}
+              onFailed={(text, err) => {
+                setRetry({ text, error: err.message });
+                setOpen(true);
+              }}
+              onCancel={close}
+            />
             <p className="mt-2 text-center text-xs text-white/80">
               <b>#project</b> · <b>@person</b> · <b>!high</b> · <b>1h</b> · “tomorrow 3pm” · Esc to close
             </p>

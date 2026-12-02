@@ -65,7 +65,12 @@ export const isPendingTask = (t: Pick<TaskDTO, "id">) => t.id.startsWith("temp-"
 /** Would a task list fetched with `filters` include this task? Used to place an optimistic task. */
 function matchesFilters(task: TaskDTO, filters: TaskFilters | undefined, meId: string | undefined) {
   if (!filters) return true;
-  if (filters.q || filters.dueFrom || filters.dueTo || filters.parentId) return false; // let the server decide
+  if (filters.q || filters.parentId) return false; // let the server decide
+  // A due range (e.g. Today's "due before tomorrow"): same rule as the server, from ≤ due < to.
+  if (filters.dueFrom || filters.dueTo) {
+    const due = task.dueAt ? Date.parse(task.dueAt) : NaN;
+    if (Number.isNaN(due) || (filters.dueFrom && due < Date.parse(filters.dueFrom)) || (filters.dueTo && due >= Date.parse(filters.dueTo))) return false;
+  }
   if (filters.projectId && (filters.projectId === "none" ? task.projectId !== null : task.projectId !== filters.projectId)) return false;
   if (filters.assigneeId && (filters.assigneeId === "me" ? task.assigneeId !== meId : task.assigneeId !== filters.assigneeId)) return false;
   if (filters.status && !filters.status.split(",").includes(task.status)) return false;
