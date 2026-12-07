@@ -8,7 +8,7 @@ import { app, resetDb, signedIn, TEST_COMPANY } from "./helpers";
 beforeEach(resetDb);
 
 async function superAdmin() {
-  const owner = await signedIn("owner@orbit.io", "ADMIN");
+  const owner = await signedIn("owner@zingplanner.io", "ADMIN");
   await prisma.user.update({ where: { id: owner.user.id }, data: { isSuperAdmin: true } });
   return owner;
 }
@@ -40,7 +40,7 @@ describe("platform console", () => {
     expect(admin).toMatchObject({ email: "ada@acme.io", pending: true });
     expect(testOutbox.at(-1)).toMatchObject({ to: "ada@acme.io", subject: "owner invited you to Acme Inc on Zing Planner" });
     // Someone who already has an account anywhere in Zing Planner can't be invited again.
-    await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins`).send({ email: "owner@orbit.io", name: "Me" }).expect(409);
+    await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins`).send({ email: "owner@zingplanner.io", name: "Me" }).expect(409);
 
     // A fresh link replaces the old one.
     const resent = (await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins/${admin.id}/resend`).expect(200)).body.inviteUrl;

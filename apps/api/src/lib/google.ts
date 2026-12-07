@@ -150,7 +150,7 @@ const DOC = "application/vnd.google-apps.document";
 
 /** Metadata + HTML in one request; Drive converts the HTML into a Google Doc. */
 function multipart(metadata: object, html: string) {
-  const boundary = `orbit${Math.random().toString(36).slice(2)}`;
+  const boundary = `zing${Math.random().toString(36).slice(2)}`;
   const body = [`--${boundary}`, "Content-Type: application/json; charset=UTF-8", "", JSON.stringify(metadata), `--${boundary}`, "Content-Type: text/html; charset=UTF-8", "", html, `--${boundary}--`, ""].join("\r\n");
   return { body, contentType: `multipart/related; boundary=${boundary}` };
 }

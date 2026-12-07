@@ -1,18 +1,18 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { OrbitCalendarProps } from "./orbit-calendar";
+import type { ZingCalendarProps } from "./zing-calendar";
 import { EventDialog, type EventDialogState } from "./event-dialog";
 import { useCreateEvent, useUpdateEvent } from "@/lib/events";
 
-/** Wires an OrbitCalendar to the API: drop tasks, create by selecting, move/resize, click for details. */
+/** Wires an ZingCalendar to the API: drop tasks, create by selecting, move/resize, click for details. */
 export function useCalendarActions({ readOnly = false }: { readOnly?: boolean } = {}) {
   const [dialog, setDialog] = useState<EventDialogState | null>(null);
   const create = useCreateEvent();
   const update = useUpdateEvent();
   const close = useCallback(() => setDialog(null), []);
 
-  const handlers: Pick<OrbitCalendarProps, "onSelectRange" | "onEventMove" | "onEventClick" | "onTaskDrop" | "editable"> = {
+  const handlers: Pick<ZingCalendarProps, "onSelectRange" | "onEventMove" | "onEventClick" | "onTaskDrop" | "editable"> = {
     editable: !readOnly,
     onSelectRange: (range) => setDialog({ mode: "create", ...range }),
     onEventMove: (id, { start, end, allDay }, revert) =>

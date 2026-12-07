@@ -14,6 +14,6 @@ export const timeEntriesCsv: RequestHandler = async (req, res) => {
   const day = (d: Date) => d.toISOString().slice(0, 10);
   res
     .type("text/csv; charset=utf-8")
-    .attachment(`orbit-time-${query.scope}-${day(query.from)}-to-${day(query.to)}.csv`)
+    .attachment(`zing-planner-time-${query.scope}-${day(query.from)}-to-${day(query.to)}.csv`)
     .send(csv);
 };

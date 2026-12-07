@@ -1,4 +1,4 @@
-# Orbit
+# Zing Planner
 
 Company planning app: tasks, calendar, reminders, time tracking, and reports.
 
@@ -45,13 +45,13 @@ npm run dev          # web + api
 ```
 
 Open http://localhost:3100 and sign in with a seeded user (password `password123`):
-`admin@orbit.local`, `manager@orbit.local`, `member@orbit.local`.
+`admin@zingplanner.local`, `manager@zingplanner.local`, `member@zingplanner.local`.
 
 ## Navigation & accessibility
 
 - **Phones/tablets (< 768px):** a top bar with a menu button opens the full navigation as a modal drawer
   (labelled dialog, focus trapped, Esc closes and returns focus, 44px touch targets, `aria-current` on the page).
-- **⌘K / Ctrl+K:** command menu: pages, actions (new task, timer, Ask Orbit), task search, channels and DMs.
+- **⌘K / Ctrl+K:** command menu: pages, actions (new task, timer, Ask Zing), task search, channels and DMs.
 - **Shortcuts:** `N` new task, `G` then a letter to jump (`G T` tasks, `G C` calendar…), `?` lists them all.
   Single-key shortcuts never fire while typing or when a dialog is open.
 - A "Skip to content" link appears on first Tab.
@@ -79,7 +79,7 @@ domain or set `NEXT_PUBLIC_SOCKET_URL`.
 
 ## AI assistant (optional)
 
-Set `OPENAI_API_KEY` in `apps/api/.env` (platform.openai.com → your project → API keys) and the **Ask Orbit** panel appears (⌘J).
+Set `OPENAI_API_KEY` in `apps/api/.env` (platform.openai.com → your project → API keys) and the **Ask Zing** panel appears (⌘J).
 - It can *read* through the normal services with the signed-in user's permissions (tasks, calendar, free time,
   time summaries, projects, people, running timer).
 - It never writes: changes come back as cards and only happen when the user clicks **Confirm**, through the
@@ -92,8 +92,8 @@ Set `OPENAI_API_KEY` in `apps/api/.env` (platform.openai.com → your project �
 
 ## Google Calendar sync (optional)
 
-Two-way: Orbit blocks are pushed to the user's primary Google calendar (and moves made in Google come back);
-Google meetings are imported into Orbit (read-only there, since they belong to Google).
+Two-way: Zing Planner blocks are pushed to the user's primary Google calendar (and moves made in Google come back);
+Google meetings are imported into Zing Planner (read-only there, since they belong to Google).
 
 1. Google Cloud console → create a project → **APIs & Services → Library → enable "Google Calendar API"**.
 2. **OAuth consent screen**: user type *Internal* if you use Google Workspace (no review needed), otherwise
@@ -104,24 +104,24 @@ Google meetings are imported into Orbit (read-only there, since they belong to G
 4. Put the client ID and secret in `apps/api/.env` as `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, plus a
    `TOKEN_ENCRYPTION_KEY` (`openssl rand -base64 32`). Restart the API. Users connect in **Settings → Integrations**.
 5. Optional, production only: set `GOOGLE_WEBHOOK_BASE_URL` to the app's public HTTPS origin so Google pushes
-   changes instantly. Without it Orbit polls every 2 minutes.
+   changes instantly. Without it Zing Planner polls every 2 minutes.
 
-Tokens are encrypted at rest (AES-256-GCM); disconnecting revokes Orbit's access at Google.
+Tokens are encrypted at rest (AES-256-GCM); disconnecting revokes Zing Planner's access at Google.
 Opening Calendar or Today (or returning to the tab) also triggers a sync, throttled to once every 20 seconds.
 Block colors use Google Calendar's 11 event colors, so they match in both apps.
 
 ## Reminders on phones and laptops (optional)
 
 Reminders (blocks starting, tasks due), @mentions, new assignments, the morning summary and incoming calls
-are sent as **system notifications** through Web Push, so they appear even when Orbit is closed.
+are sent as **system notifications** through Web Push, so they appear even when Zing Planner is closed.
 Each person turns it on per device in **Settings → Phone & laptop notifications**, with a **Send a test** button.
 Reminder notifications have **Snooze 10 min** and **Mark done** buttons (desktop and Android).
 
 - Laptops: Chrome, Edge, Firefox, Safari (the browser must be running).
-- Android: Chrome. iPhone/iPad: add Orbit to the Home Screen first (Share → Add to Home Screen, iOS 16.4+).
+- Android: Chrome. iPhone/iPad: add Zing Planner to the Home Screen first (Share → Add to Home Screen, iOS 16.4+).
 - Server: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (generate with `npx web-push generate-vapid-keys`) and
   `VAPID_SUBJECT=mailto:…`. Without them the feature is hidden.
-- Orbit blocks copied to Google Calendar carry a Google reminder at the person's lead time, so the Google
+- Zing Planner blocks copied to Google Calendar carry a Google reminder at the person's lead time, so the Google
   Calendar app on their phone alerts too.
 
 ## Spaces, folders & lists
@@ -142,7 +142,7 @@ Lists are what the API calls `projects`. Existing projects were moved into a "Ge
 
 ## Video calls (optional)
 
-Calls run on **8x8 Jitsi-as-a-Service (JaaS)**, embedded in Orbit. The free developer plan covers
+Calls run on **8x8 Jitsi-as-a-Service (JaaS)**, embedded in Zing Planner. The free developer plan covers
 25 monthly active users. 8x8 counts **devices**, so one person on a laptop and a phone counts twice.
 Start a call from a chat conversation (camera icon, top right), from a calendar block ("Start video call"),
 or from **Calls** (`G V`). The other person gets an incoming-call card, and the chat shows a live call card.
@@ -157,7 +157,7 @@ JAAS_PRIVATE_KEY_FILE=/absolute/path/to/jaas-private-key.pk
 ```
 
 **Recording is free and happens in the host's browser** (8x8's own recording is a paid add-on and is turned
-off in the JWT). The host presses **Record** and shares *this tab* with *"Also share tab audio"* on. Orbit
+off in the JWT). The host presses **Record** and shares *this tab* with *"Also share tab audio"* on. Zing Planner
 mixes in their microphone and uploads a piece every 5 seconds to `RECORDINGS_DIR` (default
 `apps/api/storage/recordings`, git-ignored), so a closed tab loses seconds, not the call. Everyone
 in the call sees a red "recording" bar. Limits: desktop Chrome/Edge only, one recorder per call, and it
@@ -184,7 +184,7 @@ npm test   # API integration tests against the orbit_test database
 5. ✅ Reminders & notifications: bell + toasts, email (BullMQ + Mailpit), morning summary, settings
 6. ✅ Reports: KPIs, hours per day, by project, team utilization, estimates vs actual, CSV export
 7. ✅ Team live chat: channels, DMs, @mentions, task cards, unread, typing, presence (Socket.IO + Redis adapter)
-8. ✅ AI assistant "Ask Orbit" (OpenAI, ⌘J): reads tasks/calendar/time, proposes changes you confirm
+8. ✅ AI assistant "Ask Zing" (OpenAI, ⌘J): reads tasks/calendar/time, proposes changes you confirm
 9. ✅ Polish: accessible mobile menu, ⌘K command menu, keyboard shortcuts (`?`)
 10. ✅ Two-way Google Calendar sync (encrypted tokens, incremental sync, push or 2-minute polling)
 11. ✅ Video calls on 8x8 JaaS (chat, calendar, ringing) with free in-browser recording; next: AI summaries

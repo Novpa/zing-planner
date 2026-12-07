@@ -357,7 +357,7 @@ function safeTz(tz: string) {
 }
 
 /** Google start/end → Zing Planner times. All-day dates become midnight in the user's timezone (end exclusive). */
-export function toOrbitTimes(item: google.GoogleEvent, tz: string): Pick<Event, "startAt" | "endAt" | "allDay"> | null {
+export function toZingTimes(item: google.GoogleEvent, tz: string): Pick<Event, "startAt" | "endAt" | "allDay"> | null {
   const s = item.start;
   const e = item.end;
   if (s?.dateTime) {
@@ -381,7 +381,7 @@ export function toOrbitTimes(item: google.GoogleEvent, tz: string): Pick<Event, 
 
 /** Applies one Google change. Returns true if Zing Planner's data changed. */
 /** The line Zing Planner appends to the Google copy (a link back), so it can be told apart from the person's own text. */
-const orbitFooter = (event: { task: { id: string } | null }) => (event.task ? `${APP_NAME} task: ${env.webOrigin}/tasks?task=${event.task.id}` : `Planned in ${APP_NAME}`);
+const zingFooter = (event: { task: { id: string } | null }) => (event.task ? `${APP_NAME} task: ${env.webOrigin}/tasks?task=${event.task.id}` : `Planned in ${APP_NAME}`);
 
 /** Google descriptions may be HTML; keep readable plain text, without Zing Planner's own footer. */
 export function descriptionFromGoogle(raw: string | null | undefined): string | null {
@@ -415,7 +415,7 @@ async function applyInbound(item: google.GoogleEvent, user: User): Promise<boole
     return true;
   }
 
-  const times = toOrbitTimes(item, safeTz(user.timezone));
+  const times = toZingTimes(item, safeTz(user.timezone));
   if (!times) return false;
   const updated = item.updated ? new Date(item.updated) : new Date();
   const external = { externalUrl: item.htmlLink ?? null, externalUpdatedAt: updated, color: colorFromGoogle(item.colorId) };
@@ -429,9 +429,9 @@ async function applyInbound(item: google.GoogleEvent, user: User): Promise<boole
   }
 
   // A Zing Planner block we pushed but whose Google id we haven't stored yet (sync raced the push).
-  const orbitId = item.extendedProperties?.private?.orbitEventId;
-  if (orbitId) {
-    const own = await prisma.event.findFirst({ where: { id: orbitId, ownerId: user.id } });
+  const ownId = item.extendedProperties?.private?.orbitEventId;
+  if (ownId) {
+    const own = await prisma.event.findFirst({ where: { id: ownId, ownerId: user.id } });
     if (own) {
       await prisma.event.update({ where: { id: own.id }, data: { externalId: item.id, ...external } });
       return false;
@@ -453,7 +453,7 @@ function toGoogle(event: Event & { task: { id: string } | null }, tz: string, le
     start: event.allDay ? { date: date(event.startAt) } : { dateTime: event.startAt.toISOString(), timeZone: tz },
     end: event.allDay ? { date: date(event.endAt) } : { dateTime: event.endAt.toISOString(), timeZone: tz },
     // Their notes, then a link back to Zing Planner (stripped again when the event syncs back).
-    description: [event.description?.trim(), orbitFooter(event)].filter(Boolean).join("\n\n"),
+    description: [event.description?.trim(), zingFooter(event)].filter(Boolean).join("\n\n"),
     extendedProperties: { private: { orbitEventId: event.id } },
     // null clears a color set earlier (back to the calendar's default)
     colorId: googleColorId(event.color) ?? null,

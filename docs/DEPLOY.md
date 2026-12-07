@@ -1,6 +1,6 @@
-# Deploying Orbit (Vercel + Railway)
+# Deploying Zing Planner (Vercel + Railway)
 
-Orbit has two halves that need different kinds of hosting:
+Zing Planner has two halves that need different kinds of hosting:
 
 | Part | Host | Why |
 |---|---|---|
@@ -25,7 +25,7 @@ Orbit has two halves that need different kinds of hosting:
 - **Railway:** Hobby plan, about $5–10/month.
 - **Vercel:** Hobby is free, but Vercel's terms allow only non-commercial use on it. A company tool officially needs **Pro ($20/month)**.
 - **8x8 JaaS:** free for 25 monthly active devices.
-- **OpenAI (Ask Orbit):** prepaid credits, pay per question; set a monthly budget under Settings → Limits on platform.openai.com.
+- **OpenAI (Ask Zing):** prepaid credits, pay per question; set a monthly budget under Settings → Limits on platform.openai.com.
 
 **Time needed:** about 45–60 minutes the first time.
 
@@ -148,7 +148,7 @@ VAPID_SUBJECT=mailto:dev@gaynav.com
 
 # Email through your Hostinger mailbox. Write the @ in the address as %40.
 SMTP_URL=smtps://you%40yourdomain.com:<mailbox-password>@smtp.hostinger.com:465
-MAIL_FROM="Orbit <you@yourdomain.com>"
+MAIL_FROM="Zing Planner <no-reply@zingplanner.com>"
 ```
 
 Notes:
@@ -160,7 +160,7 @@ Railway redeploys after you save. Open **Deployments → View logs**. You want t
 
 ```
 All migrations have been successfully applied.
-Orbit API listening on http://localhost:<port>
+Zing Planner API listening on http://localhost:<port>
 [jobs] background workers started
 ```
 
@@ -253,7 +253,7 @@ GOOGLE_WEBHOOK_BASE_URL=https://orbit.gaynav.com
 Save; Railway redeploys (about 1 minute).
 
 ### Step 13. Create your admin account
-The production database starts **empty**. The demo accounts (`admin@orbit.local`) exist only on your Mac.
+The production database starts **empty**. The demo accounts (`admin@zingplanner.local`) exist only on your Mac.
 Don't run the demo seed in production, because it creates accounts with the password `password123`.
 
 **13a. One-time setup on your Mac**
@@ -308,7 +308,7 @@ Save. Changes can take a few minutes to apply.
 
 Then **APIs & Services → OAuth consent screen (Audience)** → **Publish app**.
 While the app is in *Testing*, Google disconnects everyone's calendar **every 7 days**, and only listed test users can connect.
-After publishing, people see a "Google hasn't verified this app" screen once. They click **Advanced → Go to Orbit**.
+After publishing, people see a "Google hasn't verified this app" screen once. They click **Advanced → Go to Zing Planner**.
 That's fine for a 10-person internal tool.
 
 ### Step 15. Invite the team
@@ -325,8 +325,8 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 - [ ] **Chat:** a message appears for the other person **instantly** (this checks the live connection)
 - [ ] **Tasks / Calendar:** create a task, drag it onto the calendar
 - [ ] **Email:** invite someone → the email arrives (check spam the first time)
-- [ ] **Ask Orbit** (⌘J) answers
-- [ ] **Google Calendar:** Settings → Connect → an event made in Google shows up in Orbit
+- [ ] **Ask Zing** (⌘J) answers
+- [ ] **Google Calendar:** Settings → Connect → an event made in Google shows up in Zing Planner
 - [ ] **Video call:** start a call in a DM → the other person gets the incoming-call card → both join
 - [ ] **Recording:** in desktop Chrome, Record → share *this tab* with tab audio → talk 30 seconds → Stop → open **Calls** → **Play** works, and **Download** works
 
@@ -389,7 +389,7 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 **Railway (orbit-gaynav):**
 - **Required:** `NODE_ENV`, `DATABASE_URL`, `REDIS_URL`, `WEB_ORIGIN`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`.
 - **Required for Google Calendar:** `TOKEN_ENCRYPTION_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-- **Feature switches:** `OPENAI_API_KEY` turns on Ask Orbit; `R2_*` turns on files in tables (the bucket's CORS rule must allow the Vercel address); `JAAS_*` turns on video calls.
+- **Feature switches:** `OPENAI_API_KEY` turns on Ask Zing; `R2_*` turns on files in tables (the bucket's CORS rule must allow the Vercel address); `JAAS_*` turns on video calls.
 - **Recommended:** `GOOGLE_WEBHOOK_BASE_URL`, `RECORDINGS_DIR`, `SMTP_URL`, `MAIL_FROM`.
 
 **Vercel:** `API_URL` and `NEXT_PUBLIC_SOCKET_URL`, both set to the Railway API URL.

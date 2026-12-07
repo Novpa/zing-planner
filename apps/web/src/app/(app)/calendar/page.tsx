@@ -12,7 +12,7 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui";
-import { OrbitCalendar, useCalendarActions, useTaskDraggable, type CalendarView } from "@/components/calendar";
+import { ZingCalendar, useCalendarActions, useTaskDraggable, type CalendarView } from "@/components/calendar";
 import { ViewOptions } from "@/components/calendar/view-options";
 import { ZoomControl } from "@/components/calendar/zoom-control";
 import { useGoogleSyncOnView } from "@/lib/integrations";
@@ -194,7 +194,7 @@ export default function CalendarPage() {
 
       <div className="flex min-h-0 flex-1 gap-4">
         <div className="min-w-0 flex-1 rounded-xl border border-border bg-surface">
-          <OrbitCalendar view={view} date={date} events={events} onRangeChange={setRange} colorByPerson={team} {...handlers} />
+          <ZingCalendar view={view} date={date} events={events} onRangeChange={setRange} colorByPerson={team} {...handlers} />
         </div>
         {trayOpen && !viewingOther && <UnscheduledTray />}
       </div>

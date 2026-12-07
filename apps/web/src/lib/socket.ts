@@ -4,7 +4,7 @@ import { io, type Socket } from "socket.io-client";
 import { api } from "./api";
 import type { ClientToServerEvents, ServerToClientEvents } from "@orbit/shared";
 
-export type OrbitSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+export type ZingSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 /**
  * The API's realtime endpoint (NEXT_PUBLIC_SOCKET_URL in production, e.g. https://api.example.com).
@@ -13,9 +13,9 @@ export type OrbitSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
  */
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL ?? "http://localhost:4100";
 
-let socket: OrbitSocket | null = null;
+let socket: ZingSocket | null = null;
 
-export function getSocket(): OrbitSocket {
+export function getSocket(): ZingSocket {
   socket ??= io(SOCKET_URL, {
     withCredentials: true,
     autoConnect: false,

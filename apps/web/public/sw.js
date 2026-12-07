@@ -48,7 +48,7 @@ self.addEventListener("push", (event) => {
   try {
     msg = event.data.json();
   } catch {
-    msg = { title: "Zing Planner", body: event.data ? event.data.text() : "", url: "/", tag: "orbit" };
+    msg = { title: "Zing Planner", body: event.data ? event.data.text() : "", url: "/", tag: "zing-planner" };
   }
   const actions = msg.reminder
     ? [{ action: "snooze", title: "Snooze 10 min" }, ...(msg.reminder.taskId ? [{ action: "done", title: "Mark done" }] : [])]

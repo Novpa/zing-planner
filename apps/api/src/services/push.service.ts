@@ -51,7 +51,7 @@ export async function pushToUser(userId: string, message: PushMessage): Promise<
 }
 
 export async function sendTest(auth: AccessClaims) {
-  const sent = await pushToUser(auth.sub, { title: "Zing Planner notifications are on 🎉", body: "Reminders, mentions and calls will show up like this.", url: "/settings", tag: "orbit-test" });
+  const sent = await pushToUser(auth.sub, { title: "Zing Planner notifications are on 🎉", body: "Reminders, mentions and calls will show up like this.", url: "/settings", tag: "zing-test" });
   if (!sent) throw new HttpError(409, "No device of yours is set up for notifications yet", "no_devices");
   return { sent };
 }

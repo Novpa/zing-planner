@@ -330,7 +330,7 @@ model Event {
   ownerId           String
   taskId            String?
   // Future external calendar sync
-  source            String    @default("orbit") // orbit | google | demo
+  source            String    @default("orbit") // "orbit" = made here (stored value, kept) | google | demo
   /// Id of the copy in the user's external calendar (Google event id), for any source
   externalId        String?
   /// Link to open the event in the external calendar
@@ -495,9 +495,9 @@ model CalendarAccount {
   lastError         String?
   /// Space-separated OAuth scopes the person granted (Drive is optional, asked for separately)
   scopes            String    @default("")
-  /// "Copy my notes to Google Drive" (one-way: Orbit → Google Docs in this person's Drive)
+  /// "Copy my notes to Google Drive" (one-way: Zing Planner → Google Docs in this person's Drive)
   driveNotes        Boolean   @default(false)
-  /// The "Orbit notes" folder in their Drive
+  /// The "Zing Planner notes" folder in their Drive
   driveRootId       String?
   driveSyncedAt     DateTime?
   driveError        String?
@@ -572,7 +572,7 @@ enum RecordingStatus {
   FAILED
 }
 
-/// Recorded in the host's browser and uploaded in sequential chunks to Orbit's storage.
+/// Recorded in the host's browser and uploaded in sequential chunks to Zing Planner's storage.
 model CallRecording {
   id          String          @id @default(cuid())
   /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.

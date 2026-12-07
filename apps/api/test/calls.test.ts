@@ -42,7 +42,7 @@ describe("calls", () => {
     expect(again.body.call.id).toBe(call.id);
 
     const join = (await alice.agent.post(`/api/v1/calls/${call.id}/join`).expect(200)).body;
-    expect(join.roomName).toMatch(new RegExp(`^${APP_ID}/orbit-[0-9a-f]{24}$`));
+    expect(join.roomName).toMatch(new RegExp(`^${APP_ID}/zing-[0-9a-f]{24}$`));
     expect(join.moderator).toBe(true);
     const claims = jwt.verify(join.jwt, publicKey, { algorithms: ["RS256"], complete: true });
     expect(claims.header.kid).toBe(`${APP_ID}/abc123`);

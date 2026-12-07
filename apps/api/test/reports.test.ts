@@ -95,7 +95,7 @@ describe("CSV export", () => {
 
     const res = await agent.get(`/api/v1/reports/time-entries.csv?from=${utc(5).toISOString()}&to=${utc(12).toISOString()}`).expect(200);
     expect(res.headers["content-type"]).toContain("text/csv");
-    expect(res.headers["content-disposition"]).toMatch(/^attachment; filename="?orbit-time-me-2026-01-05-to-2026-01-12\.csv"?$/);
+    expect(res.headers["content-disposition"]).toMatch(/^attachment; filename="?zing-planner-time-me-2026-01-05-to-2026-01-12\.csv"?$/);
     const lines = res.text.replace(/^﻿/, "").trim().split("\r\n");
     expect(lines[0]).toBe("Date,Person,Email,Project,Task,Start,End,Minutes in range,Source,Note");
     expect(lines[1]).toBe(`2026-01-05,u,u@x.io,,"Fix ""quotes"", commas",2026-01-05 09:00,2026-01-05 10:00,60,timer,"'=HYPERLINK(""http://evil"")"`);

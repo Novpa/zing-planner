@@ -5,7 +5,7 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
-import { getSocket, type OrbitSocket } from "./socket";
+import { getSocket, type ZingSocket } from "./socket";
 import { whenCreated } from "./notes";
 
 /** connecting → (synced | offline); "missing" when the note doesn't exist or isn't visible. */
@@ -21,7 +21,7 @@ const bytes = (data: ArrayBuffer | Uint8Array) => (data instanceof Uint8Array ? 
 export class NoteProvider {
   readonly awareness: awarenessProtocol.Awareness;
   status: NoteSyncStatus = "connecting";
-  private socket: OrbitSocket;
+  private socket: ZingSocket;
   private listeners = new Set<(status: NoteSyncStatus) => void>();
   private joined = false;
   /** Whether the editor is on screen; joins that finish after it left are ignored. */

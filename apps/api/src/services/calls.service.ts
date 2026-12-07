@@ -102,7 +102,7 @@ export async function startCall(auth: AccessClaims, input: StartCallInput): Prom
     ({ id } = await prisma.call.create({
       data: {
         title,
-        roomName: `orbit-${crypto.randomBytes(12).toString("hex")}`,
+        roomName: `zing-${crypto.randomBytes(12).toString("hex")}`,
         channelId: input.channelId ?? null,
         eventId: input.eventId ?? null,
         startedById: auth.sub,

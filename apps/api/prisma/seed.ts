@@ -9,9 +9,9 @@ const COMPANY = { id: "gaynav", name: "gaynav", slug: "gaynav" };
 const PASSWORD = "password123";
 
 const people: { email: string; name: string; role: Role; avatarColor: string }[] = [
-  { email: "admin@orbit.local", name: "Alex Admin", role: "ADMIN", avatarColor: "#6366f1" },
-  { email: "manager@orbit.local", name: "Morgan Manager", role: "MANAGER", avatarColor: "#0ea5e9" },
-  { email: "member@orbit.local", name: "Sam Member", role: "MEMBER", avatarColor: "#10b981" },
+  { email: "admin@zingplanner.local", name: "Alex Admin", role: "ADMIN", avatarColor: "#6366f1" },
+  { email: "manager@zingplanner.local", name: "Morgan Manager", role: "MANAGER", avatarColor: "#0ea5e9" },
+  { email: "member@zingplanner.local", name: "Sam Member", role: "MEMBER", avatarColor: "#10b981" },
 ];
 
 async function main() {

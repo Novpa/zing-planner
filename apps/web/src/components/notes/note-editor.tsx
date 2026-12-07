@@ -140,7 +140,7 @@ export default function NoteEditor({
     );
 
   return (
-    <BlockNoteView editor={editor} theme={dark ? "dark" : "light"} className="orbit-note">
+    <BlockNoteView editor={editor} theme={dark ? "dark" : "light"} className="zing-note">
       <SuggestionMenuController triggerCharacter="@" getItems={async (query) => mentionItems(query)} />
     </BlockNoteView>
   );

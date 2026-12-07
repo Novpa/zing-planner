@@ -4,7 +4,7 @@ import { useEffect, type RefObject } from "react";
 import { Draggable } from "@fullcalendar/interaction";
 
 /**
- * Makes elements with `data-task-id` inside `container` draggable onto an OrbitCalendar.
+ * Makes elements with `data-task-id` inside `container` draggable onto an ZingCalendar.
  * The drop preview uses `data-task-title` and `data-task-duration` (minutes).
  */
 export function useTaskDraggable(container: RefObject<HTMLElement | null>, enabled = true) {

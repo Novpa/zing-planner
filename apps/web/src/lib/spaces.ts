@@ -16,7 +16,7 @@ import type {
 import { api } from "./api";
 
 /** MIME type used when a task row is dragged (natively) onto a list in the sidebar. */
-export const TASK_DRAG_TYPE = "application/x-orbit-task";
+export const TASK_DRAG_TYPE = "application/x-zing-task";
 
 export const spaceKeys = {
   tree: ["spaces"] as const,

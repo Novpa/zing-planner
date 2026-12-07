@@ -89,7 +89,7 @@ function renderEvent(arg: EventContentArg) {
 /** A point in the day grid: its position as a fraction of the grid, and where it sits on screen. */
 type Anchor = { ratio: number; offset: number };
 
-export interface OrbitCalendarProps {
+export interface ZingCalendarProps {
   view: CalendarView;
   /** Any date inside the range to show; navigation is controlled by changing this. */
   date: Date;
@@ -107,7 +107,7 @@ export interface OrbitCalendarProps {
   colorByPerson?: boolean;
 }
 
-export function OrbitCalendar({
+export function ZingCalendar({
   view,
   date,
   events,
@@ -119,7 +119,7 @@ export function OrbitCalendar({
   onEventClick,
   onTaskDrop,
   colorByPerson = false,
-}: OrbitCalendarProps) {
+}: ZingCalendarProps) {
   const ref = useRef<FullCalendar>(null);
   const [prefs] = useCalendarPrefs();
 

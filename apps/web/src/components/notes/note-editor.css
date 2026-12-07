@@ -1,5 +1,5 @@
 /* BlockNote, dressed in Zing Planner's colors (light and dark come from the app's tokens). */
-.orbit-note.bn-container {
+.zing-note.bn-container {
   --bn-font-family: inherit;
   --bn-border-radius-small: 6px;
   --bn-border-radius-medium: 10px;
@@ -22,18 +22,18 @@
 }
 
 /* The drag handles live in a 54px gutter (the page pulls it into its left margin on wide screens). */
-.orbit-note .bn-editor {
+.zing-note .bn-editor {
   padding-inline: 54px 0;
   min-height: 40vh;
   font-size: 16px;
 }
 @media (max-width: 767px) {
-  .orbit-note .bn-editor {
+  .zing-note .bn-editor {
     padding-inline: 0;
   }
 }
 
 /* Empty first line hint, Notion-style. */
-.orbit-note .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+.zing-note .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
   color: color-mix(in srgb, var(--muted) 70%, transparent);
 }

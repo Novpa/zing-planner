@@ -24,5 +24,5 @@ if (!user) {
   process.exit(1);
 }
 await asSystem(() => prisma.user.update({ where: { id: user.id }, data: { isSuperAdmin: !remove } }));
-console.log(remove ? `${email} is no longer a super admin.` : `${email} is now a super admin. Reload Orbit to see the Companies console.`);
+console.log(remove ? `${email} is no longer a super admin.` : `${email} is now a super admin. Reload Zing Planner to see the Companies console.`);
 await prisma.$disconnect();

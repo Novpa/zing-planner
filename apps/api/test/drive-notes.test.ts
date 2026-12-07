@@ -24,7 +24,7 @@ class FakeDrive {
     return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   }
   private multipart(body: string) {
-    const parts = body.split(/--orbit[a-z0-9]+/).filter((p) => p.includes("Content-Type"));
+    const parts = body.split(/--zing[a-z0-9]+/).filter((p) => p.includes("Content-Type"));
     const content = (p: string) => p.slice(p.indexOf("\r\n\r\n") + 4).replace(/\r\n$/, "");
     return { meta: JSON.parse(content(parts[0])), html: content(parts[1]) };
   }
@@ -130,7 +130,7 @@ describe("note → HTML", () => {
           { type: "image", props: { url: "/api/v1/notes/x/images/abc.png", caption: "Mock" } },
         ]),
       },
-      { origin: "https://orbit.test" },
+      { origin: "https://zing.test" },
     );
     expect(html).toContain("<h1>🚀 Plan</h1>");
     expect(html).toContain("<h2>Goals</h2>");
@@ -142,7 +142,7 @@ describe("note → HTML", () => {
     expect(html).toContain("<i>Less is more</i>");
     expect(html).toContain(">npm start</pre>");
     expect(html).toMatch(/<th[^>]*>Who<\/th>.*<td[^>]*>Slides<\/td>/);
-    expect(html).toContain('<a href="https://orbit.test/api/v1/notes/x/images/abc.png">Mock</a>'); // not embeddable → linked
+    expect(html).toContain('<a href="https://zing.test/api/v1/notes/x/images/abc.png">Mock</a>'); // not embeddable → linked
   });
 });
 

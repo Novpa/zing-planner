@@ -17,7 +17,7 @@ const doRefresh = () => fetch("/api/v1/auth/refresh", { method: "POST", credenti
  * across tabs (a Web Lock), since all tabs share the session cookie and wake up together after sleep.
  */
 function refreshSession(): Promise<boolean> {
-  refreshing ??= (async () => (typeof navigator !== "undefined" && navigator.locks ? await navigator.locks.request("orbit-session-refresh", doRefresh) : await doRefresh()))().finally(() => {
+  refreshing ??= (async () => (typeof navigator !== "undefined" && navigator.locks ? await navigator.locks.request("zing-session-refresh", doRefresh) : await doRefresh()))().finally(() => {
     refreshing = null;
   });
   return refreshing;

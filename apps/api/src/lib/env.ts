@@ -71,7 +71,7 @@ export const env = {
   /** Web Push (system notifications on phones and laptops); hidden until both keys are set. */
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY?.trim() || undefined,
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY?.trim() || undefined,
-  vapidSubject: process.env.VAPID_SUBJECT?.trim() || "mailto:no-reply@orbit.local",
+  vapidSubject: process.env.VAPID_SUBJECT?.trim() || "mailto:no-reply@zingplanner.com",
   /** 32-byte key (base64) for encrypting third-party tokens at rest. */
   tokenEncryptionKey: process.env.TOKEN_ENCRYPTION_KEY || undefined,
   /** 8x8 Jitsi-as-a-Service video calls; hidden until all three are set. */

@@ -12,7 +12,7 @@ import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
 import { useHydrated } from "@/lib/use-hydrated";
 import { EmptyState } from "@/components/ui";
-import { OrbitCalendar, useCalendarActions, useTaskDraggable } from "@/components/calendar";
+import { ZingCalendar, useCalendarActions, useTaskDraggable } from "@/components/calendar";
 import { QuickAddInput } from "@/components/tasks/quick-add";
 import { TaskRow } from "@/components/tasks/task-row";
 import { isOverdue } from "@/components/tasks/due-label";
@@ -142,7 +142,7 @@ export default function TodayPage() {
             <ViewOptions />
           </div>
           <div className="min-h-0 flex-1">
-            <OrbitCalendar view="timeGridDay" date={today} events={events} {...handlers} />
+            <ZingCalendar view="timeGridDay" date={today} events={events} {...handlers} />
           </div>
         </div>
       </aside>
