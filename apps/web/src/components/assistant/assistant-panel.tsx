@@ -11,6 +11,7 @@ import { useStartTimer } from "@/lib/time";
 import { newId, useCreateNote } from "@/lib/notes";
 import { useFeature } from "@/lib/company";
 import { cn } from "@/lib/cn";
+import { useLockPageScrollOnPhones, useVisibleViewportStyle } from "@/lib/use-visible-viewport";
 import { canRecordVoice, useVoiceInput } from "@/lib/voice";
 import { Button } from "@/components/ui";
 import { useOpenTask } from "@/components/tasks/use-open-task";
@@ -115,6 +116,8 @@ function Panel({ onClose }: { onClose: () => void }) {
   const { openTask } = useOpenTask();
   const busy = turns.some((t) => t.role === "assistant" && t.streaming);
   const [canSpeak] = useState(canRecordVoice);
+  const viewportStyle = useVisibleViewportStyle(); // keeps the message box above the phone keyboard
+  useLockPageScrollOnPhones();
   // What was said goes into the box (after anything already typed) so it can be checked before sending.
   const voice = useVoiceInput((text) => setInput((typed) => (typed.trim() ? `${typed.trimEnd()} ${text}` : text)));
 
@@ -191,7 +194,7 @@ function Panel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <aside className="animate-slide-in fixed inset-y-0 right-0 z-40 flex w-[440px] max-w-full flex-col border-l border-border bg-surface shadow-2xl" aria-label="Zing Planner assistant">
+    <aside className="animate-slide-in fixed inset-y-0 right-0 z-40 flex w-[440px] max-w-full flex-col border-l border-border bg-surface shadow-2xl" style={viewportStyle} aria-label="Zing Planner assistant">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
         <Sparkles className="size-4 text-accent" />
         <h2 className="text-sm font-semibold">Ask Zing</h2>
@@ -214,7 +217,7 @@ function Panel({ onClose }: { onClose: () => void }) {
         </button>
       </header>
 
-      <div ref={scroller} className="flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
+      <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4" aria-live="polite">
         {!turns.length && (
           <div className="pt-6">
             <p className="text-lg font-semibold">How can I help?</p>
