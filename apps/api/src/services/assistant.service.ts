@@ -1,11 +1,12 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import type { z } from "zod";
-import type { AssistantStatusDTO, AssistantStreamEvent, assistantChatSchema } from "@orbit/shared";
+import { ASSISTANT_AUDIO_MAX_BYTES, type AssistantStatusDTO, type AssistantStreamEvent, type AssistantTranscriptDTO, type assistantChatSchema } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../lib/http";
-import { getLlm, type LlmAttachment, type LlmMessage, type ToolCall } from "../lib/llm";
+import { getLlm, LlmUnavailableError, type LlmAttachment, type LlmMessage, type ToolCall } from "../lib/llm";
 import { createRateLimiter } from "../lib/rate-limit";
+import { getSpeech, SPEECH_MIME_TYPES } from "../lib/speech";
 import type { AccessClaims } from "../lib/tokens";
 import { ATTACHMENTS_PER_QUESTION } from "./assistant-sources";
 import { runTool, toolDeclarationsFor, toolStatus, type ToolContext } from "./assistant-tools";
@@ -21,6 +22,12 @@ export const assistantLimiter = createRateLimiter({
   limit: 20,
   windowMs: 5 * 60_000,
   message: "You've asked a lot in a short time. Give it a few minutes and try again.",
+});
+
+export const transcribeLimiter = createRateLimiter({
+  limit: 30,
+  windowMs: 5 * 60_000,
+  message: "That's a lot of voice messages in a short time. Give it a few minutes and try again.",
 });
 
 export function status(): AssistantStatusDTO {
@@ -131,4 +138,20 @@ export async function chat(auth: AccessClaims, input: ChatInput, emit: (event: A
 
   emit({ type: "text", delta: "\n\nThat needed more steps than I'm allowed. Could you narrow the question down?" });
   emit({ type: "done" });
+}
+
+/** Mic button: a short recording in, the words out (they go into the message box; nothing is sent yet). */
+export async function transcribe(auth: AccessClaims, mime: string | undefined, audio: Buffer, signal?: AbortSignal): Promise<AssistantTranscriptDTO> {
+  const speech = getSpeech();
+  if (!speech) throw new HttpError(503, "The assistant isn't set up. Add OPENAI_API_KEY to the API's .env.", "assistant_disabled");
+  if (!mime || !SPEECH_MIME_TYPES.includes(mime)) throw new HttpError(415, "This browser recorded audio in a format Zing can't read.", "unsupported_type");
+  if (!audio.length) throw new HttpError(400, "The recording was empty. Try again.", "empty");
+  if (audio.length > ASSISTANT_AUDIO_MAX_BYTES) throw new HttpError(413, "The recording is too long. Keep it under 2 minutes.", "too_large");
+  transcribeLimiter.check(auth.sub);
+  try {
+    return { text: await speech.transcribe(audio, mime, signal) };
+  } catch (err) {
+    if (err instanceof LlmUnavailableError) throw new HttpError(503, err.message, "assistant_unavailable");
+    throw err;
+  }
 }

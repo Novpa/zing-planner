@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, Check, ChevronDown, Loader2, RotateCcw, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Loader2, Mic, RotateCcw, Sparkles, Square, X } from "lucide-react";
 import type { AssistantAction, AssistantStreamEvent } from "@orbit/shared";
 import { streamAssistant, useAssistantStatus } from "@/lib/assistant";
 import { useCreateTask, useUpdateTask } from "@/lib/tasks";
@@ -11,6 +11,7 @@ import { useStartTimer } from "@/lib/time";
 import { newId, useCreateNote } from "@/lib/notes";
 import { useFeature } from "@/lib/company";
 import { cn } from "@/lib/cn";
+import { canRecordVoice, useVoiceInput } from "@/lib/voice";
 import { Button } from "@/components/ui";
 import { useOpenTask } from "@/components/tasks/use-open-task";
 import { RichText } from "./rich-text";
@@ -113,6 +114,9 @@ function Panel({ onClose }: { onClose: () => void }) {
   const canReview = hasTables || hasNotes;
   const { openTask } = useOpenTask();
   const busy = turns.some((t) => t.role === "assistant" && t.streaming);
+  const [canSpeak] = useState(canRecordVoice);
+  // What was said goes into the box (after anything already typed) so it can be checked before sending.
+  const voice = useVoiceInput((text) => setInput((typed) => (typed.trim() ? `${typed.trimEnd()} ${text}` : text)));
 
   useEffect(() => {
     try {
@@ -122,7 +126,9 @@ function Panel({ onClose }: { onClose: () => void }) {
     }
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
   }, [turns]);
-  useEffect(() => inputRef.current?.focus(), []);
+  useEffect(() => {
+    if (voice.state === "idle") inputRef.current?.focus();
+  }, [voice.state]);
   useEffect(() => () => abort.current?.abort(), []);
 
   const patchLast = useCallback((fn: (t: Extract<Turn, { role: "assistant" }>) => Extract<Turn, { role: "assistant" }>) => {
@@ -256,31 +262,73 @@ function Panel({ onClose }: { onClose: () => void }) {
         }}
       >
         <div className="flex items-end gap-2 rounded-xl border border-border bg-background px-3 py-2 focus-within:border-accent">
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                ask(input);
-              }
-            }}
-            placeholder={canReview ? "Ask about your work, tables or notes…" : "Ask about your tasks, calendar or time…"}
-            aria-label="Ask Zing"
-            className="max-h-32 min-h-6 flex-1 resize-none bg-transparent py-0.5 text-sm placeholder:text-muted focus:outline-none"
-          />
-          {busy ? (
+          {voice.state === "idle" ? (
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                voice.clearError();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  ask(input);
+                }
+              }}
+              placeholder={canReview ? "Ask about your work, tables or notes…" : "Ask about your tasks, calendar or time…"}
+              aria-label="Ask Zing"
+              className="max-h-32 min-h-6 flex-1 resize-none bg-transparent py-0.5 text-sm placeholder:text-muted focus:outline-none"
+            />
+          ) : (
+            <p role="status" className="flex min-h-6 flex-1 items-center gap-2 py-0.5 text-sm text-muted">
+              {voice.state === "recording" ? (
+                <>
+                  <span className="size-2 animate-pulse rounded-full bg-danger" />
+                  Listening… {Math.floor(voice.seconds / 60)}:{String(voice.seconds % 60).padStart(2, "0")}
+                </>
+              ) : (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" /> Writing down what you said…
+                </>
+              )}
+            </p>
+          )}
+          {voice.state === "recording" ? (
+            <>
+              <button type="button" onClick={voice.cancel} className="rounded-lg p-1.5 text-muted hover:bg-foreground/10" aria-label="Cancel recording">
+                <X className="size-3.5" />
+              </button>
+              <button type="button" onClick={voice.stop} className="rounded-lg bg-accent p-1.5 text-accent-foreground" aria-label="Done speaking">
+                <Check className="size-3.5" />
+              </button>
+            </>
+          ) : busy ? (
             <button type="button" onClick={() => abort.current?.abort()} className="rounded-lg bg-foreground/10 p-1.5" aria-label="Stop">
               <Square className="size-3.5" fill="currentColor" />
             </button>
           ) : (
-            <button type="submit" disabled={!input.trim()} className="rounded-lg bg-accent p-1.5 text-accent-foreground disabled:opacity-30" aria-label="Send">
-              <ArrowUp className="size-3.5" />
-            </button>
+            <>
+              {canSpeak && (
+                <button
+                  type="button"
+                  onClick={voice.start}
+                  disabled={voice.state !== "idle"}
+                  className="rounded-lg p-1.5 text-muted hover:bg-foreground/10 hover:text-foreground disabled:opacity-30"
+                  aria-label="Speak"
+                  title="Speak (Indonesian, English or both)"
+                >
+                  <Mic className="size-3.5" />
+                </button>
+              )}
+              <button type="submit" disabled={!input.trim() || voice.state !== "idle"} className="rounded-lg bg-accent p-1.5 text-accent-foreground disabled:opacity-30" aria-label="Send">
+                <ArrowUp className="size-3.5" />
+              </button>
+            </>
           )}
         </div>
+        {voice.error && <p className="mt-1.5 px-1 text-[11px] text-danger">{voice.error}</p>}
         <p className="mt-1.5 px-1 text-[11px] text-muted">AI can make mistakes. Nothing changes until you confirm.</p>
       </form>
     </aside>

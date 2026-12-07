@@ -53,3 +53,11 @@ export interface AssistantStatusDTO {
   enabled: boolean;
   model: string | null;
 }
+
+/** Voice input: the browser records a short clip, the API turns it into text for the message box. */
+export const ASSISTANT_AUDIO_MAX_BYTES = 10 * 1024 * 1024;
+export const ASSISTANT_AUDIO_MAX_SECONDS = 120;
+
+export interface AssistantTranscriptDTO {
+  text: string;
+}

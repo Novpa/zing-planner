@@ -4,7 +4,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy policy</h1>
-      <p>Last updated: November 12, 2026</p>
+      <p>Last updated: December 7, 2026</p>
       <p>
         Zing Planner is an internal planning tool used only by employees of gaynav. Accounts are created by an administrator; there is no
         public sign-up.
@@ -34,7 +34,8 @@ export default function PrivacyPage() {
         Zing Planner runs on hosting providers (Vercel for the website, Railway for the server and database). Video calls are carried by 8x8
         (Jitsi as a Service). Files in tables are stored privately in Cloudflare R2. The optional AI assistant sends the question you ask,
         plus the details needed to answer it (tasks and calendar, and the tables, notes and files it reads for a review), to OpenAI. It
-        only reads what you yourself can see.
+        only reads what you yourself can see. If you use the microphone button, your recording is sent to OpenAI to be turned into
+        text and is not stored by Zing Planner.
       </p>
 
       <h2>Your choices</h2>

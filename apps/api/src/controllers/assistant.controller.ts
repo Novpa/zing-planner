@@ -40,3 +40,10 @@ export const chat: RequestHandler = async (req, res) => {
     res.end();
   }
 };
+
+export const transcribe: RequestHandler = async (req, res) => {
+  const audio = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const controller = new AbortController();
+  res.on("close", () => res.writableFinished || controller.abort()); // the user cancelled
+  res.json(await assistantService.transcribe(getAuth(req), req.headers["content-type"]?.split(";")[0].trim(), audio, controller.signal));
+};
