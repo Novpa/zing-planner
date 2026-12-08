@@ -2,7 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, Check, ChevronDown, Loader2, Mic, RotateCcw, Sparkles, Square, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowUp, Brain, Check, ChevronDown, Loader2, Mic, RotateCcw, Sparkles, Square, Volume2, VolumeX, X } from "lucide-react";
 import type { AssistantAction, AssistantStreamEvent } from "@orbit/shared";
 import { streamAssistant, useAssistantStatus } from "@/lib/assistant";
 import { useCreateTask, useUpdateTask } from "@/lib/tasks";
@@ -12,6 +13,7 @@ import { newId, useCreateNote } from "@/lib/notes";
 import { useFeature } from "@/lib/company";
 import { cn } from "@/lib/cn";
 import { useLockPageScrollOnPhones, useVisibleViewportStyle } from "@/lib/use-visible-viewport";
+import { useSpeaker } from "@/lib/speak";
 import { canRecordVoice, useVoiceInput } from "@/lib/voice";
 import { Button } from "@/components/ui";
 import { useOpenTask } from "@/components/tasks/use-open-task";
@@ -20,9 +22,41 @@ import { RichText } from "./rich-text";
 type ActionState = "pending" | "applying" | "done" | "dismissed" | "failed";
 type Turn =
   | { role: "user"; text: string }
-  | { role: "assistant"; text: string; actions: { action: AssistantAction; state: ActionState; result?: string }[]; status?: string; error?: string; streaming?: boolean };
+  | {
+      role: "assistant";
+      text: string;
+      actions: { action: AssistantAction; state: ActionState; result?: string }[];
+      status?: string;
+      error?: string;
+      streaming?: boolean;
+      /** Answered (from some point on) by the stronger model. */
+      deep?: boolean;
+    };
 
 const STORAGE_KEY = "orbit.assistant.v1";
+const DEEP_KEY = "zing.assistant.deep";
+const READ_ALOUD_KEY = "zing.assistant.read-aloud";
+
+/** A remembered on/off switch (per browser); storage may be blocked, then it just isn't remembered. */
+function useStoredSwitch(key: string) {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(key) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () =>
+    setOn((was) => {
+      try {
+        localStorage.setItem(key, was ? "0" : "1");
+      } catch {
+        /* not remembered */
+      }
+      return !was;
+    });
+  return [on, toggle] as const;
+}
 const SUGGESTIONS = ["What should I focus on today?", "Plan my afternoon around my calendar", "How much time did I track this week?", "What's overdue?"];
 /** Shown when Zing can read tables and notes. */
 const REVIEW_SUGGESTIONS = ["Review what's in our tables and notes", "Write a strategy document from our data"];
@@ -116,6 +150,13 @@ function Panel({ onClose }: { onClose: () => void }) {
   const { openTask } = useOpenTask();
   const busy = turns.some((t) => t.role === "assistant" && t.streaming);
   const [canSpeak] = useState(canRecordVoice);
+  const { data: status } = useAssistantStatus();
+  const qc = useQueryClient();
+  const [deepOn, toggleDeep] = useStoredSwitch(DEEP_KEY);
+  const [readAloud, toggleReadAloud] = useStoredSwitch(READ_ALOUD_KEY);
+  const speaker = useSpeaker();
+  const budgetReached = status?.budget === "reached";
+  const deepAllowed = status?.budget === "ok";
   const viewportStyle = useVisibleViewportStyle(); // keeps the message box above the phone keyboard
   useLockPageScrollOnPhones();
   // What was said goes into the box (after anything already typed) so it can be checked before sending.
@@ -143,23 +184,38 @@ function Panel({ onClose }: { onClose: () => void }) {
 
   async function ask(text: string) {
     const question = text.trim();
-    if (!question || busy) return;
+    if (!question || busy || budgetReached) return;
+    speaker.stop();
+    if (readAloud) speaker.unlock(); // this tap lets the phone read the answer when it arrives
+    const answerIndex = turns.length + 1;
+    let answer = "";
+    let failed = false;
     const history = toHistory([...turns, { role: "user", text: question }]);
     setTurns((all) => [...all, { role: "user", text: question }, { role: "assistant", text: "", actions: [], streaming: true, status: "Thinking…" }]);
     setInput("");
     abort.current = new AbortController();
     const onEvent = (e: AssistantStreamEvent) => {
-      if (e.type === "text") patchLast((t) => ({ ...t, text: t.text + e.delta, status: undefined }));
-      else if (e.type === "status") patchLast((t) => ({ ...t, status: e.text }));
+      if (e.type === "text") {
+        answer += e.delta;
+        patchLast((t) => ({ ...t, text: t.text + e.delta, status: undefined }));
+      } else if (e.type === "status") patchLast((t) => ({ ...t, status: e.text }));
+      else if (e.type === "deep") patchLast((t) => ({ ...t, deep: true }));
       else if (e.type === "action") patchLast((t) => ({ ...t, actions: [...t.actions, { action: e.action, state: "pending" }] }));
-      else if (e.type === "error") patchLast((t) => ({ ...t, error: e.message }));
+      else if (e.type === "error") {
+        failed = true;
+        patchLast((t) => ({ ...t, error: e.message }));
+      }
     };
+    const signal = abort.current.signal;
     try {
-      await streamAssistant(history, onEvent, abort.current.signal);
+      await streamAssistant(history, onEvent, signal, deepOn && deepAllowed);
     } catch (err) {
-      if (!abort.current.signal.aborted) patchLast((t) => ({ ...t, error: err instanceof Error ? err.message : "Something went wrong." }));
+      failed = true;
+      if (!signal.aborted) patchLast((t) => ({ ...t, error: err instanceof Error ? err.message : "Something went wrong." }));
     } finally {
       patchLast((t) => ({ ...t, streaming: false, status: undefined }));
+      qc.invalidateQueries({ queryKey: ["assistant", "status"] }); // budget may have moved
+      if (readAloud && answer.trim() && !failed && !signal.aborted) speaker.speak(`turn-${answerIndex}`, answer);
     }
   }
 
@@ -199,10 +255,25 @@ function Panel({ onClose }: { onClose: () => void }) {
         <Sparkles className="size-4 text-accent" />
         <h2 className="text-sm font-semibold">Ask Zing</h2>
         <span className="ml-auto" />
+        {speaker.supported && (
+          <button
+            onClick={() => {
+              if (readAloud) speaker.stop();
+              toggleReadAloud();
+            }}
+            className={cn("rounded-md p-1.5 hover:bg-foreground/5", readAloud ? "text-accent" : "text-muted hover:text-foreground")}
+            aria-pressed={readAloud}
+            aria-label="Read answers aloud"
+            title={readAloud ? "Reading answers aloud (tap to turn off)" : "Read answers aloud"}
+          >
+            {readAloud ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          </button>
+        )}
         {turns.length > 0 && (
           <button
             onClick={() => {
               abort.current?.abort();
+              speaker.stop();
               setTurns([]);
             }}
             className="rounded-md p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground"
@@ -242,7 +313,28 @@ function Panel({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             <div key={i} className="space-y-2">
+              {t.deep && (
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-accent">
+                  <Brain className="size-3.5" /> Thinking harder
+                </p>
+              )}
               {t.text && <RichText text={t.text} />}
+              {t.text && !t.streaming && speaker.supported && (
+                <button
+                  onClick={() => (speaker.speaking === `turn-${i}` ? speaker.stop() : speaker.speak(`turn-${i}`, t.text))}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted hover:bg-foreground/5 hover:text-foreground"
+                >
+                  {speaker.speaking === `turn-${i}` ? (
+                    <>
+                      <Square className="size-3" fill="currentColor" /> Stop reading
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="size-3.5" /> Read aloud
+                    </>
+                  )}
+                </button>
+              )}
               {t.status && (
                 <p className="inline-flex items-center gap-2 text-xs text-muted">
                   <Loader2 className="size-3.5 animate-spin" /> {t.status}
@@ -257,6 +349,19 @@ function Panel({ onClose }: { onClose: () => void }) {
         )}
       </div>
 
+      {budgetReached ? (
+        <p className="shrink-0 border-t border-border bg-danger/10 px-4 py-2.5 text-xs text-danger">
+          Zing has used this month&apos;s AI budget for your company. It&apos;s back on the 1st, or ask your admin about raising the limit.
+        </p>
+      ) : (
+        status?.budget === "warning" &&
+        status.budgetUsage && (
+          <p className="shrink-0 border-t border-border bg-amber-500/10 px-4 py-2.5 text-xs text-amber-700 dark:text-amber-400">
+            Your company has used ${status.budgetUsage.usedUsd.toFixed(2)} of this month&apos;s ${status.budgetUsage.limitUsd.toFixed(2)} AI budget. Zing
+            pauses at the limit, and the stronger model is off until next month.
+          </p>
+        )
+      )}
       <form
         className="shrink-0 border-t border-border p-3"
         onSubmit={(e) => {
@@ -282,6 +387,7 @@ function Panel({ onClose }: { onClose: () => void }) {
               }}
               placeholder={canReview ? "Ask about your work, tables or notes…" : "Ask about your tasks, calendar or time…"}
               aria-label="Ask Zing"
+              disabled={budgetReached}
               className="max-h-32 min-h-6 flex-1 resize-none bg-transparent py-0.5 text-sm placeholder:text-muted focus:outline-none"
             />
           ) : (
@@ -317,7 +423,7 @@ function Panel({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   onClick={voice.start}
-                  disabled={voice.state !== "idle"}
+                  disabled={voice.state !== "idle" || budgetReached}
                   className="rounded-lg p-1.5 text-muted hover:bg-foreground/10 hover:text-foreground disabled:opacity-30"
                   aria-label="Speak"
                   title="Speak (Indonesian, English or both)"
@@ -325,14 +431,35 @@ function Panel({ onClose }: { onClose: () => void }) {
                   <Mic className="size-3.5" />
                 </button>
               )}
-              <button type="submit" disabled={!input.trim() || voice.state !== "idle"} className="rounded-lg bg-accent p-1.5 text-accent-foreground disabled:opacity-30" aria-label="Send">
+              <button type="submit" disabled={!input.trim() || voice.state !== "idle" || budgetReached} className="rounded-lg bg-accent p-1.5 text-accent-foreground disabled:opacity-30" aria-label="Send">
                 <ArrowUp className="size-3.5" />
               </button>
             </>
           )}
         </div>
         {voice.error && <p className="mt-1.5 px-1 text-[11px] text-danger">{voice.error}</p>}
-        <p className="mt-1.5 px-1 text-[11px] text-muted">AI can make mistakes. Nothing changes until you confirm.</p>
+        <div className="mt-1.5 flex items-center gap-2 px-1">
+          <p className="min-w-0 flex-1 text-[11px] text-muted">AI can make mistakes. Nothing changes until you confirm.</p>
+          {status?.deepModel && (
+            <button
+              type="button"
+              onClick={toggleDeep}
+              disabled={!deepAllowed}
+              aria-pressed={deepOn && deepAllowed}
+              title={
+                deepAllowed
+                  ? "Use the stronger model for every answer (slower, costs more). Reviews and strategy documents use it anyway."
+                  : "Off while your company is near its monthly AI budget"
+              }
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] disabled:opacity-40",
+                deepOn && deepAllowed ? "border-accent bg-accent/10 text-accent" : "border-border text-muted hover:text-foreground",
+              )}
+            >
+              <Brain className="size-3" /> Think harder
+            </button>
+          )}
+        </div>
       </form>
     </aside>
   );

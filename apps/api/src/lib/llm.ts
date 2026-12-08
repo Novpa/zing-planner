@@ -28,14 +28,24 @@ export type LlmMessage =
   | { role: "assistant"; text: string; toolCalls?: ToolCall[] }
   | { role: "tool"; callId: string; result: Record<string, unknown>; attachments?: LlmAttachment[] };
 
-/** What a model streams back: pieces of its answer, then any tool calls it wants made. */
-export type LlmChunk = { text: string } | { toolCall: ToolCall };
+/** Tokens one request used (cached = the part of the input billed at the cheaper cached rate). */
+export interface LlmUsage {
+  model: string;
+  input: number;
+  cached: number;
+  output: number;
+}
+
+/** What a model streams back: pieces of its answer, then any tool calls it wants made, then what it cost. */
+export type LlmChunk = { text: string } | { toolCall: ToolCall } | { usage: LlmUsage };
 
 export interface LlmRequest {
   system: string;
   messages: LlmMessage[];
   tools: ToolDeclaration[];
   signal?: AbortSignal;
+  /** Models to try in order instead of the client's usual ones (e.g. the stronger model first). */
+  models?: string[];
 }
 
 export interface LlmClient {
@@ -129,10 +139,10 @@ class OpenAiClient implements LlmClient {
     return this.lastUsed;
   }
 
-  async *stream({ system, messages, tools, signal }: LlmRequest): AsyncIterable<LlmChunk> {
+  async *stream({ system, messages, tools, signal, models = this.models }: LlmRequest): AsyncIterable<LlmChunk> {
     const now = Date.now();
-    const healthy = this.models.filter((m) => (this.coolingUntil.get(m) ?? 0) < now);
-    const candidates = healthy.length ? healthy : this.models; // everything cooling: try anyway
+    const healthy = models.filter((m) => (this.coolingUntil.get(m) ?? 0) < now);
+    const candidates = healthy.length ? healthy : models; // everything cooling: try anyway
     const toolList: ChatCompletionTool[] = tools.map((t) => ({ type: "function", function: t }));
 
     for (const model of candidates) {
@@ -156,12 +166,17 @@ class OpenAiClient implements LlmClient {
             ...(toolList.length && { tools: toolList }),
             // No reasoning_effort: with tools, newer models (gpt-5.4…) only accept their default on this endpoint.
             stream: true,
+            stream_options: { include_usage: true }, // a last chunk with the token counts, for company budgets
           },
           { signal: controller.signal },
         );
         // Tool calls arrive in pieces (name first, then the arguments a few characters at a time).
         const calls = new Map<number, { id: string; name: string; args: string }>();
         for await (const chunk of response) {
+          if (chunk.usage) {
+            const { prompt_tokens, completion_tokens, prompt_tokens_details } = chunk.usage;
+            yield { usage: { model: chunk.model || model, input: prompt_tokens, cached: prompt_tokens_details?.cached_tokens ?? 0, output: completion_tokens } };
+          }
           const delta = chunk.choices[0]?.delta;
           if (!delta) continue;
           if (delta.content) {

@@ -85,10 +85,18 @@ Set `OPENAI_API_KEY` in `apps/api/.env` (platform.openai.com → your project �
 - It never writes: changes come back as cards and only happen when the user clicks **Confirm**, through the
   regular API.
 - Models are tried in order (`OPENAI_MODEL`, default `gpt-5.4-mini`, then `OPENAI_FALLBACK_MODELS`, default
-  `gpt-4.1-mini`); a model that rate-limits, errors or
+  `gpt-5.4-nano`); a model that rate-limits, errors or
   stalls is skipped for a while. Per-user limit: 20 questions / 5 minutes.
-- Workspace data in a conversation is sent to OpenAI. By default OpenAI doesn't train on API data. Set a monthly
-  budget in the OpenAI dashboard (Settings → Limits).
+- **Stronger model** (`OPENAI_DEEP_MODEL`, default `gpt-5.4`): takes over an answer once Zing reads tables, notes or
+  files (reviews, strategy documents), or for every answer with **Think harder**. Not used from 80% of the
+  company's budget.
+- **Mic** (`OPENAI_TRANSCRIBE_MODEL`, default `gpt-transcribe`): speech to text into the message box.
+  **Read aloud** uses the device's own voices (Web Speech API), so it costs nothing and sends nothing.
+- **Budgets:** every question and recording is costed from the price table in `apps/api/src/lib/ai-prices.ts`
+  (update it when OpenAI's prices change) and added up per company per month (`AiUsage`). The super admin sets a
+  monthly limit per company in the Companies console; Zing pauses at 100% until the 1st.
+- Workspace data in a conversation is sent to OpenAI. By default OpenAI doesn't train on API data. Also set an
+  overall limit in the OpenAI dashboard (Settings → Limits) as a backstop.
 
 ## Google Calendar sync (optional)
 

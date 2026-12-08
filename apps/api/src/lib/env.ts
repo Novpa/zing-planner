@@ -54,10 +54,12 @@ export const env = {
   /** Tried in order; a model that fails or stalls is skipped for a while. */
   openaiModels: [
     process.env.OPENAI_MODEL || "gpt-5.4-mini",
-    ...(process.env.OPENAI_FALLBACK_MODELS ?? "gpt-4.1-mini").split(",").map((m) => m.trim()),
+    ...(process.env.OPENAI_FALLBACK_MODELS ?? "gpt-5.4-nano").split(",").map((m) => m.trim()),
   ].filter((m, i, all) => m && all.indexOf(m) === i),
-  /** Speech to text for the mic button, tried in order. */
-  openaiTranscribeModels: [process.env.OPENAI_TRANSCRIBE_MODEL || "gpt-4o-mini-transcribe", "whisper-1"].filter((m, i, all) => all.indexOf(m) === i),
+  /** For reviews, strategy documents and "Think harder" (several times the price; the usual models are the fallback). */
+  openaiDeepModel: process.env.OPENAI_DEEP_MODEL?.trim() || "gpt-5.4",
+  /** Speech to text for the mic button, tried in order (gpt-4o-mini-transcribe shuts down 2027-02-26). */
+  openaiTranscribeModels: [process.env.OPENAI_TRANSCRIBE_MODEL || "gpt-transcribe", "gpt-4o-mini-transcribe"].filter((m, i, all) => all.indexOf(m) === i),
   /** Files in table cells (Cloudflare R2, S3-compatible); the Files column is hidden until all four are set. */
   r2: {
     accountId: process.env.R2_ACCOUNT_ID || undefined,

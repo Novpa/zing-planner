@@ -15,13 +15,13 @@ export function useAssistantStatus() {
 }
 
 /** POSTs the conversation and calls `onEvent` for each server-sent event as it arrives. */
-export async function streamAssistant(messages: AssistantChatInput["messages"], onEvent: (e: AssistantStreamEvent) => void, signal: AbortSignal) {
+export async function streamAssistant(messages: AssistantChatInput["messages"], onEvent: (e: AssistantStreamEvent) => void, signal: AbortSignal, deep = false) {
   const post = () =>
     fetch("/api/v1/assistant/chat", {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({ messages, deep }),
       signal,
     });
 

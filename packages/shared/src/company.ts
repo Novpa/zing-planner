@@ -32,6 +32,8 @@ export interface PlatformCompanyDTO extends CompanyDTO {
   slug: string;
   timezone: string;
   maxSeats: number | null;
+  /** Monthly limit for Zing's AI spend in USD; null = no limit */
+  aiBudgetUsd: number | null;
   status: CompanyStatus;
   createdAt: string;
   activeUsers: number;
@@ -51,6 +53,7 @@ const name = z.string().trim().min(1).max(80);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const timezone = z.string().min(1).max(64);
 const maxSeats = z.number().int().min(1).max(10_000).nullable();
+const aiBudgetUsd = z.number().min(1).max(100_000).nullable();
 
 export const createCompanySchema = z.object({
   name,
@@ -72,6 +75,7 @@ export const updateCompanySchema = z.object({
   timezone: timezone.optional(),
   features: z.array(featureSchema).optional(),
   maxSeats: maxSeats.optional(),
+  aiBudgetUsd: aiBudgetUsd.optional(),
   status: z.enum(["ACTIVE", "SUSPENDED"]).optional(),
 });
 export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;

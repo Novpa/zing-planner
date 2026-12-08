@@ -4,7 +4,8 @@ import { LlmUnavailableError } from "./llm";
 
 /** Speech to text for the assistant's mic button. */
 export interface SpeechToText {
-  transcribe(audio: Buffer, mime: string, signal?: AbortSignal): Promise<string>;
+  /** The words, and which model heard them (for the company's AI budget). */
+  transcribe(audio: Buffer, mime: string, signal?: AbortSignal): Promise<{ text: string; model: string }>;
 }
 
 /** What browsers record (Chrome/Edge webm, Firefox ogg, Safari mp4) plus common uploads; the file name tells OpenAI the format. */
@@ -42,7 +43,7 @@ class OpenAiSpeech implements SpeechToText {
       try {
         const file = await toFile(audio, `speech.${EXTENSIONS[mime] ?? "webm"}`, { type: mime });
         const res = await this.ai.audio.transcriptions.create({ model, file, prompt: HINT }, { signal });
-        return res.text.trim();
+        return { text: res.text.trim(), model };
       } catch (err) {
         if (signal?.aborted) throw err;
         console.warn(`[assistant] transcription with ${model} failed (${err instanceof APIError ? (err.status ?? "network") : String(err)})`);

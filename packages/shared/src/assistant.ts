@@ -11,6 +11,8 @@ export const assistantChatSchema = z.object({
     .min(1)
     .max(ASSISTANT_MAX_MESSAGES)
     .refine((m) => m.at(-1)?.role === "user", "The last message must be from the user"),
+  /** "Think harder": use the stronger model from the start (otherwise it takes over once Zing starts reading sources). */
+  deep: z.boolean().optional(),
 });
 export type AssistantChatInput = z.input<typeof assistantChatSchema>;
 
@@ -46,12 +48,39 @@ export type AssistantStreamEvent =
   | { type: "status"; text: string }
   | { type: "text"; delta: string }
   | { type: "action"; action: AssistantAction }
+  /** The stronger model is answering from here on. */
+  | { type: "deep" }
   | { type: "done" }
   | { type: "error"; message: string };
 
 export interface AssistantStatusDTO {
   enabled: boolean;
   model: string | null;
+  /** Used for reviews, strategy documents and "Think harder". */
+  deepModel: string | null;
+  /** The company's monthly AI budget: "warning" from 80%, "reached" at 100% (Zing pauses until the 1st). */
+  budget: AiBudgetState;
+  /** Spend and limit, for company admins only. */
+  budgetUsage?: { usedUsd: number; limitUsd: number };
+}
+
+export type AiBudgetState = "ok" | "warning" | "reached";
+
+export interface AiBudgetDTO {
+  state: AiBudgetState;
+  usedUsd: number;
+  /** null = no limit */
+  limitUsd: number | null;
+}
+
+/** One month of a company's Zing spend (platform console). */
+export interface AiUsageMonthDTO {
+  /** "2026-12" (UTC, like OpenAI's billing) */
+  month: string;
+  costUsd: number;
+  questions: number;
+  recordings: number;
+  models: { model: string; costUsd: number; requests: number }[];
 }
 
 /** Voice input: the browser records a short clip, the API turns it into text for the message box. */

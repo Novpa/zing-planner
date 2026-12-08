@@ -1,15 +1,24 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import type { z } from "zod";
-import { ASSISTANT_AUDIO_MAX_BYTES, type AssistantStatusDTO, type AssistantStreamEvent, type AssistantTranscriptDTO, type assistantChatSchema } from "@orbit/shared";
+import {
+  ASSISTANT_AUDIO_MAX_BYTES,
+  ASSISTANT_AUDIO_MAX_SECONDS,
+  type AssistantStatusDTO,
+  type AssistantStreamEvent,
+  type AssistantTranscriptDTO,
+  type assistantChatSchema,
+} from "@orbit/shared";
+import { env } from "../lib/env";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../lib/http";
-import { getLlm, LlmUnavailableError, type LlmAttachment, type LlmMessage, type ToolCall } from "../lib/llm";
+import { getLlm, LlmUnavailableError, type LlmAttachment, type LlmMessage, type LlmUsage, type ToolCall } from "../lib/llm";
 import { createRateLimiter } from "../lib/rate-limit";
 import { getSpeech, SPEECH_MIME_TYPES } from "../lib/speech";
 import type { AccessClaims } from "../lib/tokens";
 import { ATTACHMENTS_PER_QUESTION } from "./assistant-sources";
 import { runTool, toolDeclarationsFor, toolStatus, type ToolContext } from "./assistant-tools";
+import { assertWithinBudget, budget, recordUsage } from "./ai-usage.service";
 import { activeCompany, enabledFeatures } from "./companies.service";
 
 type ChatInput = z.output<typeof assistantChatSchema>;
@@ -17,6 +26,9 @@ type ChatInput = z.output<typeof assistantChatSchema>;
 /** Rounds of "model asks for tools → we answer" before giving up on one question (reviews read many sources). */
 const MAX_STEPS = 10;
 const MAX_PROPOSALS = 5;
+/** Once Zing reads workspace content (a review or strategy), the stronger model takes over the rest of the answer. */
+const DEEP_TOOLS = new Set(["list_sources", "search_sources", "read_table", "table_stats", "read_note", "read_file", "propose_strategy_document"]);
+const deepModels = () => [env.openaiDeepModel, ...env.openaiModels].filter((m, i, all) => all.indexOf(m) === i);
 
 export const assistantLimiter = createRateLimiter({
   limit: 20,
@@ -30,14 +42,22 @@ export const transcribeLimiter = createRateLimiter({
   message: "That's a lot of voice messages in a short time. Give it a few minutes and try again.",
 });
 
-export function status(): AssistantStatusDTO {
+export async function status(auth: AccessClaims): Promise<AssistantStatusDTO> {
   const llm = getLlm();
-  return { enabled: !!llm, model: llm?.model ?? null };
+  const b = await budget(auth.companyId);
+  return {
+    enabled: !!llm,
+    model: llm?.model ?? null,
+    deepModel: llm ? env.openaiDeepModel : null,
+    budget: b.state,
+    ...(auth.role === "ADMIN" && b.limitUsd !== null && { budgetUsage: { usedUsd: b.usedUsd, limitUsd: b.limitUsd } }),
+  };
 }
 
 /** Checks done before the response starts streaming, so they can still be normal HTTP errors. */
-export function assertCanChat(auth: AccessClaims) {
+export async function assertCanChat(auth: AccessClaims) {
   if (!getLlm()) throw new HttpError(503, "The assistant isn't set up. Add OPENAI_API_KEY to the API's .env.", "assistant_disabled");
+  await assertWithinBudget(auth.companyId);
   assistantLimiter.check(auth.sub);
 }
 
@@ -111,45 +131,73 @@ export async function chat(auth: AccessClaims, input: ChatInput, emit: (event: A
   const canRead = features.includes("tables") || features.includes("notes");
   const system = systemPrompt({ name: user.name, role: user.role, tz, now, workStartMin: user.workStartMin, workEndMin: user.workEndMin, canRead });
 
-  for (let step = 0; step < MAX_STEPS; step++) {
-    let text = "";
-    const calls: ToolCall[] = [];
-    for await (const chunk of llm.stream({ system, messages, tools: toolDeclarationsFor(features), signal })) {
-      if ("toolCall" in chunk) calls.push(chunk.toolCall);
-      else {
-        text += chunk.text;
-        emit({ type: "text", delta: chunk.text });
+  // The stronger model costs several times more: not once the company is near its budget.
+  const canGoDeep = (await budget(auth.companyId)).state === "ok";
+  let deep = false;
+  const goDeep = () => {
+    if (deep || !canGoDeep) return;
+    deep = true;
+    emit({ type: "deep" });
+  };
+  if (input.deep) goDeep();
+
+  const used: LlmUsage[] = [];
+  try {
+    for (let step = 0; step < MAX_STEPS; step++) {
+      let text = "";
+      const calls: ToolCall[] = [];
+      for await (const chunk of llm.stream({ system, messages, tools: toolDeclarationsFor(features), signal, models: deep ? deepModels() : undefined })) {
+        if ("usage" in chunk) used.push(chunk.usage);
+        else if ("toolCall" in chunk) calls.push(chunk.toolCall);
+        else {
+          text += chunk.text;
+          emit({ type: "text", delta: chunk.text });
+        }
+      }
+      if (!calls.length) {
+        emit({ type: "done" });
+        return;
+      }
+
+      // The model's turn (with its tool calls) goes back first, then one result per call.
+      messages.push({ role: "assistant", text, toolCalls: calls });
+      for (const call of calls) {
+        emit({ type: "status", text: toolStatus(call.name) });
+        attached = [];
+        const result = await runTool(call.name, call.args, ctx);
+        messages.push({ role: "tool", callId: call.id, result, ...(attached.length && { attachments: attached }) });
+        if (DEEP_TOOLS.has(call.name)) goDeep();
       }
     }
-    if (!calls.length) {
-      emit({ type: "done" });
-      return;
-    }
 
-    // The model's turn (with its tool calls) goes back first, then one result per call.
-    messages.push({ role: "assistant", text, toolCalls: calls });
-    for (const call of calls) {
-      emit({ type: "status", text: toolStatus(call.name) });
-      attached = [];
-      const result = await runTool(call.name, call.args, ctx);
-      messages.push({ role: "tool", callId: call.id, result, ...(attached.length && { attachments: attached }) });
+    emit({ type: "text", delta: "\n\nThat needed more steps than I'm allowed. Could you narrow the question down?" });
+    emit({ type: "done" });
+  } finally {
+    // One row per model per question. A stopped answer has no token count yet, so it isn't counted.
+    const byModel = new Map<string, LlmUsage>();
+    for (const u of used) {
+      const sum = byModel.get(u.model) ?? { model: u.model, input: 0, cached: 0, output: 0 };
+      byModel.set(u.model, { model: u.model, input: sum.input + u.input, cached: sum.cached + u.cached, output: sum.output + u.output });
     }
+    for (const u of byModel.values()) await recordUsage(auth.companyId, { kind: "chat", ...u });
   }
-
-  emit({ type: "text", delta: "\n\nThat needed more steps than I'm allowed. Could you narrow the question down?" });
-  emit({ type: "done" });
 }
 
 /** Mic button: a short recording in, the words out (they go into the message box; nothing is sent yet). */
-export async function transcribe(auth: AccessClaims, mime: string | undefined, audio: Buffer, signal?: AbortSignal): Promise<AssistantTranscriptDTO> {
+export async function transcribe(auth: AccessClaims, mime: string | undefined, audio: Buffer, seconds: number | undefined, signal?: AbortSignal): Promise<AssistantTranscriptDTO> {
   const speech = getSpeech();
   if (!speech) throw new HttpError(503, "The assistant isn't set up. Add OPENAI_API_KEY to the API's .env.", "assistant_disabled");
   if (!mime || !SPEECH_MIME_TYPES.includes(mime)) throw new HttpError(415, "This browser recorded audio in a format Zing can't read.", "unsupported_type");
   if (!audio.length) throw new HttpError(400, "The recording was empty. Try again.", "empty");
   if (audio.length > ASSISTANT_AUDIO_MAX_BYTES) throw new HttpError(413, "The recording is too long. Keep it under 2 minutes.", "too_large");
+  await assertWithinBudget(auth.companyId);
   transcribeLimiter.check(auth.sub);
   try {
-    return { text: await speech.transcribe(audio, mime, signal) };
+    const heard = await speech.transcribe(audio, mime, signal);
+    // Length from the browser's timer, kept within what a clip can be (or estimated from the size at ~32 kbit/s).
+    const length = Math.min(ASSISTANT_AUDIO_MAX_SECONDS, Math.max(1, seconds ?? (audio.length * 8) / 32_000));
+    await recordUsage(auth.companyId, { kind: "transcribe", model: heard.model, seconds: length });
+    return { text: heard.text };
   } catch (err) {
     if (err instanceof LlmUnavailableError) throw new HttpError(503, err.message, "assistant_unavailable");
     throw err;

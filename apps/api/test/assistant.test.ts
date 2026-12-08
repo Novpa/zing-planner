@@ -43,7 +43,7 @@ describe("assistant", () => {
   it("is off without an API key", async () => {
     setLlmForTests(null);
     const { agent } = await signedIn("u@x.io");
-    expect((await agent.get("/api/v1/assistant/status").expect(200)).body).toEqual({ enabled: false, model: null });
+    expect((await agent.get("/api/v1/assistant/status").expect(200)).body).toEqual({ enabled: false, model: null, deepModel: null, budget: "ok" });
     await ask(agent, "hi").expect(503);
   });
 

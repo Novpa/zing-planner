@@ -14,6 +14,7 @@ import { saveCompanyLogo } from "../lib/note-files";
 import { prisma } from "../lib/prisma";
 import { disconnectCompany, emitToCompany } from "../lib/realtime";
 import { asCompany, asSystem } from "../lib/tenant";
+import { usageHistory } from "./ai-usage.service";
 import { randomToken, sha256 } from "../lib/tokens";
 import { inviteEmail, passwordResetEmail } from "../emails/templates";
 import { forgetCompany, toCompanyDTO } from "./companies.service";
@@ -46,6 +47,7 @@ function toPlatformCompanyDTO(company: Company, counts?: { activeUsers: number; 
     slug: company.slug,
     timezone: company.timezone,
     maxSeats: company.maxSeats,
+    aiBudgetUsd: company.aiBudgetUsd,
     status: company.status,
     createdAt: company.createdAt.toISOString(),
     activeUsers: counts?.activeUsers ?? 0,
@@ -80,6 +82,7 @@ export async function getCompany(id: string) {
   );
   return {
     company: await withCounts(company),
+    aiUsage: await usageHistory(id),
     admins: admins.map((a): PlatformAdminDTO => ({ id: a.id, name: a.name, email: a.email, pending: a.passwordHash === null, active: a.active })),
   };
 }

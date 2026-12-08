@@ -69,7 +69,26 @@ describe("platform console", () => {
     const detail = (await owner.agent.get(`/api/v1/platform/companies/${company.id}`).expect(200)).body;
     expect(detail.admins).toEqual([{ id: admin.id, name: "Ada", email: "ada@acme.io", pending: false, active: true }]);
     // The console shows setup and head count only: nothing from inside the company.
-    expect(Object.keys(detail).sort()).toEqual(["admins", "company"]);
+    expect(Object.keys(detail).sort()).toEqual(["admins", "aiUsage", "company"]);
+  });
+
+  it("sets a company's monthly AI budget and shows its spend", async () => {
+    const owner = await superAdmin();
+    const { recordUsage, monthKey } = await import("../src/services/ai-usage.service");
+    await recordUsage(TEST_COMPANY, { kind: "chat", model: "gpt-5.4-mini", input: 1_000_000, cached: 0, output: 0 });
+    await recordUsage(TEST_COMPANY, { kind: "transcribe", model: "gpt-transcribe", seconds: 60 });
+
+    const res = await owner.agent.patch(`/api/v1/platform/companies/${TEST_COMPANY}`).send({ aiBudgetUsd: 25 }).expect(200);
+    expect(res.body.company.aiBudgetUsd).toBe(25);
+    await owner.agent.patch(`/api/v1/platform/companies/${TEST_COMPANY}`).send({ aiBudgetUsd: 0 }).expect(400);
+
+    const { aiUsage } = (await owner.agent.get(`/api/v1/platform/companies/${TEST_COMPANY}`).expect(200)).body;
+    expect(aiUsage).toHaveLength(6);
+    expect(aiUsage[0]).toMatchObject({ month: monthKey(), questions: 1, recordings: 1 });
+    expect(aiUsage[0].costUsd).toBeCloseTo(0.75 + 0.0045);
+    expect(aiUsage[1]).toMatchObject({ costUsd: 0, questions: 0, models: [] });
+
+    await owner.agent.patch(`/api/v1/platform/companies/${TEST_COMPANY}`).send({ aiBudgetUsd: null }).expect(200);
   });
 
   it("edits the profile and logo", async () => {

@@ -45,18 +45,20 @@ enum CompanyStatus {
 
 /// A customer. Everything people create belongs to exactly one company, and nobody sees another company's data.
 model Company {
-  id        String        @id @default(cuid())
-  name      String
-  slug      String        @unique
-  color     String        @default("#6366f1")
-  logoKey   String? // file under the data volume
-  timezone  String        @default("UTC") // default for new members
+  id          String        @id @default(cuid())
+  name        String
+  slug        String        @unique
+  color       String        @default("#6366f1")
+  logoKey     String? // file under the data volume
+  timezone    String        @default("UTC") // default for new members
   /// Optional features turned on for this company (see FEATURES in @orbit/shared)
-  features  String[]
-  maxSeats  Int? // null = unlimited
-  status    CompanyStatus @default(ACTIVE)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  features    String[]
+  maxSeats    Int? // null = unlimited
+  /// Monthly limit for Zing (OpenAI) spend in USD; null = no limit
+  aiBudgetUsd Float?
+  status      CompanyStatus @default(ACTIVE)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   users         User[]
   teams         Team[]
@@ -79,6 +81,7 @@ model Company {
   dataViews     DataView[]
   dataChanges   DataChange[]
   dataFiles     DataFile[]
+  aiUsage       AiUsage[]
 }
 
 model User {
@@ -753,4 +756,26 @@ model DataFile {
   @@index([tableId, status])
   @@index([status, createdAt])
   @@index([detachedAt])
+}
+
+/// Zing's OpenAI spend, one row per company, calendar month (UTC, "2026-12") and model; added to after
+/// every question or recording. Always queried with an explicit companyId (not tenant-scoped), because
+/// the platform console reads it across companies.
+model AiUsage {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  month        String
+  model        String
+  /// chat | transcribe
+  kind         String
+  requests     Int      @default(0)
+  inputTokens  BigInt   @default(0)
+  cachedTokens BigInt   @default(0)
+  outputTokens BigInt   @default(0)
+  audioSeconds Int      @default(0)
+  costUsd      Float    @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([companyId, month, model])
 }

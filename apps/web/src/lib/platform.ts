@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateCompanyInput, InviteCompanyAdminInput, PlatformAdminDTO, PlatformCompanyDTO, UpdateCompanyInput } from "@orbit/shared";
+import type { AiUsageMonthDTO, CreateCompanyInput, InviteCompanyAdminInput, PlatformAdminDTO, PlatformCompanyDTO, UpdateCompanyInput } from "@orbit/shared";
 import { api } from "./api";
 
 /** The platform owner's companies console (setup and head count only, never a company's content). */
@@ -10,7 +10,7 @@ export const platformKeys = {
   company: (id: string) => ["platform", "company", id] as const,
 };
 
-type CompanyDetail = { company: PlatformCompanyDTO; admins: PlatformAdminDTO[] };
+type CompanyDetail = { company: PlatformCompanyDTO; admins: PlatformAdminDTO[]; aiUsage: AiUsageMonthDTO[] };
 
 export function useCompanies() {
   return useQuery({ queryKey: platformKeys.companies, queryFn: () => api<{ companies: PlatformCompanyDTO[] }>("/platform/companies").then((r) => r.companies) });

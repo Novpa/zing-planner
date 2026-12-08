@@ -121,6 +121,11 @@ TOKEN_ENCRYPTION_KEY=<openssl rand -base64 32>
 
 # AI assistant (copy from your local apps/api/.env)
 OPENAI_API_KEY=<from local .env>
+# Optional; these are the defaults. Don't set OPENAI_FALLBACK_MODELS=gpt-4.1-mini (it shuts down 14 Jan 2027).
+# OPENAI_MODEL=gpt-5.4-mini
+# OPENAI_FALLBACK_MODELS=gpt-5.4-nano
+# OPENAI_DEEP_MODEL=gpt-5.4
+# OPENAI_TRANSCRIBE_MODEL=gpt-transcribe
 
 # Files in tables (Cloudflare R2: production bucket and its token)
 R2_ACCOUNT_ID=<Cloudflare account id>

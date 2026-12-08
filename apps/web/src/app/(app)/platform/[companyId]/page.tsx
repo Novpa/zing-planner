@@ -4,8 +4,9 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ChevronLeft, ImageUp, KeyRound, Mail, Pause, Play, Trash2, UserPlus } from "lucide-react";
-import { FEATURE_KEYS, FEATURES, type PlatformCompanyDTO } from "@orbit/shared";
+import { FEATURE_KEYS, FEATURES, type AiUsageMonthDTO, type PlatformCompanyDTO } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
+import { cn } from "@/lib/cn";
 import { useCompanyLogo, useInviteAdmin, usePlatformCompany, useResendInvite, useSendPasswordReset, useUpdateCompany } from "@/lib/platform";
 import { Button, Input, Label, Switch } from "@/components/ui";
 import { SettingsSkeleton } from "@/components/skeletons";
@@ -159,6 +160,63 @@ function Seats({ company }: { company: PlatformCompanyDTO }) {
   );
 }
 
+const usd = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(0)}`;
+const monthName = (key: string) => new Date(`${key}-01T00:00:00Z`).toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
+
+/** Zing's OpenAI spend this month and before (calendar months, UTC), and the monthly limit. */
+function AiUsage({ company, usage }: { company: PlatformCompanyDTO; usage: AiUsageMonthDTO[] }) {
+  const update = useUpdateCompany(company.id);
+  const [budget, setBudget] = useState(company.aiBudgetUsd?.toString() ?? "");
+  const value = budget ? Number(budget) : null;
+  const [current, ...earlier] = usage;
+  const limit = company.aiBudgetUsd;
+  const share = limit ? Math.min(1, current.costUsd / limit) : 0;
+  return (
+    <Card title="AI usage" description="What Zing costs this company at OpenAI, estimated from published prices. At the limit Zing pauses until the 1st; from 80% admins are warned and the stronger model is off.">
+      <div className="space-y-3 px-5 py-4">
+        <div className="flex items-baseline gap-2">
+          <p className="text-2xl font-semibold tabular-nums">{usd(current.costUsd)}</p>
+          <p className="text-sm text-muted">
+            {limit ? `of ${usd(limit)} this month` : "this month, no limit"} · {current.questions} questions · {current.recordings} voice messages
+          </p>
+        </div>
+        {limit && (
+          <div className="h-2 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={current.costUsd} aria-label="Share of the monthly AI budget used">
+            <div className={cn("h-full rounded-full", share >= 1 ? "bg-danger" : share >= 0.8 ? "bg-amber-500" : "bg-accent")} style={{ width: `${share * 100}%` }} />
+          </div>
+        )}
+        {current.models.length > 0 && (
+          <p className="text-xs text-muted">{current.models.map((m) => `${m.model} ${usd(m.costUsd)}`).join(" · ")}</p>
+        )}
+        <ul className="divide-y divide-border text-sm">
+          {earlier.map((m) => (
+            <li key={m.month} className="flex justify-between py-1.5">
+              <span className="text-muted">{monthName(m.month)}</span>
+              <span className="tabular-nums">{usd(m.costUsd)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <form
+        className="flex flex-wrap items-end gap-3 border-t border-border px-5 py-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          update.mutate({ aiBudgetUsd: value });
+        }}
+      >
+        <div className="w-40">
+          <Label htmlFor="company-ai-budget">Monthly limit (USD)</Label>
+          <Input id="company-ai-budget" type="number" min={1} step="any" placeholder="No limit" value={budget} onChange={(e) => setBudget(e.target.value)} />
+        </div>
+        <Button type="submit" className="ml-auto" disabled={value === limit || update.isPending}>
+          Save
+        </Button>
+        {update.error && <p className="w-full text-sm text-danger">{update.error.message}</p>}
+      </form>
+    </Card>
+  );
+}
+
 function Admins({ companyId, admins }: { companyId: string; admins: { id: string; name: string; email: string; pending: boolean; active: boolean }[] }) {
   const invite = useInviteAdmin(companyId);
   const resend = useResendInvite(companyId);
@@ -266,7 +324,7 @@ export default function PlatformCompanyPage() {
 
   if (error) return <p className="text-sm text-danger">{error.message}</p>;
   if (!data) return <SettingsSkeleton />;
-  const { company, admins } = data;
+  const { company, admins, aiUsage } = data;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -287,6 +345,7 @@ export default function PlatformCompanyPage() {
       <Profile key={`${company.name}|${company.color}|${company.timezone}`} company={company} />
       <Features company={company} />
       <Seats key={company.maxSeats ?? "none"} company={company} />
+      <AiUsage key={company.aiBudgetUsd ?? "none"} company={company} usage={aiUsage} />
       <Admins companyId={company.id} admins={admins} />
       <Access company={company} />
     </div>

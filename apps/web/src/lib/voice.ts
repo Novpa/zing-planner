@@ -41,6 +41,7 @@ export function useVoiceInput(onText: (text: string) => void) {
     const mimeType = MIME_TYPES.find((t) => MediaRecorder.isTypeSupported(t));
     const rec = new MediaRecorder(stream, { ...(mimeType && { mimeType }), audioBitsPerSecond: 32_000 });
     const chunks: Blob[] = [];
+    let startedAt = 0;
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
@@ -49,7 +50,8 @@ export function useVoiceInput(onText: (text: string) => void) {
       setState("transcribing");
       try {
         const audio = new Blob(chunks, { type: rec.mimeType || mimeType || "audio/webm" });
-        const { text } = await api<AssistantTranscriptDTO>("/assistant/transcribe", { method: "POST", body: audio, headers: { "Content-Type": audio.type } });
+        const seconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000)); // for the company's AI budget
+        const { text } = await api<AssistantTranscriptDTO>(`/assistant/transcribe?seconds=${seconds}`, { method: "POST", body: audio, headers: { "Content-Type": audio.type } });
         if (text) onTextRef.current(text);
         else setError("Didn't catch that. Try again a little closer to the mic.");
       } catch (err) {
@@ -61,6 +63,7 @@ export function useVoiceInput(onText: (text: string) => void) {
     keep.current = true;
     recorder.current = rec;
     rec.start();
+    startedAt = Date.now();
     setSeconds(0);
     setState("recording");
   }, []);

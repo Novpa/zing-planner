@@ -11,7 +11,7 @@ function fakeSpeech(text = "Tolong buatkan task follow up supplier besok jam 10"
     calls,
     async transcribe(audio, mime) {
       calls.push({ size: audio.length, mime });
-      return text;
+      return { text, model: "gpt-transcribe" };
     },
   };
 }
@@ -75,7 +75,7 @@ describe("assistant voice input", () => {
       return new Response(JSON.stringify({ text: "  check my calendar besok  " }), { headers: { "Content-Type": "application/json" } });
     }) as typeof fetch;
     const speech = createOpenAiSpeech("sk-test", ["gpt-busy", "whisper-1"], fetchImpl);
-    expect(await speech.transcribe(clip, "audio/mp4")).toBe("check my calendar besok");
+    expect(await speech.transcribe(clip, "audio/mp4")).toEqual({ text: "check my calendar besok", model: "whisper-1" });
     expect(requests.map((r) => r.model)).toEqual(["gpt-busy", "whisper-1"]);
     expect(requests[1]).toMatchObject({ filename: "speech.mp4", type: "audio/mp4" });
     expect(requests[1].prompt).toMatch(/Tolong .* check my calendar/);
