@@ -4,7 +4,8 @@ import type { Role } from "@orbit/shared";
 import { env } from "./env";
 
 export const ACCESS_TTL_SEC = 15 * 60;
-export const REFRESH_TTL_SEC = 7 * 24 * 60 * 60;
+/** Sliding: every refresh starts a new 30 days, so anyone who opens the app at least monthly stays signed in. */
+export const REFRESH_TTL_SEC = 30 * 24 * 60 * 60;
 
 export interface AccessClaims {
   sub: string;

@@ -35,10 +35,34 @@ describe("auth", () => {
     // Moments later, the same old token again (another tab waking up together): still let through.
     await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(200);
 
-    // Well after the fact it's treated as theft: it fails and kills the newer sessions too.
+    // Once the newer token has been used, the old one coming back later is treated as theft: it fails and
+    // kills the newer sessions too.
+    const newest = refreshCookie(await request(app).post("/api/v1/auth/refresh").set("Cookie", newRefresh).expect(200));
     await prisma.refreshToken.updateMany({ where: { replacedById: { not: null } }, data: { revokedAt: new Date(Date.now() - 60_000) } });
     await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(401);
-    await request(app).post("/api/v1/auth/refresh").set("Cookie", newRefresh).expect(401);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", newest).expect(401);
+  });
+
+  it("keeps a phone signed in when the answer to its refresh never arrived", async () => {
+    await createUser("a@x.io");
+    const login = await request(app).post("/api/v1/auth/login").send({ email: "a@x.io", password: "password123" });
+    const oldRefresh = refreshCookie(login);
+    // The server rotates the token, but the app was closed before it received the new one…
+    const lost = refreshCookie(await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(200));
+    await prisma.refreshToken.updateMany({ where: { replacedById: { not: null } }, data: { revokedAt: new Date(Date.now() - 6 * 60 * 60_000) } });
+
+    // …so hours later it tries the old token again: still signed in, and the lost token no longer works.
+    const next = refreshCookie(await request(app).post("/api/v1/auth/refresh").set("Cookie", oldRefresh).expect(200));
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", next).expect(200);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", lost).expect(401);
+  });
+
+  it("keeps sessions for 30 days from the last refresh", async () => {
+    await createUser("a@x.io");
+    const login = await request(app).post("/api/v1/auth/login").send({ email: "a@x.io", password: "password123" });
+    const cookies = login.headers["set-cookie"] as unknown as string[];
+    expect(cookies.find((c) => c.startsWith("orbit_rt="))).toMatch(/Max-Age=2592000/);
+    expect(cookies.find((c) => c.startsWith("orbit_session="))).toMatch(/Max-Age=2592000/);
   });
 
   it("doesn't let a just-rotated token back in after logging out", async () => {

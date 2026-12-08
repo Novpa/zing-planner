@@ -8,15 +8,25 @@ export class ApiError extends Error {
   }
 }
 
-let refreshing: Promise<boolean> | null = null;
+/**
+ * "expired" only when the API itself says the session is over. A phone waking up with no signal yet, or
+ * the server restarting for a deploy, is "unavailable": keep the session and let the request fail instead.
+ */
+type RefreshResult = "ok" | "expired" | "unavailable";
 
-const doRefresh = () => fetch("/api/v1/auth/refresh", { method: "POST", credentials: "include" }).then((r) => r.ok);
+let refreshing: Promise<RefreshResult> | null = null;
+
+const doRefresh = (): Promise<RefreshResult> =>
+  fetch("/api/v1/auth/refresh", { method: "POST", credentials: "include" }).then(
+    (r) => (r.ok ? "ok" : r.status === 401 ? "expired" : "unavailable"),
+    () => "unavailable",
+  );
 
 /**
  * One refresh at a time, however many requests hit an expired token concurrently: within this tab, and
  * across tabs (a Web Lock), since all tabs share the session cookie and wake up together after sleep.
  */
-function refreshSession(): Promise<boolean> {
+function refreshSession(): Promise<RefreshResult> {
   refreshing ??= (async () => (typeof navigator !== "undefined" && navigator.locks ? await navigator.locks.request("zing-session-refresh", doRefresh) : await doRefresh()))().finally(() => {
     refreshing = null;
   });
@@ -45,8 +55,10 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 
   let res = await doFetch();
   const isAuthCall = path.startsWith("/auth/") && path !== "/auth/me";
-  if (res.status === 401 && !isAuthCall && (await refreshSession())) {
-    res = await doFetch();
+  if (res.status === 401 && !isAuthCall) {
+    const refreshed = await refreshSession();
+    if (refreshed === "ok") res = await doFetch();
+    else if (refreshed === "unavailable") throw new ApiError(503, "unavailable", "Can't reach Zing Planner right now. Check your connection and try again.");
   }
   if (res.status === 401 && !isAuthCall && typeof window !== "undefined") {
     await redirectToLogin();

@@ -10,9 +10,9 @@ import { randomToken, REFRESH_TTL_SEC, sha256, signAccess, type SessionTokens } 
 const unauthenticated = (message = "Session expired") => new HttpError(401, message, "unauthenticated");
 
 /**
- * How long a just-rotated refresh token still works. A laptop waking from sleep fires several refreshes
- * at once (every open tab, the service worker) with the same token; only the first rotates it. The rest
- * arrive moments later and must not be mistaken for a stolen token, which would log the person out.
+ * How long a just-rotated refresh token still works alongside its replacement. A laptop waking from sleep
+ * fires several refreshes at once (every open tab, the service worker) with the same token; only the first
+ * rotates it. The rest arrive moments later and must not be mistaken for a stolen token.
  */
 const REUSE_GRACE_MS = 30_000;
 
@@ -56,12 +56,19 @@ export async function refresh(rawRefreshToken: string | undefined) {
   );
   if (!stored || stored.expiresAt < new Date() || !stored.user.active) throw unauthenticated();
   if (stored.revokedAt) {
-    // The same browser refreshing twice at once (tabs waking up together): fine, while its replacement is still live.
-    if (stored.replacedById && Date.now() - stored.revokedAt.getTime() < REUSE_GRACE_MS) {
-      const replacement = await prisma.refreshToken.findUnique({ where: { id: stored.replacedById } });
-      if (replacement && !replacement.revokedAt && replacement.expiresAt > new Date()) return { user: stored.user, tokens: await createSession(stored.user) };
+    const replacement = stored.replacedById ? await prisma.refreshToken.findUnique({ where: { id: stored.replacedById } }) : null;
+    // Its replacement was never used, so whoever holds this token never got the new one.
+    if (replacement && !replacement.revokedAt && replacement.expiresAt > new Date()) {
+      // Tabs waking up together: the other tab may hold the replacement, so both stay valid.
+      if (Date.now() - stored.revokedAt.getTime() < REUSE_GRACE_MS) return { user: stored.user, tokens: await createSession(stored.user) };
+      // A phone app closed, or out of signal, while its refresh was answered: the new token never arrived.
+      // Retire the lost one and continue the chain, instead of signing the person out.
+      const next = await issueSession(stored.user);
+      await prisma.refreshToken.update({ where: { id: replacement.id }, data: { revokedAt: new Date() } });
+      await prisma.refreshToken.update({ where: { id: stored.id }, data: { replacedById: next.id } });
+      return { user: stored.user, tokens: next.tokens };
     }
-    // Otherwise a rotated token was reused well after the fact (or after logging out): likely stolen.
+    // The newer token was already used (or the person logged out): an old token coming back is likely stolen.
     await revokeAllSessions(stored.userId);
     throw unauthenticated();
   }
