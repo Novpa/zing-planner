@@ -44,7 +44,11 @@ Board view and calendar view, formulas (e.g. Price × Quantity), links between t
 Copy recordings to R2 or Backblaze for long-term safety (today they live on one Railway disk at `/data`).
 
 ## Setup to-dos (outside the code)
-- **Railway:** `MAIL_FROM="Zing Planner <no-reply@zingplanner.com>"` (an address the mail provider allows).
+- **Email from `no-reply@zingplanner.com` via Resend** (decided 2026-12-08, for later). Until then emails keep
+  coming from the Hostinger mailbox `dev@gaynav.com`; meanwhile set Railway
+  `MAIL_FROM="Zing Planner <dev@gaynav.com>"` so the sender name says Zing Planner. Steps: Resend account → add
+  `zingplanner.com` → DNS records at GoDaddy → Verified → Railway `SMTP_URL` + `MAIL_FROM` → test with a password
+  reset. Details in docs/DEPLOY.md, "Email from zingplanner.com". Optional: a reply-to address (small code change).
 - **Google Cloud:** consent screen app name → Zing Planner; enable the Google Drive API and add the
   `drive.file` scope so "Copy my notes to Google Drive" works in production.
 - **zingplanner.com:** remove GoDaddy's parking/forwarding, add `www` in Vercel (redirect to the root). Then update

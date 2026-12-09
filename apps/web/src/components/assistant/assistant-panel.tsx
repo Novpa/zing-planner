@@ -225,28 +225,45 @@ function Panel({ onClose }: { onClose: () => void }) {
     );
   }
 
-  /** Confirming runs the normal API calls, so all the usual permission checks apply. */
-  function apply(turnIndex: number, action: AssistantAction) {
+  /**
+   * Confirming runs the normal API calls, so all the usual permission checks apply.
+   * mutateAsync, not mutate: mutate's per-call callbacks only fire for the latest call on a hook, so confirming
+   * several cards quickly left the earlier ones stuck on "Applying…" although they were saved.
+   */
+  async function apply(turnIndex: number, action: AssistantAction) {
     setActionState(turnIndex, action.id, "applying");
-    const ok = () => setActionState(turnIndex, action.id, "done");
-    const fail = (e: Error) => setActionState(turnIndex, action.id, "failed", e.message);
-    switch (action.type) {
-      case "create_task": {
-        const { dueAt, ...rest } = action.input;
-        return createTask.mutate({ ...rest, ...(dueAt && { dueAt: new Date(dueAt) }) }, { onSuccess: (task) => (ok(), openTask(task.id)), onError: fail });
+    let open: (() => void) | undefined; // after it's marked done, so a navigation hiccup never shows a saved change as failed
+    try {
+      switch (action.type) {
+        case "create_task": {
+          const { dueAt, ...rest } = action.input;
+          const task = await createTask.mutateAsync({ ...rest, ...(dueAt && { dueAt: new Date(dueAt) }) });
+          open = () => openTask(task.id);
+          break;
+        }
+        case "update_task": {
+          const { dueAt, ...rest } = action.patch;
+          const patch = { ...rest, ...(dueAt !== undefined && { dueAt: dueAt === null ? null : new Date(dueAt) }) };
+          await updateTask.mutateAsync({ id: action.taskId, patch });
+          break;
+        }
+        case "schedule_block":
+          await createEvent.mutateAsync({ ...action.input, startAt: new Date(action.input.startAt), endAt: new Date(action.input.endAt) });
+          break;
+        case "start_timer":
+          await startTimer.mutateAsync(action.input);
+          break;
+        case "create_note": {
+          const note = await createNote.mutateAsync({ ...action.input, id: newId() });
+          open = () => router.push(`/notes/${note.id}`);
+          break;
+        }
       }
-      case "update_task": {
-        const { dueAt, ...rest } = action.patch;
-        const patch = { ...rest, ...(dueAt !== undefined && { dueAt: dueAt === null ? null : new Date(dueAt) }) };
-        return updateTask.mutate({ id: action.taskId, patch }, { onSuccess: ok, onError: fail });
-      }
-      case "schedule_block":
-        return createEvent.mutate({ ...action.input, startAt: new Date(action.input.startAt), endAt: new Date(action.input.endAt) }, { onSuccess: ok, onError: fail });
-      case "start_timer":
-        return startTimer.mutate(action.input, { onSuccess: ok, onError: fail });
-      case "create_note":
-        return createNote.mutate({ ...action.input, id: newId() }, { onSuccess: (note) => (ok(), router.push(`/notes/${note.id}`)), onError: fail });
+      setActionState(turnIndex, action.id, "done");
+    } catch (e) {
+      return setActionState(turnIndex, action.id, "failed", e instanceof Error ? e.message : undefined);
     }
+    open?.();
   }
 
   return (

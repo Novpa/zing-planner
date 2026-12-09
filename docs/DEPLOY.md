@@ -152,8 +152,10 @@ VAPID_PRIVATE_KEY=<private key>
 VAPID_SUBJECT=mailto:dev@gaynav.com
 
 # Email through your Hostinger mailbox. Write the @ in the address as %40.
+# The address in MAIL_FROM must be one this mailbox may send as (normally the mailbox itself);
+# the name in front is what people see. To send as @zingplanner.com, see "Email from zingplanner.com".
 SMTP_URL=smtps://you%40yourdomain.com:<mailbox-password>@smtp.hostinger.com:465
-MAIL_FROM="Zing Planner <no-reply@zingplanner.com>"
+MAIL_FROM="Zing Planner <you@yourdomain.com>"
 ```
 
 Notes:
@@ -356,6 +358,18 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
   ```
 - **Recordings:** the `/data` volume lives on one Railway machine. For "forever", copy it regularly to cheap
   object storage (Backblaze B2 ≈ $7/TB/month). This can be automated later.
+
+**Email from zingplanner.com** (instead of a personal or company mailbox):
+1. Sign up for a sending service, e.g. [Resend](https://resend.com) (free tier) or Brevo, and add the domain
+   `zingplanner.com`.
+2. It shows a few DNS records (SPF, DKIM, usually a DMARC one). Add them exactly at GoDaddy → domain → DNS, and
+   wait until the service says **Verified**. Without them mail lands in spam or is refused.
+3. Create SMTP credentials in the service, then on Railway set (password special characters encoded as above):
+   ```
+   SMTP_URL=smtps://<smtp-username>:<smtp-password>@<smtp-host>:465
+   MAIL_FROM="Zing Planner <no-reply@zingplanner.com>"
+   ```
+4. Send yourself an invite or password reset and check it arrives from Zing Planner, not in spam.
 
 **Custom domain (currently `zingplanner.com`, bought at GoDaddy):**
 1. Vercel → project → **Settings → Domains → Add** → `zingplanner.com` (and `www.zingplanner.com`, redirecting to it).
