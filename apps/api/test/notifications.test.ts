@@ -89,6 +89,18 @@ describe("task reminders and assignment", () => {
     expect(body.notifications[0]).toMatchObject({ type: "task.assigned", payload: { title: "Review PR", byName: "alice" } });
     expect(testOutbox.map((m) => m.to)).toEqual([bob.email]);
   });
+
+  it("emails a reassigned task once, however often it goes back and forth", async () => {
+    const { user: alice, agent } = await signedIn("alice@x.io");
+    const { user: bob, agent: bobAgent } = await signedIn("bob@x.io");
+    const task = (await agent.post("/api/v1/tasks").send({ title: "Ping-pong", assigneeId: bob.id })).body.task;
+    for (let i = 0; i < 3; i++) {
+      await agent.patch(`/api/v1/tasks/${task.id}`).send({ assigneeId: alice.id }).expect(200);
+      await agent.patch(`/api/v1/tasks/${task.id}`).send({ assigneeId: bob.id }).expect(200);
+    }
+    expect((await bobAgent.get("/api/v1/notifications").expect(200)).body.unreadCount).toBe(4); // the bell still shows each one
+    expect(testOutbox.map((m) => m.to)).toEqual([bob.email]);
+  });
 });
 
 describe("notifications API", () => {

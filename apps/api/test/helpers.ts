@@ -8,6 +8,7 @@ import { testEmits } from "../src/lib/realtime";
 import { testPushes } from "../src/lib/push";
 import { asCompany, asSystem, setFallbackTenant } from "../src/lib/tenant";
 import { forgetCompany } from "../src/services/companies.service";
+import { inviteLimiter } from "../src/services/users.service";
 import { FEATURE_KEYS } from "@orbit/shared";
 
 // Safety net: these tests wipe every table. Without the vitest config's DATABASE_URL, Prisma would
@@ -27,6 +28,7 @@ export async function resetDb() {
   testOutbox.length = 0;
   testEmits.length = 0;
   testPushes.length = 0;
+  inviteLimiter.reset();
   await asSystem(wipe);
   forgetCompany(TEST_COMPANY);
   await prisma.company.create({ data: { id: TEST_COMPANY, name: "Test Co", slug: TEST_COMPANY, features: [...FEATURE_KEYS] } });

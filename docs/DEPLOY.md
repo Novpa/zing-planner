@@ -288,7 +288,7 @@ railway ssh -s "@orbit/api" -- npm run create-admin -w @orbit/api -- dev@gaynav.
 
 | Link starts with | Meaning |
 |---|---|
-| `https://orbit.gaynav.com/invite/…` | ✅ Production. Open it **within 7 days**, set your password, done. |
+| `https://orbit.gaynav.com/invite/…` | ✅ Production. Open it **within 48 hours**, set your password, done. |
 | `http://localhost:3100/invite/…` | ❌ It ran on your Mac (local database). Run the 13b command again, the whole line exactly as written. |
 
 > **Common mistake:** running `npm run create-admin …` on its own after `railway link`. `railway link` only selects

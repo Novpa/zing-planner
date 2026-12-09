@@ -58,12 +58,19 @@ async function withTracked(tasks: TaskWithRelations[]): Promise<TaskDTO[]> {
   return tasks.map((t) => toTaskDTO(t, tracked.get(t.id) ?? 0));
 }
 
+/** Last "assigned to you" email per task and person: reassigning back and forth mails once, the bell still updates. */
+const recentAssignEmails = new Map<string, number>();
+const ASSIGN_EMAIL_COOLDOWN_MS = 10 * 60_000;
+
 /** Tell someone a task was handed to them (never for self-assignment). */
 async function notifyAssigned(auth: AccessClaims, task: { id: string; title: string; assigneeId: string | null }) {
   if (!task.assigneeId || task.assigneeId === auth.sub) return;
   const actor = await prisma.user.findUnique({ where: { id: auth.sub }, select: { name: true } });
   const byName = actor?.name ?? "A teammate";
-  await notify(task.assigneeId, "task.assigned", { taskId: task.id, title: task.title, byName }, taskAssignedEmail({ title: task.title, byName, taskId: task.id }));
+  const key = `${task.id}:${task.assigneeId}`;
+  const emailNow = Date.now() - (recentAssignEmails.get(key) ?? 0) >= ASSIGN_EMAIL_COOLDOWN_MS;
+  if (emailNow) recentAssignEmails.set(key, Date.now());
+  await notify(task.assigneeId, "task.assigned", { taskId: task.id, title: task.title, byName }, emailNow ? taskAssignedEmail({ title: task.title, byName, taskId: task.id }) : undefined);
 }
 
 async function assertAssignable(assigneeId: string | null | undefined) {

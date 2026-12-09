@@ -30,25 +30,25 @@ function layout({ heading, body, cta }: { heading: string; body: string; cta?: {
 </body></html>`;
 }
 
-export function inviteEmail({ name, inviteUrl, invitedBy, company }: { name: string; inviteUrl: string; invitedBy: string; company: string }): EmailContent {
+export function inviteEmail({ name, inviteUrl, invitedBy, company, validFor }: { name: string; inviteUrl: string; invitedBy: string; company: string; validFor: string }): EmailContent {
   return {
     subject: `${invitedBy} invited you to ${company} on Zing Planner`,
-    text: `Hi ${name},\n\n${invitedBy} invited you to join ${company} on Zing Planner. Set your password here (link valid for 7 days):\n${inviteUrl}\n`,
+    text: `Hi ${name},\n\n${invitedBy} invited you to join ${company} on Zing Planner. Set your password here (link valid for ${validFor}):\n${inviteUrl}\n`,
     html: layout({
       heading: `You're invited, ${name}`,
-      body: `<p>${escape(invitedBy)} invited you to join <b>${escape(company)}</b> on Zing Planner, your team's home for tasks, calendar and time tracking.</p><p>The link is valid for 7 days.</p>`,
+      body: `<p>${escape(invitedBy)} invited you to join <b>${escape(company)}</b> on Zing Planner, your team's home for tasks, calendar and time tracking.</p><p>The link is valid for ${validFor}.</p>`,
       cta: { label: "Set up my account", url: inviteUrl },
     }),
   };
 }
 
-export function passwordResetEmail({ name, resetUrl, sentBy }: { name: string; resetUrl: string; sentBy: string }): EmailContent {
+export function passwordResetEmail({ name, resetUrl, sentBy, validFor }: { name: string; resetUrl: string; sentBy: string; validFor: string }): EmailContent {
   return {
     subject: "Set a new Zing Planner password",
-    text: `Hi ${name},\n\n${sentBy} sent you a link to choose a new Zing Planner password (valid for 7 days):\n${resetUrl}\n\nYour current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.\n`,
+    text: `Hi ${name},\n\n${sentBy} sent you a link to choose a new Zing Planner password (valid for ${validFor}):\n${resetUrl}\n\nYour current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.\n`,
     html: layout({
       heading: "Choose a new password",
-      body: `<p>Hi ${escape(name)}, ${escape(sentBy)} sent you a link to choose a new Zing Planner password. It's valid for 7 days.</p><p>Your current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.</p>`,
+      body: `<p>Hi ${escape(name)}, ${escape(sentBy)} sent you a link to choose a new Zing Planner password. It's valid for ${validFor}.</p><p>Your current password keeps working until you set a new one. If you didn't ask for this, you can ignore this email.</p>`,
       cta: { label: "Set a new password", url: resetUrl },
     }),
   };

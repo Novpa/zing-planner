@@ -3,6 +3,7 @@ import { prisma } from "../lib/prisma";
 import { asCompany, asSystem, currentCompanyId } from "../lib/tenant";
 import { activeCompany, assertSeatAvailable } from "./companies.service";
 import { HttpError, notFound } from "../lib/http";
+import { createRateLimiter } from "../lib/rate-limit";
 import { env } from "../lib/env";
 import { randomToken, sha256 } from "../lib/tokens";
 import { revokeAllSessions } from "./auth.service";
@@ -11,7 +12,27 @@ import { queueGoogleJob } from "./google-calendar.service";
 import { sendEmail } from "./email.service";
 import { inviteEmail } from "../emails/templates";
 
-const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Invite links: long enough for a weekend away, short enough that waiting for a fresh one is fair. */
+export const INVITE_TTL_MS = 48 * 60 * 60 * 1000;
+/** Password reset links. */
+export const RESET_TTL_MS = 60 * 60 * 1000;
+
+/** "1 hour", "48 hours", "12 minutes": for emails and wait messages. */
+export function durationText(ms: number) {
+  const min = Math.max(1, Math.ceil(ms / 60_000));
+  if (min < 60) return `${min} minute${min === 1 ? "" : "s"}`;
+  const hours = Math.ceil(min / 60);
+  return `${hours} hour${hours === 1 ? "" : "s"}`;
+}
+
+/** One live link per person: a new invite or reset email only goes out once the last link expired or was used. */
+export function assertNoLiveLink(user: { inviteToken: string | null; inviteExpiry: Date | null }) {
+  const left = user.inviteToken && user.inviteExpiry ? user.inviteExpiry.getTime() - Date.now() : 0;
+  if (left > 0) throw new HttpError(429, `The last link we emailed is still valid. You can send a new one in ${durationText(left)}, once it expires.`, "link_still_valid");
+}
+
+/** A generous cap that still stops a stuck button or a script from mass-mailing invites. */
+export const inviteLimiter = createRateLimiter({ limit: 20, windowMs: 60 * 60 * 1000, message: "That's a lot of invites in a short time. Please wait a while before sending more." });
 const AVATAR_COLORS = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6"];
 
 export function listActive() {
@@ -32,6 +53,7 @@ export async function updateProfile(userId: string, data: UpdateProfileInput) {
 
 /** Creates a pending user in the current company; returns the one-time invite URL (only its hash is stored). */
 export async function invite(actorId: string, input: InviteUserInput) {
+  inviteLimiter.check(actorId);
   const actor = await prisma.user.findUnique({ where: { id: actorId }, select: { name: true } });
   return inviteToCompany(currentCompanyId(), actor?.name ?? "Your team", input);
 }
@@ -60,7 +82,7 @@ export async function inviteToCompany(companyId: string, invitedBy: string, { em
     }),
   );
   const inviteUrl = `${env.webOrigin}/invite/${token}`;
-  await sendEmail(user.email, inviteEmail({ name, inviteUrl, invitedBy, company: company.name }));
+  await sendEmail(user.email, inviteEmail({ name, inviteUrl, invitedBy, company: company.name, validFor: durationText(INVITE_TTL_MS) }));
   // Still returned so an admin can share it directly if the email goes astray.
   return { user, inviteUrl };
 }

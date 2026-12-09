@@ -14,6 +14,8 @@ async function superAdmin() {
 }
 
 const tokenFrom = (url: string) => url.split("/invite/")[1];
+/** As if every emailed link had run out. */
+const expireLinks = () => asSystem(() => prisma.user.updateMany({ where: { inviteToken: { not: null } }, data: { inviteExpiry: new Date(Date.now() - 1000) } }));
 
 describe("platform console", () => {
   it("is only for the super admin", async () => {
@@ -42,8 +44,12 @@ describe("platform console", () => {
     // Someone who already has an account anywhere in Zing Planner can't be invited again.
     await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins`).send({ email: "owner@zingplanner.io", name: "Me" }).expect(409);
 
-    // A fresh link replaces the old one.
-    const resent = (await owner.agent.post(`/api/v1/platform/companies/${company.id}/admins/${admin.id}/resend`).expect(200)).body.inviteUrl;
+    // No second email while the first link still works; once it has expired, a fresh link replaces it.
+    const resendUrl = `/api/v1/platform/companies/${company.id}/admins/${admin.id}/resend`;
+    expect((await owner.agent.post(resendUrl).expect(429)).body.error).toMatchObject({ code: "link_still_valid", message: expect.stringContaining("48 hours") });
+    expect(testOutbox).toHaveLength(1);
+    await expireLinks();
+    const resent = (await owner.agent.post(resendUrl).expect(200)).body.inviteUrl;
     await request(app)
       .post("/api/v1/auth/accept-invite")
       .send({ token: tokenFrom(inviteUrl), password: "password123" })
@@ -148,5 +154,32 @@ describe("platform console", () => {
     await request(app).post("/api/v1/auth/login").send({ email: "ada@acme.io", password: "password123" }).expect(401);
     await request(app).post("/api/v1/auth/login").send({ email: "ada@acme.io", password: "brand-new-pass" }).expect(200);
     await request(app).post("/api/v1/auth/accept-invite").send({ token, password: "again-and-again" }).expect(400); // one use
+  });
+
+  it("sends one reset link at a time, valid for an hour", async () => {
+    const owner = await superAdmin();
+    await signedIn("ada@x.io");
+    const send = () => owner.agent.post("/api/v1/platform/password-reset").send({ email: "ada@x.io" });
+
+    await send().expect(200);
+    expect(testOutbox.at(-1)!.text).toContain("valid for 1 hour");
+    const expiry = (await prisma.user.findUniqueOrThrow({ where: { email: "ada@x.io" } })).inviteExpiry!;
+    expect(expiry.getTime() - Date.now()).toBeGreaterThan(59 * 60_000);
+    expect(expiry.getTime() - Date.now()).toBeLessThanOrEqual(60 * 60_000);
+
+    const again = (await send().expect(429)).body.error;
+    expect(again).toMatchObject({ code: "link_still_valid", message: expect.stringContaining("in 1 hour") });
+    expect(testOutbox).toHaveLength(1);
+
+    await expireLinks();
+    await send().expect(200);
+    expect(testOutbox).toHaveLength(2);
+  });
+
+  it("caps how many people one admin can invite in an hour", async () => {
+    const { agent } = await signedIn("admin@x.io", "ADMIN");
+    for (let i = 0; i < 20; i++) await agent.post("/api/v1/users/invite").send({ email: `p${i}@x.io`, name: `P${i}` }).expect(201);
+    expect((await agent.post("/api/v1/users/invite").send({ email: "one-more@x.io", name: "More" }).expect(429)).body.error.code).toBe("rate_limited");
+    expect(testOutbox).toHaveLength(20);
   });
 });
