@@ -156,7 +156,6 @@ export function HistoryList({ tableId, people, rowId, userId, row }: { tableId: 
           </li>
         )}
       </ol>
-      {restore.error && <p className="mt-3 text-sm text-danger">{restore.error.message}</p>}
       {hasNextPage && (
         <Button variant="ghost" className="mt-3 h-8 w-full text-sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
           {isFetchingNextPage ? "Loading…" : "Show older changes"}

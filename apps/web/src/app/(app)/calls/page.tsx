@@ -40,7 +40,6 @@ export default function CallsPage() {
           Video calls aren&apos;t set up yet. An admin needs to add the 8x8 JaaS keys to the server (see the README).
         </p>
       )}
-      {start.error && <p className="text-sm text-danger">{start.error.message}</p>}
 
       {live.length > 0 && (
         <section className="space-y-2">

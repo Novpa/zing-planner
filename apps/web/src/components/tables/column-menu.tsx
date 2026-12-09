@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpNarrowWide, EyeOff, Plus, Trash2, X } from "lucide-react";
 import { AUTO_COLUMN_TYPES, CHOICE_COLORS, COLUMN_TYPE_KEYS, COLUMN_TYPES, type Choice, type ColumnDTO, type ColumnOptions, type ColumnType } from "@orbit/shared";
 import { cn } from "@/lib/cn";
+import { confirmDialog } from "@/lib/confirm";
 import { CHOICE_DOT, Floating } from "./floating";
 import { TYPE_ICONS } from "./cells";
 import { useFeature } from "@/lib/company";
@@ -38,8 +39,8 @@ export function ColumnMenu({
   const [name, setName] = useState(col.name);
   const [typing, setTyping] = useState(false);
   const filesOn = useFeature("files");
-  const run = (fn: () => void) => () => {
-    fn();
+  const run = (fn: () => unknown) => () => {
+    void fn();
     onClose();
   };
   const saveName = () => name.trim() && name.trim() !== col.name && actions.rename(name.trim());
@@ -106,7 +107,7 @@ export function ColumnMenu({
         <ArrowRight className="size-4 text-muted" /> Move right
       </button>
       <div className="my-1 border-t border-border" />
-      <button className={cn(row, "text-danger")} onClick={run(() => confirm(`Delete the column “${col.name}”? Everything in it is removed for everyone.`) && actions.remove())}>
+      <button className={cn(row, "text-danger")} onClick={run(async () => (await confirmDialog({ title: `Delete the column “${col.name}”?`, message: "Everything in it is removed for everyone.", confirmLabel: "Delete column", danger: true })) && actions.remove())}>
         <Trash2 className="size-4" /> Delete column
       </button>
       {AUTO_COLUMN_TYPES.includes(col.type) && <p className="px-2 pb-1 pt-0.5 text-xs text-muted">Filled in automatically by Zing Planner.</p>}
@@ -193,7 +194,7 @@ export function ChoicesEditor({ choices, onChange }: { choices: Choice[]; onChan
           />
           <button
             aria-label={`Remove ${c.label}`}
-            onClick={() => confirm(`Remove “${c.label}”? Cells using it become empty.`) && onChange(choices.filter((x) => x.id !== c.id))}
+            onClick={async () => (await confirmDialog({ title: `Remove “${c.label}”?`, message: "Cells using it become empty.", confirmLabel: "Remove", danger: true })) && onChange(choices.filter((x) => x.id !== c.id))}
             className="rounded p-1 text-muted hover:text-danger"
           >
             <X className="size-3.5" />

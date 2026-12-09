@@ -42,7 +42,6 @@ function NewChannelDialog({ onClose, onDone }: { onClose: () => void; onDone: (i
           <Label htmlFor="channel-topic">Topic (optional)</Label>
           <Input id="channel-topic" placeholder="What's this channel about?" value={topic} onChange={(e) => setTopic(e.target.value)} />
         </div>
-        {create.error && <p className="text-sm text-danger">{create.error.message}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel

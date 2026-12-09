@@ -73,7 +73,6 @@ function EntryRow({ entry, editable, now }: { entry: TimeEntryDTO; editable: boo
           <Button variant="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing(false)}>
             Cancel
           </Button>
-          {update.error && <span className="text-xs text-danger">{update.error.message}</span>}
         </div>
       ) : (
         <span className="w-32 text-right text-sm tabular-nums text-muted">

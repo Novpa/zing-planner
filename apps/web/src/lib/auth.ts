@@ -16,6 +16,7 @@ export function useLogin() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: LoginInput) => api<{ user: PublicUser }>("/auth/login", { method: "POST", json: input }),
+    meta: { errorToast: false }, // shown under the form
     onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
   });
 }

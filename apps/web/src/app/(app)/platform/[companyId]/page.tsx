@@ -7,6 +7,7 @@ import { ChevronLeft, ImageUp, KeyRound, Mail, Pause, Play, Trash2, UserPlus } f
 import { FEATURE_KEYS, FEATURES, type AiUsageMonthDTO, type PlatformCompanyDTO } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
 import { cn } from "@/lib/cn";
+import { confirmDialog } from "@/lib/confirm";
 import { useCompanyLogo, useInviteAdmin, usePlatformCompany, useResendInvite, useSendPasswordReset, useUpdateCompany } from "@/lib/platform";
 import { Button, Input, Label, Switch } from "@/components/ui";
 import { SettingsSkeleton } from "@/components/skeletons";
@@ -34,7 +35,6 @@ function Profile({ company }: { company: PlatformCompanyDTO }) {
   const [timezone, setTimezone] = useState(company.timezone);
   const timezones = useMemo(() => (typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []), []);
   const dirty = name.trim() !== company.name || color !== company.color || timezone !== company.timezone;
-  const error = update.error ?? upload.error ?? remove.error;
 
   return (
     <Card title="Profile">
@@ -96,7 +96,6 @@ function Profile({ company }: { company: PlatformCompanyDTO }) {
           </select>
         </div>
         <div className="flex items-center justify-end gap-3 sm:col-span-2">
-          {error && <p className="mr-auto text-sm text-danger">{error.message}</p>}
           <Button type="submit" disabled={!dirty || !name.trim() || update.isPending}>
             Save
           </Button>
@@ -126,7 +125,6 @@ function Features({ company }: { company: PlatformCompanyDTO }) {
           </div>
         );
       })}
-      {update.error && <p className="px-5 py-3 text-sm text-danger">{update.error.message}</p>}
     </Card>
   );
 }
@@ -154,7 +152,6 @@ function Seats({ company }: { company: PlatformCompanyDTO }) {
         <Button type="submit" className="ml-auto" disabled={value === company.maxSeats || update.isPending}>
           Save
         </Button>
-        {update.error && <p className="w-full text-sm text-danger">{update.error.message}</p>}
       </form>
     </Card>
   );
@@ -211,7 +208,6 @@ function AiUsage({ company, usage }: { company: PlatformCompanyDTO; usage: AiUsa
         <Button type="submit" className="ml-auto" disabled={value === limit || update.isPending}>
           Save
         </Button>
-        {update.error && <p className="w-full text-sm text-danger">{update.error.message}</p>}
       </form>
     </Card>
   );
@@ -268,7 +264,6 @@ function Admins({ companyId, admins }: { companyId: string; admins: { id: string
         <Button type="submit" disabled={invite.isPending}>
           <UserPlus className="size-4" /> Invite admin
         </Button>
-        {(invite.error ?? resend.error ?? reset.error) && <p className="text-sm text-danger sm:col-span-3">{(invite.error ?? resend.error ?? reset.error)!.message}</p>}
         {link && (
           <div className="sm:col-span-3">
             <CopyLink url={link.url} label={link.label} />
@@ -307,12 +302,14 @@ function Access({ company }: { company: PlatformCompanyDTO }) {
               variant="outline"
               className="text-danger"
               disabled={update.isPending}
-              onClick={() => confirm(`Pause ${company.name}? Everyone in it is signed out now and can't sign in until you resume it.`) && update.mutate({ status: "SUSPENDED" })}
+              onClick={async () =>
+                (await confirmDialog({ title: `Pause ${company.name}?`, message: "Everyone in it is signed out now and can't sign in until you resume it.", confirmLabel: "Pause company", danger: true })) &&
+                update.mutate({ status: "SUSPENDED" })
+              }
             >
               <Pause className="size-4" /> Pause company
             </Button>
           ))}
-        {update.error && <p className="w-full text-sm text-danger">{update.error.message}</p>}
       </div>
     </Card>
   );

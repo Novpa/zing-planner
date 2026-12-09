@@ -25,6 +25,7 @@ export function useSyncGoogle() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api<IntegrationsStatusDTO>("/integrations/google/sync", { method: "POST" }),
+    meta: { successToast: "Google Calendar synced" },
     onSettled: () => invalidateCalendar(qc),
   });
 }
@@ -33,6 +34,7 @@ export function useDisconnectGoogle() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api<void>("/integrations/google", { method: "DELETE" }),
+    meta: { successToast: "Google Calendar disconnected" },
     onSettled: () => invalidateCalendar(qc),
   });
 }
@@ -54,6 +56,7 @@ export function useSyncDriveNotes() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api<IntegrationsStatusDTO>("/integrations/google/drive/sync", { method: "POST" }),
+    meta: { successToast: "Updating your notes in Google Drive" },
     onSuccess: (res) => qc.setQueryData(["integrations"], res),
     onSettled: () => qc.invalidateQueries({ queryKey: ["integrations"] }),
   });

@@ -91,7 +91,6 @@ export function MoveNoteDialog({ note, onClose }: { note: NoteSummaryDTO; onClos
             </li>
           ))}
         </ul>
-        {update.error && <p className="mt-2 text-sm text-danger">{update.error.message}</p>}
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Cancel

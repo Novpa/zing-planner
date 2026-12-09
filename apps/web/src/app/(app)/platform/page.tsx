@@ -77,7 +77,6 @@ function NewCompanyDialog({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </fieldset>
-        {create.error && <p className="text-sm text-danger">{create.error.message}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
@@ -116,7 +115,6 @@ function PasswordReset() {
           Email reset link
         </Button>
       </form>
-      {send.error && <p className="mt-3 text-sm text-danger">{send.error.message}</p>}
       {send.data && (
         <div className="mt-4">
           <CopyLink url={send.data.url} label={`Sent to ${send.data.name} (${send.data.company}). Link:`} />

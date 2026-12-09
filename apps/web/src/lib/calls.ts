@@ -64,6 +64,7 @@ export function useDeleteRecording() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<void>(`/calls/recordings/${id}`, { method: "DELETE" }),
+    meta: { successToast: "Recording deleted" },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["calls"] }),
   });
 }

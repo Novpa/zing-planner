@@ -9,6 +9,7 @@ import { useCreateTask, useDeleteTask, useProjects, useTask, useUpdateTask } fro
 import { useUsers } from "@/lib/users";
 import { formatMinutes, parseDuration } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
+import { confirmDialog } from "@/lib/confirm";
 import { Avatar, Button } from "@/components/ui";
 import { PRIORITY_META, STATUS_META } from "./meta";
 import { StatusCheckbox } from "./status-checkbox";
@@ -292,8 +293,8 @@ function TaskEditor({ task }: { task: TaskDetailDTO }) {
           <Button
             variant="ghost"
             className="h-7 px-2 text-muted hover:text-danger"
-            onClick={() => {
-              if (!confirm(`Delete “${task.title}”${task.subtasks.length ? " and its subtasks" : ""}?`)) return;
+            onClick={async () => {
+              if (!(await confirmDialog({ title: `Delete “${task.title}”${task.subtasks.length ? " and its subtasks" : ""}?`, confirmLabel: "Delete", danger: true }))) return;
               remove.mutate(task.id);
               openTask(task.parentId);
             }}

@@ -366,6 +366,7 @@ export function useRestoreTable() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<{ table: TableDTO }>(`/tables/${id}/restore`, { method: "POST" }).then((r) => r.table),
+    meta: { successToast: "Table restored" },
     onSuccess: (table) => qc.setQueryData(tableKeys.table(table.id), table),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: spaceKeys.tree });
@@ -411,6 +412,7 @@ export function useRestoreChange(tableId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (changeId: string) => api(`/tables/history/${changeId}/restore`, { method: "POST" }),
+    meta: { successToast: "Change restored" },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: tableKeys.table(tableId) });
       qc.invalidateQueries({ queryKey: ["table-history", tableId] });

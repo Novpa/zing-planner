@@ -4,13 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
 import { AlertTriangle, Bell, BellOff, CalendarDays, CheckCircle2, ExternalLink, HardDrive, Loader2, RefreshCw, X } from "lucide-react";
-import type { IntegrationsStatusDTO } from "@orbit/shared";
+import type { IntegrationsStatusDTO, UpdateProfileInput } from "@orbit/shared";
 import { useFeature } from "@/lib/company";
 import { connectGoogle, useDisconnectGoogle, useDriveNotes, useIntegrations, useSyncDriveNotes, useSyncGoogle } from "@/lib/integrations";
 import { REMINDER_LEAD_OPTIONS } from "@orbit/shared";
 import { useMe, useUpdateMe } from "@/lib/auth";
 import { useDevicePush, usePushStatus, useRemoveDevice, useSendTestPush } from "@/lib/push";
 import { cn } from "@/lib/cn";
+import { toast } from "@/lib/toast";
+import { confirmDialog } from "@/lib/confirm";
 import { Avatar, Button, Input, Label, Switch } from "@/components/ui";
 import { SettingsSkeleton } from "@/components/skeletons";
 
@@ -46,7 +48,6 @@ function DeviceNotifications() {
   const remove = useRemoveDevice();
   if (status && !status.enabled) return null; // server has no push keys yet
 
-  const error = (enable.error ?? disable.error ?? test.error) as Error | null;
   const thisDevice = status?.devices.find((d) => d.endpoint === endpoint);
 
   return (
@@ -103,11 +104,6 @@ function DeviceNotifications() {
         <p className="px-5 py-3.5 text-sm text-muted">
           Click the icon at the left of the address bar (🔒 or ⓘ) → <b className="text-foreground">Notifications</b> → <b className="text-foreground">Allow</b>, then reload this page.
           On a Mac, also check System Settings → Notifications → your browser.
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="px-5 py-3 text-sm text-danger">
-          {error.message}
         </p>
       )}
 
@@ -210,7 +206,7 @@ function Integrations() {
                   variant="ghost"
                   className="text-muted hover:text-danger"
                   disabled={disconnect.isPending}
-                  onClick={() => confirm("Disconnect Google Calendar? Imported meetings will be removed from Zing Planner. Your Zing Planner blocks stay.") && disconnect.mutate()}
+                  onClick={async () => (await confirmDialog({ title: "Disconnect Google Calendar?", message: "Imported meetings will be removed from Zing Planner. Your Zing Planner blocks stay.", confirmLabel: "Disconnect", danger: true })) && disconnect.mutate()}
                 >
                   Disconnect
                 </Button>
@@ -223,7 +219,6 @@ function Integrations() {
           </div>
         )}
       </div>
-      {(sync.error || disconnect.error) && <p className="px-5 pb-3 text-sm text-danger">{(sync.error ?? disconnect.error)!.message}</p>}
       {g?.connected && notesOn && <DriveNotes drive={g.drive} />}
     </Card>
   );
@@ -261,7 +256,6 @@ function DriveNotes({ drive }: { drive: IntegrationsStatusDTO["google"]["drive"]
               <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden /> {drive.error}
             </p>
           )}
-          {(toggle.error || syncNow.error) && <p className="mt-1 text-xs text-danger">{(toggle.error ?? syncNow.error)!.message}</p>}
         </div>
         <Switch checked={drive.enabled} onChange={(on) => toggle.mutate(on)} label="Copy my notes to Google Drive" />
       </div>
@@ -273,6 +267,8 @@ function DriveNotes({ drive }: { drive: IntegrationsStatusDTO["google"]["drive"]
 export default function SettingsPage() {
   const { data: me } = useMe();
   const update = useUpdateMe();
+  // Settings save as soon as they change, so confirm each one.
+  const save = (patch: UpdateProfileInput, onSuccess?: () => void) => update.mutate(patch, { onSuccess: () => (toast.success("Settings saved"), onSuccess?.()) });
   const [name, setName] = useState<string | null>(null);
   const timezones = useMemo(() => (typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []), []);
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -291,7 +287,7 @@ export default function SettingsPage() {
             className="flex flex-1 items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              if (nameDraft.trim() && nameDraft !== me.name) update.mutate({ name: nameDraft.trim() }, { onSuccess: () => setName(null) });
+              if (nameDraft.trim() && nameDraft !== me.name) save({ name: nameDraft.trim() }, () => setName(null));
             }}
           >
             <div className="flex-1">
@@ -309,11 +305,11 @@ export default function SettingsPage() {
         <Row label="Time zone" hint="Used for reminders and your morning summary.">
           <div className="flex items-center gap-2">
             {browserTz !== me.timezone && (
-              <Button variant="ghost" className="h-8 px-2 text-xs text-accent" onClick={() => update.mutate({ timezone: browserTz })}>
+              <Button variant="ghost" className="h-8 px-2 text-xs text-accent" onClick={() => save({ timezone: browserTz })}>
                 Use {browserTz}
               </Button>
             )}
-            <select value={me.timezone} onChange={(e) => update.mutate({ timezone: e.target.value })} className={cn(selectClass, "max-w-56")} aria-label="Time zone">
+            <select value={me.timezone} onChange={(e) => save({ timezone: e.target.value })} className={cn(selectClass, "max-w-56")} aria-label="Time zone">
               {!timezones.includes(me.timezone) && <option value={me.timezone}>{me.timezone}</option>}
               {timezones.map((tz) => (
                 <option key={tz} value={tz}>
@@ -329,7 +325,7 @@ export default function SettingsPage() {
         <Row label="Reminders" hint="Before calendar blocks and tasks with a due time.">
           <select
             value={me.reminderLeadMin}
-            onChange={(e) => update.mutate({ reminderLeadMin: Number(e.target.value) })}
+            onChange={(e) => save({ reminderLeadMin: Number(e.target.value) })}
             className={selectClass}
             aria-label="Reminder time"
           >
@@ -341,15 +337,14 @@ export default function SettingsPage() {
           </select>
         </Row>
         <Row label="Email notifications" hint="Reminders and new assignments, also sent to your inbox.">
-          <Switch label="Email notifications" checked={me.emailNotifications} onChange={(v) => update.mutate({ emailNotifications: v })} />
+          <Switch label="Email notifications" checked={me.emailNotifications} onChange={(v) => save({ emailNotifications: v })} />
         </Row>
         <Row label="Morning summary" hint="A daily email around 8am with what's due, overdue, and on your calendar.">
-          <Switch label="Morning summary" checked={me.dailyDigest} onChange={(v) => update.mutate({ dailyDigest: v })} />
+          <Switch label="Morning summary" checked={me.dailyDigest} onChange={(v) => save({ dailyDigest: v })} />
         </Row>
       </Card>
       <DeviceNotifications />
       {me?.company.features.includes("google") && <Integrations />}
-      {update.error && <p className="text-sm text-danger">{update.error.message}</p>}
     </div>
   );
 }

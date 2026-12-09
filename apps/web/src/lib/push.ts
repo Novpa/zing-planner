@@ -70,6 +70,7 @@ export function useDevicePush() {
       if (permission !== "granted") throw new Error(permission === "denied" ? "Notifications are blocked for Zing Planner in this browser" : "Permission wasn't granted");
       await register(status.publicKey);
     },
+    meta: { successToast: "Notifications turned on for this device" },
     onSettled: async () => {
       await refresh();
       qc.invalidateQueries({ queryKey: ["push"] });
@@ -85,6 +86,7 @@ export function useDevicePush() {
         await sub.unsubscribe();
       }
     },
+    meta: { successToast: "Notifications turned off for this device" },
     onSettled: async () => {
       await refresh();
       qc.invalidateQueries({ queryKey: ["push"] });
@@ -95,13 +97,14 @@ export function useDevicePush() {
 }
 
 export function useSendTestPush() {
-  return useMutation({ mutationFn: () => api<{ sent: number }>("/push/test", { method: "POST" }) });
+  return useMutation({ mutationFn: () => api<{ sent: number }>("/push/test", { method: "POST" }), meta: { successToast: "Test notification sent" } });
 }
 
 export function useRemoveDevice() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<void>(`/push/devices/${id}`, { method: "DELETE" }),
+    meta: { successToast: "Device removed" },
     onSettled: () => qc.invalidateQueries({ queryKey: ["push"] }),
   });
 }

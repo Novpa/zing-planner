@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, UserCheck, UserMinus, UserPlus } from "lucide-react";
 import { ROLES, type InviteUserInput, type PublicUser, type Role } from "@orbit/shared";
 import { api } from "@/lib/api";
+import { confirmDialog } from "@/lib/confirm";
 import { useMe } from "@/lib/auth";
 import { useUsers } from "@/lib/users";
 import { Avatar, Button, Input, Label } from "@/components/ui";
@@ -17,6 +18,7 @@ function InviteForm() {
   const [copied, setCopied] = useState(false);
   const invite = useMutation({
     mutationFn: () => api<{ inviteUrl: string }>("/users/invite", { method: "POST", json: form }),
+    meta: { successToast: `Invite emailed to ${form.email}` },
     onSuccess: ({ inviteUrl }) => {
       setLink(inviteUrl);
       setForm({ email: "", name: "", role: "MEMBER" });
@@ -50,7 +52,6 @@ function InviteForm() {
           <UserPlus className="size-4" /> Invite
         </Button>
       </form>
-      {invite.error && <p className="mt-3 text-sm text-danger">{invite.error.message}</p>}
       {link && (
         <div className="mt-4 flex items-center gap-2 rounded-lg bg-accent/10 p-3 text-sm">
           <span className="shrink-0 font-medium">Invite emailed. Link:</span>
@@ -99,6 +100,7 @@ function Deactivated() {
   });
   const reactivate = useMutation({
     mutationFn: (id: string) => api(`/users/${id}/reactivate`, { method: "POST" }),
+    meta: { successToast: "Reactivated: they can sign in again" },
     onSettled: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
   if (!users?.length) return null;
@@ -121,7 +123,6 @@ function Deactivated() {
           </div>
         ))}
       </div>
-      {reactivate.error && <p className="mt-3 text-sm text-danger">{reactivate.error.message}</p>}
     </section>
   );
 }
@@ -134,6 +135,7 @@ export default function TeamPage() {
 
   const setRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: Role }) => api(`/users/${id}/role`, { method: "PATCH", json: { role } }),
+    meta: { successToast: "Role updated" },
     onMutate: async ({ id, role }) => {
       await qc.cancelQueries({ queryKey: ["users"] });
       const prev = qc.getQueryData<PublicUser[]>(["users"]);
@@ -145,6 +147,7 @@ export default function TeamPage() {
   });
   const deactivate = useMutation({
     mutationFn: (id: string) => api(`/users/${id}`, { method: "DELETE" }),
+    meta: { successToast: "Deactivated and signed out" },
     onSettled: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 
@@ -172,7 +175,10 @@ export default function TeamPage() {
                 variant="ghost"
                 className="px-2 text-muted hover:text-danger"
                 aria-label={`Deactivate ${u.name}`}
-                onClick={() => confirm(`Deactivate ${u.name}? They will be signed out immediately. You can reactivate them later.`) && deactivate.mutate(u.id)}
+                onClick={async () =>
+                  (await confirmDialog({ title: `Deactivate ${u.name}?`, message: "They will be signed out immediately. You can reactivate them later.", confirmLabel: "Deactivate", danger: true })) &&
+                  deactivate.mutate(u.id)
+                }
               >
                 <UserMinus className="size-4" />
               </Button>

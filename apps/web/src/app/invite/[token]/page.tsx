@@ -14,6 +14,7 @@ export default function InvitePage({ params, searchParams }: { params: Promise<{
   const [confirm, setConfirm] = useState("");
   const accept = useMutation({
     mutationFn: () => api("/auth/accept-invite", { method: "POST", json: { token, password } }),
+    meta: { errorToast: false }, // shown under the form
     onSuccess: () => (window.location.href = "/"),
   });
   const mismatch = confirm.length > 0 && confirm !== password;

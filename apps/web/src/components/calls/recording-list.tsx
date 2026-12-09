@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download, Loader2, Play, Trash2 } from "lucide-react";
 import type { RecordingDTO } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
+import { confirmDialog } from "@/lib/confirm";
 import { formatBytes, formatDuration, useDeleteRecording } from "@/lib/calls";
 import { Button } from "@/components/ui";
 
@@ -64,7 +65,7 @@ function RecordingItem({ recording: r }: { recording: RecordingDTO }) {
             className="h-11 px-2 text-muted hover:text-danger md:h-9"
             aria-label={`Delete recording from ${when}`}
             disabled={remove.isPending}
-            onClick={() => window.confirm("Delete this recording for everyone? This can't be undone.") && remove.mutate(r.id)}
+            onClick={async () => (await confirmDialog({ title: "Delete this recording?", message: "It's deleted for everyone. This can't be undone.", confirmLabel: "Delete", danger: true })) && remove.mutate(r.id)}
           >
             <Trash2 className="size-4" />
           </Button>

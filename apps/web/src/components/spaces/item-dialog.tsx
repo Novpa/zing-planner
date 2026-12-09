@@ -17,6 +17,7 @@ import {
   useUpdateSpace,
 } from "@/lib/spaces";
 import { cn } from "@/lib/cn";
+import { confirmDialog } from "@/lib/confirm";
 import { Avatar, Button, Input, Label } from "@/components/ui";
 import { Modal } from "@/components/modal";
 import { ColorPicker, EmojiPicker, ITEM_COLORS } from "./ui";
@@ -109,10 +110,10 @@ export function ItemDialog({ state, onClose, onSaved, onDeleted }: { state: Item
     setError(null);
     try {
       if (state.kind === "space" && state.mode === "edit") {
-        if (!window.confirm(`Delete the space “${state.space.name}”? It must be empty.`)) return;
+        if (!(await confirmDialog({ title: `Delete the space “${state.space.name}”?`, message: "It must be empty.", confirmLabel: "Delete space", danger: true }))) return;
         await deleteSpace.mutateAsync(state.space.id);
       } else if (state.kind === "folder" && state.mode === "edit") {
-        if (!window.confirm(`Delete the folder “${state.folder.name}”? Its lists move up into the space.`)) return;
+        if (!(await confirmDialog({ title: `Delete the folder “${state.folder.name}”?`, message: "Its lists move up into the space.", confirmLabel: "Delete folder", danger: true }))) return;
         await deleteFolder.mutateAsync(state.folder.id);
       } else if (state.kind === "list" && state.mode === "edit") {
         await updateList.mutateAsync({ id: state.list.id, patch: { archived: !state.list.archived } });
