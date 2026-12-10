@@ -100,7 +100,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             placeholder="Search tasks, people, pages… or type a command"
             className="h-12 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted focus:outline-none"
           />
-          <kbd className="shrink-0 rounded border border-border px-1.5 text-[11px] text-muted">Esc</kbd>
+          <kbd className="shrink-0 rounded border border-border px-1.5 text-xs text-muted">Esc</kbd>
         </div>
         <Command.List ref={listRef} className="max-h-[min(60vh,420px)] overflow-y-auto py-2">
           <Command.Empty className="px-4 py-8 text-center text-sm text-muted">Nothing matches “{search}”.</Command.Empty>

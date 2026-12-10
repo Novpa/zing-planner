@@ -152,7 +152,7 @@ export default function PlatformPage() {
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 truncate text-sm font-medium">
                   {c.name}
-                  {c.status === "SUSPENDED" && <span className="rounded-full bg-danger/10 px-2 text-[11px] font-medium text-danger">Paused</span>}
+                  {c.status === "SUSPENDED" && <span className="rounded-full bg-danger/10 px-2 text-xs font-medium text-danger">Paused</span>}
                 </p>
                 <p className="truncate text-xs text-muted">
                   {c.activeUsers} {c.activeUsers === 1 ? "person" : "people"}

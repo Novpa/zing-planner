@@ -76,7 +76,7 @@ function MessageRow({
     >
       <div className="w-8 shrink-0">
         {grouped ? (
-          <span className="invisible block pt-1 text-right text-[10px] text-muted group-hover:visible">{format(time, "h:mm")}</span>
+          <span className="invisible block pt-1 text-right text-xs text-muted group-hover:visible">{format(time, "h:mm")}</span>
         ) : (
           <Avatar name={message.author.name} color={message.author.avatarColor} size={32} />
         )}
@@ -85,7 +85,7 @@ function MessageRow({
         {!grouped && (
           <p className="flex items-baseline gap-2">
             <span className="text-sm font-semibold">{message.author.name}</span>
-            <time className="text-[11px] text-muted" dateTime={message.createdAt} title={format(time, "PPpp")}>
+            <time className="text-xs text-muted" dateTime={message.createdAt} title={format(time, "PPpp")}>
               {format(time, "h:mm a")}
             </time>
           </p>
@@ -95,7 +95,7 @@ function MessageRow({
         ) : (
           <div className={cn(message.pending && "opacity-60")}>
             <MessageBody body={message.body} meId={meId} />
-            {message.editedAt && <span className="text-[11px] text-muted"> (edited)</span>}
+            {message.editedAt && <span className="text-xs text-muted"> (edited)</span>}
             {taskIds.map((id) => (
               <TaskLinkCard key={id} taskId={id} />
             ))}

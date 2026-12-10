@@ -98,7 +98,7 @@ function NavContent({ mobile, collapsed, onNavigate }: { mobile?: boolean; colla
           className={cn(row, !collapsed && "w-full", "border border-border text-muted hover:border-accent hover:text-foreground", !mobile && !collapsed && "h-9")}
         >
           <Plus className="size-4" /> {text("New task")}
-          {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">N</kbd>}
+          {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-xs">N</kbd>}
         </button>
         {!mobile && (
           <button
@@ -107,7 +107,7 @@ function NavContent({ mobile, collapsed, onNavigate }: { mobile?: boolean; colla
             className={cn(row, !collapsed && "h-9 w-full", "text-muted hover:bg-foreground/5 hover:text-foreground")}
           >
             <Search className="size-4" /> {text("Search")}
-            {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">{mod}K</kbd>}
+            {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-xs">{mod}K</kbd>}
           </button>
         )}
         {assistant.enabled && (
@@ -117,7 +117,7 @@ function NavContent({ mobile, collapsed, onNavigate }: { mobile?: boolean; colla
             className={cn(row, !collapsed && "w-full", "text-muted hover:bg-accent/10 hover:text-accent", !mobile && !collapsed && "h-9")}
           >
             <Sparkles className="size-4" /> {text(`Ask ${ASSISTANT_NAME}`)}
-            {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">{mod}J</kbd>}
+            {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-xs">{mod}J</kbd>}
           </button>
         )}
       </div>
@@ -152,7 +152,7 @@ function NavContent({ mobile, collapsed, onNavigate }: { mobile?: boolean; colla
                       </span>
                     )}
                     {href === "/chat" && chatUnread > 0 && !collapsed && (
-                      <span className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-5 text-accent-foreground">
+                      <span className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-semibold leading-5 text-accent-foreground">
                         <span className="sr-only">, </span>
                         {chatUnread > 99 ? "99+" : chatUnread}
                         <span className="sr-only"> unread</span>
@@ -169,7 +169,7 @@ function NavContent({ mobile, collapsed, onNavigate }: { mobile?: boolean; colla
       {!mobile && (
         <button onClick={openHelp} title={collapsed ? "Keyboard shortcuts (?)" : undefined} className={cn(row, !collapsed && "w-full", "mb-2 text-xs text-muted hover:text-foreground")}>
           <Keyboard className="size-3.5" /> {text("Keyboard shortcuts")}
-          {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">?</kbd>}
+          {keys && <kbd className="ml-auto rounded border border-border px-1.5 text-xs">?</kbd>}
         </button>
       )}
       {me && collapsed && (

@@ -12,6 +12,7 @@ import { useMe, useUpdateMe } from "@/lib/auth";
 import { useDevicePush, usePushStatus, useRemoveDevice, useSendTestPush } from "@/lib/push";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
+import { TEXT_SIZES, useTextSize } from "@/lib/text-size";
 import { confirmDialog } from "@/lib/confirm";
 import { Avatar, Button, Input, Label, Switch } from "@/components/ui";
 import { SettingsSkeleton } from "@/components/skeletons";
@@ -264,6 +265,36 @@ function DriveNotes({ drive }: { drive: IntegrationsStatusDTO["google"]["drive"]
   );
 }
 
+/** Per device: a phone may want Large while a big monitor stays at Default. */
+function TextSizeCard() {
+  const [size, setSize] = useTextSize();
+  return (
+    <Card title="Display" description="Text size on this device. Your other phones and computers keep their own.">
+      <div role="radiogroup" aria-label="Text size" className="grid grid-cols-4 gap-2 px-5 py-4">
+        {TEXT_SIZES.map((t) => (
+          <button
+            key={t.id}
+            role="radio"
+            aria-checked={size === t.id}
+            onClick={() => setSize(t.id)}
+            className={cn(
+              "flex flex-col items-center justify-end gap-1 rounded-lg border px-1 py-2.5 transition-colors",
+              size === t.id ? "border-accent bg-accent/5 text-accent" : "border-border hover:bg-foreground/5",
+            )}
+          >
+            {/* Each preview at its own size, whatever is chosen now. */}
+            <span aria-hidden className="font-semibold leading-none" style={{ fontSize: `${1.125 * t.scale}rem` }}>
+              Aa
+            </span>
+            <span className="text-xs">{t.label}</span>
+          </button>
+        ))}
+      </div>
+      <p className="px-5 py-3 text-sm text-muted">The quick brown fox jumps over the lazy dog. This is how text in Zing Planner looks.</p>
+    </Card>
+  );
+}
+
 export default function SettingsPage() {
   const { data: me } = useMe();
   const update = useUpdateMe();
@@ -320,6 +351,8 @@ export default function SettingsPage() {
           </div>
         </Row>
       </Card>
+
+      <TextSizeCard />
 
       <Card title="Notifications" description="You'll always see notifications in the bell. Choose what else reaches you.">
         <Row label="Reminders" hint="Before calendar blocks and tasks with a due time.">

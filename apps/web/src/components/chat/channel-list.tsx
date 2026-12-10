@@ -157,7 +157,7 @@ function Row({ channel, active, online }: { channel: ChannelDTO; active: boolean
       )}
       <span className="min-w-0 flex-1 truncate">{channel.name}</span>
       {unread && !active && (
-        <span className="min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-5 text-accent-foreground">
+        <span className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-semibold leading-5 text-accent-foreground">
           {channel.unreadCount > 99 ? "99+" : channel.unreadCount}
         </span>
       )}

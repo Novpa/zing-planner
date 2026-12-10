@@ -46,14 +46,14 @@ export function HoursChart({ byDay }: { byDay: ReportDTO["byDay"] }) {
             dataKey="label"
             tickLine={false}
             axisLine={{ stroke: "var(--border)" }}
-            tick={{ fill: "var(--muted)", fontSize: 11 }}
+            tick={{ fill: "var(--muted)", fontSize: 12 }}
             interval="preserveStartEnd"
             minTickGap={12}
           />
           <YAxis
             tickLine={false}
             axisLine={false}
-            tick={{ fill: "var(--muted)", fontSize: 11 }}
+            tick={{ fill: "var(--muted)", fontSize: 12 }}
             tickFormatter={(h: number) => `${h}h`}
             allowDecimals={false}
             width={44}

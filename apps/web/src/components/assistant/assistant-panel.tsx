@@ -91,7 +91,7 @@ function ActionCard({ item, onApply, onDismiss }: { item: Extract<Turn, { role: 
   const [preview, setPreview] = useState(false);
   return (
     <div className={cn("rounded-lg border p-3", item.state === "done" ? "border-emerald-500/40 bg-emerald-500/5" : "border-border bg-background")}>
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
       <p className="mt-0.5 text-sm">{item.action.summary}</p>
       {item.action.type === "create_note" && (
         <>
@@ -331,7 +331,7 @@ function Panel({ onClose }: { onClose: () => void }) {
           ) : (
             <div key={i} className="space-y-2">
               {t.deep && (
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-accent">
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-accent">
                   <Brain className="size-3.5" /> Thinking harder
                 </p>
               )}
@@ -339,7 +339,7 @@ function Panel({ onClose }: { onClose: () => void }) {
               {t.text && !t.streaming && speaker.supported && (
                 <button
                   onClick={() => (speaker.speaking === `turn-${i}` ? speaker.stop() : speaker.speak(`turn-${i}`, t.text))}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted hover:bg-foreground/5 hover:text-foreground"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted hover:bg-foreground/5 hover:text-foreground"
                 >
                   {speaker.speaking === `turn-${i}` ? (
                     <>
@@ -454,9 +454,9 @@ function Panel({ onClose }: { onClose: () => void }) {
             </>
           )}
         </div>
-        {voice.error && <p className="mt-1.5 px-1 text-[11px] text-danger">{voice.error}</p>}
+        {voice.error && <p className="mt-1.5 px-1 text-xs text-danger">{voice.error}</p>}
         <div className="mt-1.5 flex items-center gap-2 px-1">
-          <p className="min-w-0 flex-1 text-[11px] text-muted">AI can make mistakes. Nothing changes until you confirm.</p>
+          <p className="min-w-0 flex-1 text-xs text-muted">AI can make mistakes. Nothing changes until you confirm.</p>
           {status?.deepModel && (
             <button
               type="button"
@@ -469,7 +469,7 @@ function Panel({ onClose }: { onClose: () => void }) {
                   : "Off while your company is near its monthly AI budget"
               }
               className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] disabled:opacity-40",
+                "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs disabled:opacity-40",
                 deepOn && deepAllowed ? "border-accent bg-accent/10 text-accent" : "border-border text-muted hover:text-foreground",
               )}
             >

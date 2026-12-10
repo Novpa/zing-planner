@@ -25,7 +25,7 @@
 .zing-note .bn-editor {
   padding-inline: 54px 0;
   min-height: 40vh;
-  font-size: 16px;
+  font-size: var(--text-base);
 }
 @media (max-width: 767px) {
   .zing-note .bn-editor {

@@ -249,7 +249,7 @@ export function SpaceTree({ mobile, onNavigate }: { mobile?: boolean; onNavigate
   return (
     <div className="mt-4">
       <div className="mb-1 flex items-center px-2.5">
-        <Link href="/spaces" onClick={onNavigate} className={cn("text-[11px] font-semibold uppercase tracking-wider text-muted hover:text-foreground", pathname === "/spaces" && "text-accent")}>
+        <Link href="/spaces" onClick={onNavigate} className={cn("text-xs font-semibold uppercase tracking-wider text-muted hover:text-foreground", pathname === "/spaces" && "text-accent")}>
           Spaces
         </Link>
         <button onClick={() => setDialog({ kind: "space", mode: "create" })} className={cn("ml-auto rounded-md text-muted hover:bg-foreground/5 hover:text-foreground", mobile ? "p-2" : "p-1")} aria-label="New space">
@@ -540,7 +540,7 @@ function ListRow({ list, mobile, pathname, onNavigate }: { list: ListSummaryDTO;
         <Link href={`/lists/${list.id}`} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn("flex min-w-0 flex-1 items-center gap-2 pl-2", active ? "font-medium text-accent" : "text-muted hover:text-foreground")}>
           <ItemIcon emoji={list.emoji} color={list.color} size="sm" />
           <span className="truncate">{list.name}</span>
-          <span className="ml-auto flex items-center gap-1.5 text-[11px] tabular-nums text-muted">
+          <span className="ml-auto flex items-center gap-1.5 text-xs tabular-nums text-muted">
             {list.openCount > 0 && <span>{list.openCount}</span>}
             <ProgressRing value={progress} size={14} stroke={2} color={list.color} />
           </span>

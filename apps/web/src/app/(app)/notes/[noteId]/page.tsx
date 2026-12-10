@@ -217,7 +217,7 @@ export default function NotePage() {
         >
           {(close) => (
             <div role="menu">
-              <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Download</p>
+              <p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wider text-muted">Download</p>
               {(
                 [
                   ["pdf", "PDF"],

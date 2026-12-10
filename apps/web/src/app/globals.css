@@ -35,6 +35,24 @@
   }
 }
 
+/*
+ * Text size (Settings → Display, per device): every text size is multiplied by --font-scale, set on <html>
+ * by lib/text-size.ts. Spacing and layout don't change. Fixed sizes below use the same multiplier.
+ */
+:root {
+  --font-scale: 1;
+}
+@theme {
+  --text-xs: calc(0.75rem * var(--font-scale));
+  --text-sm: calc(0.875rem * var(--font-scale));
+  --text-base: calc(1rem * var(--font-scale));
+  --text-lg: calc(1.125rem * var(--font-scale));
+  --text-xl: calc(1.25rem * var(--font-scale));
+  --text-2xl: calc(1.5rem * var(--font-scale));
+  --text-3xl: calc(1.875rem * var(--font-scale));
+  --text-4xl: calc(2.25rem * var(--font-scale));
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -83,7 +101,7 @@ body {
   --fc-now-indicator-color: var(--danger);
   --fc-highlight-color: color-mix(in srgb, var(--accent) 18%, transparent);
   --fc-event-text-color: var(--foreground);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--font-scale));
 }
 .fc a {
   color: inherit;
@@ -108,10 +126,10 @@ body {
 }
 .fc-density-comfortable .fc,
 .fc-density-spacious .fc {
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--font-scale));
 }
 .fc-density-spacious .fc .fc-event-title {
-  font-size: 14.5px;
+  font-size: calc(14.5px * var(--font-scale));
 }
 .fc .fc-timegrid-event .fc-event-main {
   padding: 3px 4px;
@@ -142,7 +160,7 @@ body {
 .fc .fc-timegrid-slot-label-cushion,
 .fc .fc-timegrid-axis-cushion {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .fc .fc-timegrid-event,
 .fc .fc-daygrid-block-event {
@@ -215,7 +233,7 @@ body {
 /* Command menu (cmdk) */
 [cmdk-group-heading] {
   padding: 8px 12px 4px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -228,7 +246,7 @@ body {
   margin: 0 6px;
   padding: 8px 10px;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 [cmdk-item][data-selected="true"] {
@@ -252,6 +270,6 @@ body {
  */
 @media (hover: none) and (pointer: coarse) {
   :is(input, textarea, select, [contenteditable="true"]):not([class*="text-lg"], [class*="text-xl"], [class*="text-2xl"], [class*="text-3xl"]) {
-    font-size: 16px;
+    font-size: max(16px, var(--text-base));
   }
 }

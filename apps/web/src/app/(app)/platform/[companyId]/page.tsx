@@ -228,8 +228,8 @@ function Admins({ companyId, admins }: { companyId: string; admins: { id: string
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-2 truncate text-sm font-medium">
               {a.name}
-              {a.pending && <span className="rounded-full bg-foreground/10 px-2 text-[11px] font-medium text-muted">Invited</span>}
-              {!a.active && <span className="rounded-full bg-danger/10 px-2 text-[11px] font-medium text-danger">Deactivated</span>}
+              {a.pending && <span className="rounded-full bg-foreground/10 px-2 text-xs font-medium text-muted">Invited</span>}
+              {!a.active && <span className="rounded-full bg-danger/10 px-2 text-xs font-medium text-danger">Deactivated</span>}
             </p>
             <p className="truncate text-xs text-muted">{a.email}</p>
           </div>

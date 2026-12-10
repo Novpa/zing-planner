@@ -83,7 +83,7 @@ export function QuickAddInput({
           className="h-11 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted focus:outline-none"
         />
         {text && (
-          <kbd className="hidden items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[11px] text-muted sm:inline-flex">
+          <kbd className="hidden items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs text-muted sm:inline-flex">
             <CornerDownLeft className="size-3" /> add
           </kbd>
         )}

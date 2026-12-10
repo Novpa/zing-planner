@@ -181,7 +181,7 @@ export const Composer = forwardRef<
           <SendHorizontal className="size-4" />
         </button>
       </div>
-      <p className="mt-1 px-1 text-[11px] text-muted">
+      <p className="mt-1 px-1 text-xs text-muted">
         {editing ? (
           <>
             Editing message · <b>Enter</b> to save · <b>Esc</b> to cancel
