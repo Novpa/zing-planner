@@ -87,7 +87,7 @@ export async function list(auth: AccessClaims, query: ListQuery): Promise<TaskDT
     ...(query.status && { status: { in: query.status } }),
     ...((query.dueFrom || query.dueTo) && { dueAt: { gte: query.dueFrom, lt: query.dueTo } }),
     ...(query.q && { title: { contains: query.q, mode: "insensitive" as const } }),
-    ...(query.unscheduled && { events: { none: { endAt: { gt: new Date() } } } }),
+    ...(query.unscheduled && { events: { none: { endAt: { gt: new Date() } } }, spaceEvents: { none: { endAt: { gt: new Date() } } } }),
   };
   const tasks = await prisma.task.findMany({
     where: { AND: [visibleWhere(auth), filters] },

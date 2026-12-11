@@ -36,10 +36,20 @@ export type EventDialogState =
 
 // ---------- Color picker: native radios, so arrows/Space and screen readers just work
 
-function ColorPicker({ value, onChange, autoColor }: { value: string | null; onChange: (c: EventColor | null) => void; autoColor: string }) {
+export function ColorPicker({
+  value,
+  onChange,
+  autoColor,
+  autoLabel = "Automatic (project color)",
+}: {
+  value: string | null;
+  onChange: (c: EventColor | null) => void;
+  autoColor: string;
+  autoLabel?: string;
+}) {
   const name = useId();
   const options: { hex: string | null; label: string; swatch: string }[] = [
-    { hex: null, label: "Automatic (project color)", swatch: autoColor },
+    { hex: null, label: autoLabel, swatch: autoColor },
     ...EVENT_COLORS.map((c) => ({ hex: c.hex, label: c.name, swatch: c.hex })),
   ];
   return (
@@ -75,7 +85,7 @@ function ColorPicker({ value, onChange, autoColor }: { value: string | null; onC
 
 // ---------- Date & time editor
 
-interface When {
+export interface When {
   start: Date;
   end: Date;
   allDay: boolean;
@@ -88,7 +98,7 @@ function at(day: string, time: string) {
   return new Date(y, m - 1, d, h, min);
 }
 
-function WhenEditor({ value, onChange }: { value: When; onChange: (w: When) => void }) {
+export function WhenEditor({ value, onChange }: { value: When; onChange: (w: When) => void }) {
   const id = useId();
   const day = format(value.start, "yyyy-MM-dd");
   const minutes = differenceInMinutes(value.end, value.start);
@@ -342,7 +352,9 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
           <p className="flex items-center gap-2 text-sm">
             <Avatar name={event.owner.name} color={event.owner.avatarColor} size={22} />
             <span>
-              On <strong>{event.owner.name}</strong>&apos;s calendar
+              {event.source === "space" ? "Added by " : "On "}
+              <strong>{event.owner.name}</strong>
+              {event.source === "space" ? " to a space calendar" : "’s calendar"}
               {event.busy && <span className="block text-xs text-muted">Private event: only the time is shared.</span>}
             </span>
           </p>
@@ -352,7 +364,7 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
         <ExternalLinkRow event={event} />
         <EventCallRow event={event} onClose={onClose} />
         <div className="flex items-center justify-between border-t border-border pt-4">
-          <span className="text-xs text-muted">{event.busy ? "View only" : event.source === "google" ? "From Google Calendar · edit it there" : "View only"}</span>
+          <span className="text-xs text-muted">{event.busy ? "View only" : event.source === "google" ? "From Google Calendar · edit it there" : event.source === "space" ? "Shared space block · change it in Templates" : "View only"}</span>
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>

@@ -41,6 +41,8 @@ export async function createCompany(slug: string, data: Partial<{ features: stri
 
 async function wipe() {
   await prisma.pushSubscription.deleteMany();
+  await prisma.planner.deleteMany();
+  await prisma.spaceEvent.deleteMany();
   await prisma.callRecording.deleteMany();
   await prisma.call.deleteMany();
   await prisma.calendarAccount.deleteMany();

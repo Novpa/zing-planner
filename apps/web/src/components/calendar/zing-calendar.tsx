@@ -51,7 +51,7 @@ function toCalendarEvent(e: EventDTO, editable: boolean, style: CalendarEventSty
     start: e.startAt,
     end: e.endAt,
     allDay: e.allDay,
-    editable: editable && !isTemp && !external,
+    editable: editable && !isTemp && !external && !e.readOnly,
     ...look,
     classNames: [e.task ? "is-task" : "", e.task?.status === "DONE" ? "is-done" : "", isTemp ? "is-pending" : "", external ? "is-external" : "", e.busy ? "is-busy" : ""].filter(Boolean),
     extendedProps: { dto: e, who: byPerson ? e.owner.name.split(" ")[0] : null },

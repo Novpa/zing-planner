@@ -7,6 +7,8 @@ import { eventInclude, toBusyDTO, toEventDTO, type EventWithRelations } from "..
 import * as tasksService from "./tasks.service";
 import * as remindersService from "./reminders.service";
 import { queueGoogleJob } from "./google-calendar.service";
+import { activeCompany, hasFeature } from "./companies.service";
+import * as plannersService from "./planners.service";
 
 type ListQuery = z.output<typeof listEventsQuerySchema>;
 
@@ -26,7 +28,11 @@ export async function list(auth: AccessClaims, { from, to, userId, team }: ListQ
     include: eventInclude,
     orderBy: { startAt: "asc" },
   });
-  return maskOthers(auth, events);
+  const own = await maskOthers(auth, events);
+  // Your own calendar also shows the shared blocks of your spaces (Templates › planners).
+  if (team || ownerId !== auth.sub || !hasFeature(await activeCompany(auth.companyId), "templates")) return own;
+  const shared = await plannersService.personalSpaceEvents(auth, { from, to });
+  return [...own, ...shared].sort((a, b) => a.startAt.localeCompare(b.startAt));
 }
 
 /**

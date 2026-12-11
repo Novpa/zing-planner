@@ -71,6 +71,15 @@ export function RealtimeProvider({ userId }: { userId: string }) {
     socket.on("timer:changed", () => qc.invalidateQueries({ queryKey: ["timer"] }));
     socket.on("notes:changed", () => qc.invalidateQueries({ queryKey: ["spaces"] }));
     socket.on("tables:changed", () => qc.invalidateQueries({ queryKey: ["spaces"] }));
+    socket.on("planners:changed", () => {
+      qc.invalidateQueries({ queryKey: ["planners"] });
+      qc.invalidateQueries({ queryKey: ["planner"] });
+    });
+    // Shared space blocks show on personal calendars too.
+    socket.on("space-events:changed", () => {
+      qc.invalidateQueries({ queryKey: ["space-events"] });
+      qc.invalidateQueries({ queryKey: ["events"] });
+    });
     socket.on("events:changed", () => {
       qc.invalidateQueries({ queryKey: ["events"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });

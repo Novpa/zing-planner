@@ -109,6 +109,10 @@ export interface ServerToClientEvents {
   "tables:changed": () => void;
   /** Someone changed a table you have open (rows, columns, views). */
   "table:changed": (payload: { tableId: string; change: TableChange; by: string }) => void;
+  /** A planner (made from a template) was added, renamed, changed or deleted: refresh the Templates page. */
+  "planners:changed": () => void;
+  /** Someone added, moved or removed a block on a space calendar: refetch it if you have it open. */
+  "space-events:changed": (payload: { spaceId: string }) => void;
   /** The company's name, logo or features changed (platform console): reload "me". */
   "company:changed": () => void;
 }

@@ -38,6 +38,8 @@ export const SCOPED_MODELS = new Set([
   "DataView",
   "DataChange",
   "DataFile",
+  "Planner",
+  "SpaceEvent",
 ]);
 
 export function tenantContext(): TenantContext | undefined {

@@ -77,7 +77,8 @@ export interface EventDTO {
   /** Chosen block color (one of EVENT_COLORS), or null for automatic. */
   color: string | null;
   ownerId: string;
-  /** "orbit" for blocks made here; "google" for meetings imported from Google Calendar (read-only in Zing Planner). */
+  /** "orbit" for blocks made here; "google" for meetings imported from Google Calendar (read-only in Zing Planner);
+   * "space" for a block on a space's shared calendar (see planners). */
   source: string;
   /** Open the event in the external calendar. */
   externalUrl: string | null;
@@ -93,4 +94,6 @@ export interface EventDTO {
   owner: { id: string; name: string; avatarColor: string };
   /** Someone else's private block (their Google events, or a task you can't see): only the time is shown. */
   busy: boolean;
+  /** Can't be moved or resized from this calendar (e.g. a shared space block, changed from its planner). */
+  readOnly?: boolean;
 }
