@@ -346,6 +346,8 @@ export async function resolveSpace(auth: AccessClaims, name: string) {
   const matches = exact.length ? exact : spaces.filter((s) => s.name.toLowerCase().includes(q));
   if (matches.length === 1) return matches[0];
   const all = spaces.map((s) => s.name).join(", ") || "none";
-  if (!matches.length) throw new SourceError(`No space called "${name}". Spaces: ${all}. Ask the user which one.`);
+  if (!matches.length) {
+    throw new SourceError(`The user has no access to a space called "${name}" (it may not exist, or it's private). Spaces they can see: ${all}. Don't guess about other spaces.`);
+  }
   throw new SourceError(`"${name}" matches several spaces: ${matches.map((s) => s.name).join(", ")}. Ask the user which one.`);
 }

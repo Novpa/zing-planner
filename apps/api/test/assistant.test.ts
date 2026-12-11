@@ -90,7 +90,7 @@ describe("assistant", () => {
 
     setLlmForTests(
       fakeModel([
-        () => [call("propose_create_task", { title: "Prep demo", due: "2030-03-04T15:00", estimate_min: 45, project: "website", assignee: "morgan", priority: "HIGH" })],
+        () => [call("propose_create_task", { title: "Prep demo", due: "2030-03-04T15:00", estimate_min: 45, list: "website", assignee: "morgan", priority: "HIGH" })],
         () => [{ text: "Drafted it, confirm below." }],
       ]),
     );
@@ -133,9 +133,54 @@ describe("assistant", () => {
     expect(events(res.text).some((e) => e.type === "action")).toBe(false);
   });
 
+  it("only knows the spaces and lists the user can see", async () => {
+    const { agent: alice } = await signedIn("alice@x.io");
+    const { agent } = await signedIn("u@x.io");
+    const newSpace = async (body: object) => (await alice.post("/api/v1/spaces").send(body).expect(201)).body.id as string;
+    const newList = async (body: object) => (await alice.post("/api/v1/projects").send(body).expect(201)).body.project as { id: string };
+
+    const secret = await newSpace({ name: "Secret Ops", isPrivate: true });
+    const payroll = await newList({ name: "Payroll", spaceId: secret });
+    await alice.post("/api/v1/tasks").send({ title: "Raise salaries", projectId: payroll.id }).expect(201);
+    const marketing = await newSpace({ name: "Marketing" });
+    const { folder } = (await alice.post("/api/v1/folders").send({ spaceId: marketing, name: "Q1" }).expect(201)).body;
+    const website = await newList({ name: "Website", spaceId: marketing, folderId: folder.id });
+    await alice.post("/api/v1/tasks").send({ title: "New homepage", projectId: website.id }).expect(201);
+
+    const model = fakeModel([
+      () => [
+        call("list_spaces"),
+        call("list_tasks", { scope: "everyone", space: "secret ops" }),
+        call("list_tasks", { scope: "everyone", list: "payroll" }),
+        call("list_tasks", { scope: "everyone", space: "marketing" }),
+        call("propose_create_task", { title: "Fix footer", list: "Marketing › website" }),
+      ],
+      () => [{ text: "Done." }],
+    ]);
+    setLlmForTests(model);
+    const res = await ask(agent, "What's going on?").expect(200);
+    const [spaces, bySecretSpace, byPayroll, byMarketing] = toolResults(model.calls[1]) as Record<string, unknown>[];
+
+    expect(spaces).toEqual({
+      spaces: [{ space: "Marketing", private: false, lists: [], folders: [{ folder: "Q1", lists: [{ list: "Website", open_tasks: 1 }] }] }],
+    });
+    // Asking for the private space or its list: "no access", and only what they can see is offered.
+    expect(bySecretSpace.error).toMatch(/no access to a space called "secret ops".*Spaces they can see: Marketing\./);
+    expect(byPayroll.error).toMatch(/no access to a list called "payroll".*Lists they can see: Marketing › Q1 › Website\./);
+    for (const r of [spaces, bySecretSpace, byPayroll, byMarketing]) expect(JSON.stringify(r)).not.toMatch(/Payroll|Raise salaries/);
+    expect((byMarketing.tasks as { title: string; list: string }[]).map((t) => [t.title, t.list])).toEqual([["New homepage", "Website"]]);
+    expect(events(res.text).find((e) => e.type === "action")).toMatchObject({ action: { type: "create_task", input: { title: "Fix footer", projectId: website.id } } });
+
+    // A member of the private space sees it.
+    const member = fakeModel([() => [call("list_spaces")], () => [{ text: "ok" }]]);
+    setLlmForTests(member);
+    await ask(alice, "spaces?").expect(200);
+    expect((lastToolResponse(member.calls[1]).spaces as { space: string }[]).map((s) => s.space)).toEqual(["Secret Ops", "Marketing"]);
+  });
+
   it("stops after too many tool rounds", async () => {
     const { agent } = await signedIn("u@x.io");
-    setLlmForTests(fakeModel([() => [call("list_projects")]])); // never stops asking
+    setLlmForTests(fakeModel([() => [call("list_spaces")]])); // never stops asking
     const evs = events((await ask(agent, "loop").expect(200)).text);
     expect(evs.filter((e) => e.type === "status")).toHaveLength(10);
     expect(evs.at(-2)).toMatchObject({ type: "text", delta: expect.stringContaining("more steps") });

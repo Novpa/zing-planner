@@ -84,6 +84,7 @@ export async function list(auth: AccessClaims, query: ListQuery): Promise<TaskDT
     parentId: query.parentId ?? null,
     ...(query.assigneeId && { assigneeId: query.assigneeId === "me" ? auth.sub : query.assigneeId }),
     ...(query.projectId && { projectId: query.projectId === "none" ? null : query.projectId }),
+    ...(query.spaceId && { project: { spaceId: query.spaceId } }),
     ...(query.status && { status: { in: query.status } }),
     ...((query.dueFrom || query.dueTo) && { dueAt: { gte: query.dueFrom, lt: query.dueTo } }),
     ...(query.q && { title: { contains: query.q, mode: "insensitive" as const } }),

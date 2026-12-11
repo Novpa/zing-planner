@@ -38,6 +38,8 @@ export const listTasksQuerySchema = z.object({
   /** "me" or a user id */
   assigneeId: z.string().optional(),
   projectId: z.string().optional(),
+  /** Tasks in any list of this space. */
+  spaceId: z.string().optional(),
   status: csv(taskStatusSchema).optional(),
   dueFrom: z.coerce.date().optional(),
   dueTo: z.coerce.date().optional(),

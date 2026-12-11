@@ -9,10 +9,10 @@ import type { LlmAttachment, ToolDeclaration } from "../lib/llm";
 import type { AccessClaims } from "../lib/tokens";
 import * as tasksService from "./tasks.service";
 import * as eventsService from "./events.service";
-import * as projectsService from "./projects.service";
 import * as reportsService from "./reports.service";
 import * as timeEntriesService from "./time-entries.service";
 import * as sources from "./assistant-sources";
+import { visibleSpaceWhere } from "./spaces.service";
 
 /** A problem the model can fix (bad date, unknown name): returned to it as `{ error }`, not thrown to the user. */
 class ToolError extends Error {}
@@ -53,15 +53,38 @@ const dayStart = (ctx: ToolContext, offsetDays = 0) => new Date(addDays(startOfD
 
 // ---------- Name resolution (models know names, not ids)
 
-async function resolveProject(name: string | undefined) {
+/** Lists the user can see (never other people's private spaces), as "Space › Folder › List". */
+async function visibleLists(ctx: ToolContext) {
+  const lists = await prisma.project.findMany({
+    where: { archived: false, space: visibleSpaceWhere(ctx.auth) },
+    select: { id: true, name: true, spaceId: true, space: { select: { name: true } }, folder: { select: { name: true } } },
+    orderBy: [{ space: { position: "asc" } }, { position: "asc" }],
+  });
+  return lists.map((l) => ({ ...l, path: [l.space.name, l.folder?.name, l.name].filter(Boolean).join(" › ") }));
+}
+
+const NAMES_IN_ERRORS = 40;
+const nameList = (names: string[]) => (names.length > NAMES_IN_ERRORS ? `${names.slice(0, NAMES_IN_ERRORS).join(", ")}, …` : names.join(", ")) || "none";
+
+/** A list by name ("Website", or "Marketing › Website" to pick the space), within a space if one is given. */
+async function resolveList(name: string | undefined, ctx: ToolContext, spaceId?: string) {
   if (!name) return undefined;
-  const projects = await prisma.project.findMany({ where: { archived: false }, select: { id: true, name: true } });
+  const lists = (await visibleLists(ctx)).filter((l) => !spaceId || l.spaceId === spaceId);
   const q = name.trim().toLowerCase().replace(/^#/, "");
-  const exact = projects.filter((p) => p.name.toLowerCase() === q);
-  const matches = exact.length ? exact : projects.filter((p) => p.name.toLowerCase().includes(q));
+  const parts = q.split(/\s*[›>/]\s*/).filter(Boolean);
+  const listName = parts.at(-1)!;
+  const within = parts.length > 1 ? lists.filter((l) => l.path.toLowerCase().includes(parts[0])) : lists;
+  const exact = within.filter((l) => l.name.toLowerCase() === listName);
+  const matches = exact.length ? exact : within.filter((l) => l.name.toLowerCase().includes(listName));
   if (matches.length === 1) return matches[0];
-  if (!matches.length) throw new ToolError(`No project matches "${name}". Projects: ${projects.map((p) => p.name).join(", ") || "none"}.`);
-  throw new ToolError(`"${name}" matches several projects: ${matches.map((p) => p.name).join(", ")}. Ask which one.`);
+  if (!matches.length) {
+    throw new ToolError(`The user has no access to a list called "${name}"${spaceId ? " in that space" : ""}. Lists they can see: ${nameList(lists.map((l) => l.path))}. Don't guess about other lists.`);
+  }
+  throw new ToolError(`"${name}" matches several lists: ${matches.map((l) => l.path).join(", ")}. Ask which one.`);
+}
+
+async function resolveSpaceArg(name: string | undefined, ctx: ToolContext) {
+  return name ? sources.resolveSpace(ctx.auth, name) : undefined;
 }
 
 async function resolvePerson(name: string | undefined, ctx: ToolContext) {
@@ -83,7 +106,7 @@ function compactTask(t: TaskDTO, tz: string) {
     status: t.status,
     priority: t.priority,
     due: t.dueAt ? fmtLocal(t.dueAt, tz, t.dueHasTime) : null,
-    project: t.project?.name ?? null,
+    list: t.project?.name ?? null,
     assignee: t.assignee?.name ?? null,
     estimate_min: t.estimateMin,
     tracked_min: t.trackedMin,
@@ -121,7 +144,8 @@ const tools: Record<string, Tool> = {
           scope: oneOf(["mine", "everyone"], "'mine' = assigned to the user (default); 'everyone' = all tasks they can see"),
           status: oneOf(["open", "done", "all"], "Default 'open'"),
           due: oneOf(["overdue", "today", "this_week", "next_7_days", "any"], "Due-date filter; default 'any'"),
-          project: str("Project name to filter by"),
+          space: str("Space name: only tasks in that space's lists"),
+          list: str("List name (or 'Space › List'): only tasks in that list"),
           search: str("Words in the title"),
           limit: int("Max results, default 25, max 50"),
         },
@@ -137,11 +161,13 @@ const tools: Record<string, Tool> = {
         any: {},
       };
       const status = STATUS_GROUPS[String(a.status ?? "open")] ?? STATUS_GROUPS.open;
-      const project = await resolveProject(a.project as string | undefined);
+      const space = await resolveSpaceArg(a.space as string | undefined, ctx);
+      const list = await resolveList(a.list as string | undefined, ctx, space?.id);
       const tasks = await tasksService.list(ctx.auth, {
         assigneeId: a.scope === "everyone" ? undefined : "me",
         status: a.due === "overdue" ? STATUS_GROUPS.open : status,
-        projectId: project?.id,
+        projectId: list?.id,
+        spaceId: space?.id,
         q: (a.search as string) || undefined,
         ...(due[String(a.due ?? "any")] ?? {}),
       });
@@ -238,7 +264,7 @@ const tools: Record<string, Tool> = {
     status: "Crunching your time…",
     declaration: {
       name: "time_summary",
-      description: "Tracked time, completed tasks, overdue count, utilization, time by project (and by person for 'team') for a date range.",
+      description: "Tracked time, completed tasks, overdue count, utilization, time by list (and by person for 'team') for a date range.",
       parameters: {
         type: "object" as const,
         properties: {
@@ -260,17 +286,48 @@ const tools: Record<string, Tool> = {
         overdue_now: r.totals.overdueNow,
         utilization_pct: r.totals.capacityMin ? Math.round((r.totals.trackedMin / r.totals.capacityMin) * 100) : null,
         previous_period: { tracked_min: r.previous.trackedMin, completed_tasks: r.previous.completed },
-        by_project: r.byProject.slice(0, 8).map((p) => ({ project: p.name, tracked_min: p.trackedMin, completed: p.completed })),
+        by_list: r.byProject.slice(0, 8).map((p) => ({ list: p.name, tracked_min: p.trackedMin, completed: p.completed })),
         by_person: r.byPerson.map((p) => ({ name: p.name, tracked_min: p.trackedMin, completed: p.completed, overdue: p.overdueNow })),
         estimates: r.estimates.ratio ? `finished tasks took ${r.estimates.ratio.toFixed(2)}x their estimates` : null,
       };
     },
   },
 
-  list_projects: {
-    status: "Checking projects…",
-    declaration: { name: "list_projects", description: "Active projects (shown as Lists in the app) with their open task counts.", parameters: { type: "object" as const, properties: {} } },
-    run: async (_args, ctx) => ({ projects: (await projectsService.list(ctx.auth, { includeArchived: false })).map((p) => ({ name: p.name, open_tasks: p.openTaskCount })) }),
+  list_spaces: {
+    status: "Looking through your spaces…",
+    declaration: {
+      name: "list_spaces",
+      description:
+        "The spaces the user has access to, with their folders and lists (and open task counts). Anything not here is private to other people or doesn't exist: never mention or guess at it.",
+      parameters: { type: "object" as const, properties: {} },
+    },
+    async run(_a, ctx) {
+      const spaces = await prisma.space.findMany({
+        where: visibleSpaceWhere(ctx.auth),
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+        select: {
+          name: true,
+          isPrivate: true,
+          folders: { select: { name: true }, orderBy: { position: "asc" } },
+          lists: {
+            where: { archived: false },
+            orderBy: { position: "asc" },
+            select: { name: true, folder: { select: { name: true } }, _count: { select: { tasks: { where: { status: { in: ["TODO", "IN_PROGRESS"] }, parentId: null } } } } },
+          },
+        },
+      });
+      return {
+        spaces: spaces.map((s) => ({
+          space: s.name,
+          private: s.isPrivate,
+          lists: s.lists.filter((l) => !l.folder).map((l) => ({ list: l.name, open_tasks: l._count.tasks })),
+          folders: s.folders.map((f) => ({
+            folder: f.name,
+            lists: s.lists.filter((l) => l.folder?.name === f.name).map((l) => ({ list: l.name, open_tasks: l._count.tasks })),
+          })),
+        })),
+      };
+    },
   },
 
   list_people: {
@@ -387,7 +444,8 @@ const tools: Record<string, Tool> = {
           due: str("YYYY-MM-DD, or YYYY-MM-DDTHH:mm for a specific time"),
           estimate_min: int("Estimated minutes"),
           priority: oneOf(PRIORITIES, "Default MEDIUM"),
-          project: str("Project name"),
+          space: str("Space name, to find the list in"),
+          list: str("List name (or 'Space › List'); see list_spaces"),
           assignee: str("Person's name; default the user"),
         },
         required: ["title"],
@@ -397,7 +455,8 @@ const tools: Record<string, Tool> = {
       const title = String(a.title ?? "").trim().slice(0, 300);
       if (!title) throw new ToolError("A title is required.");
       const due = a.due ? parseLocal(String(a.due), ctx.tz) : undefined;
-      const [project, assignee] = await Promise.all([resolveProject(a.project as string | undefined), resolvePerson(a.assignee as string | undefined, ctx)]);
+      const space = await resolveSpaceArg(a.space as string | undefined, ctx);
+      const [project, assignee] = await Promise.all([resolveList(a.list as string | undefined, ctx, space?.id), resolvePerson(a.assignee as string | undefined, ctx)]);
       const priority = PRIORITIES.includes(a.priority as Priority) ? (a.priority as Priority) : undefined;
       const estimate = Number(a.estimate_min) > 0 ? Math.round(Number(a.estimate_min)) : undefined;
       const bits = [

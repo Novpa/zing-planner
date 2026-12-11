@@ -265,7 +265,7 @@ describe("strategy documents", () => {
       call("propose_strategy_document", { space: "Finance", content: doc }),
       call("propose_strategy_document", { space: "oper", content: doc }),
     ]);
-    expect(r[0].error).toMatch(/No space called "Finance". Spaces: .*Operations.*Marketing/);
+    expect(r[0].error).toMatch(/no access to a space called "Finance".*Spaces they can see: .*Operations.*Marketing/);
     const today = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" }).format(new Date());
     expect(r[1]).toMatchObject({ proposed: true, title: `Strategy document — ${today}` });
     const action = evs.find((e) => e.type === "action");
@@ -305,7 +305,7 @@ describe("strategy documents", () => {
     const { agent } = await signedIn("alice@x.io");
     await newSpace(bob, { name: "Board", isPrivate: true });
     const { results: r } = await toolsAnswer(agent, [call("propose_strategy_document", { space: "Board", content: doc })]);
-    expect(r[0].error).toMatch(/No space called "Board"/);
+    expect(r[0].error).toMatch(/no access to a space called "Board"/);
   });
 });
 
