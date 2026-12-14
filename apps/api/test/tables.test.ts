@@ -271,6 +271,22 @@ describe("tables", () => {
     type Entry = { id: string; kind: string; userId: string; rowId: string | null; meta: Record<string, unknown>; canRestore: boolean };
     const historyOf = async (agent: Agent, tableId: string, q = "") => (await agent.get(`/api/v1/tables/${tableId}/history${q}`).expect(200)).body.entries as Entry[];
 
+    it("saves Wrap text on a column for everyone, and logs it as such", async () => {
+      const ada = await signedIn("ada@x.io");
+      const bo = await signedIn("bo@x.io");
+      const table = await newTable(ada.agent, { spaceId: await newSpace(ada.agent), name: "Vendors" });
+      const notes = col(table, "Notes");
+
+      await ada.agent.patch(`/api/v1/tables/columns/${notes.id}`).send({ options: { wrap: true } }).expect(200);
+      const seen = (await bo.agent.get(`/api/v1/tables/${table.id}`).expect(200)).body.table;
+      expect(col(seen, "Notes").options).toEqual({ wrap: true });
+      await ada.agent.patch(`/api/v1/tables/columns/${notes.id}`).send({ options: { wrap: "yes" } }).expect(400);
+      await ada.agent.patch(`/api/v1/tables/columns/${notes.id}`).send({ options: {} }).expect(200);
+
+      const changes = (await historyOf(ada.agent, table.id)).filter((e) => e.kind === "column:update").map((e) => e.meta.changes);
+      expect(changes).toEqual([["wrap text off"], ["wrap text on"]]);
+    });
+
     it("records who changed which cell, merging quick edits by the same person", async () => {
       const ada = await signedIn("ada@x.io");
       const bo = await signedIn("bo@x.io");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AtSign, Calendar, Check, CheckSquare, CircleChevronDown, Clock, Hash, Link2, Paperclip, Phone, Plus, Tags, Type, User, UserRound } from "lucide-react";
 import { CHOICE_COLORS, type CellValue, type Choice, type ColumnDTO, type ColumnType, type FileRef, type RowDTO } from "@orbit/shared";
 import { cellText, cellValue, formatNumber, isEmptyValue } from "@/lib/table-query";
@@ -100,7 +100,12 @@ export function CellView({ col, row, people, wrap }: { col: ColumnDTO; row: RowD
         </a>
       );
     default:
-      return <span className={clip}>{value as string}</span>;
+      // Not wrapped: hovering shows the whole text.
+      return (
+        <span className={clip} title={wrap ? undefined : (value as string)}>
+          {value as string}
+        </span>
+      );
   }
 }
 
@@ -134,6 +139,7 @@ export function InlineEditor({
     if (col.type === "date") return parseDate(t);
     return col.type === "text" ? text : t;
   };
+  if (col.type === "text") return <TextEditor text={text} setText={setText} selectAll={seed === undefined} onSave={(move) => finish(toValue(), move)} onCancel={() => ((done.current = true), onCancel())} />;
   return (
     <input
       autoFocus
@@ -158,6 +164,65 @@ export function InlineEditor({
         }
       }}
       className={cn("h-full w-full bg-surface px-2 text-sm outline-none ring-2 ring-accent ring-inset", col.type === "number" && "text-right tabular-nums")}
+    />
+  );
+}
+
+/**
+ * Text cells: a box over the cell that grows with the text (down to a limit, then scrolls), so long
+ * text can be read and edited in full. Enter saves; Shift+Enter or Alt+Enter starts a new line.
+ */
+function TextEditor({
+  text,
+  setText,
+  selectAll,
+  onSave,
+  onCancel,
+}: {
+  text: string;
+  setText: (t: string) => void;
+  selectAll: boolean;
+  onSave: (move: "down" | "right" | "left" | null) => void;
+  onCancel: () => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [text]);
+  return (
+    <textarea
+      ref={ref}
+      autoFocus
+      rows={1}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onFocus={(e) => (selectAll ? e.target.select() : e.target.setSelectionRange(e.target.value.length, e.target.value.length))}
+      onBlur={() => onSave(null)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter" && (e.shiftKey || e.altKey)) {
+          // A new line (Alt+Enter as in Excel; Option+Enter types nothing on a Mac, so add it here).
+          e.preventDefault();
+          const el = e.currentTarget;
+          const at = el.selectionStart;
+          setText(el.value.slice(0, at) + "\n" + el.value.slice(el.selectionEnd));
+          requestAnimationFrame(() => el.setSelectionRange(at + 1, at + 1));
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          onSave("down");
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          onSave(e.shiftKey ? "left" : "right");
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+      aria-label="Cell text"
+      className="absolute left-0 top-0 z-30 block max-h-[60vh] min-h-full w-full min-w-[260px] resize-none overflow-auto whitespace-pre-wrap break-words bg-surface px-2 py-[7px] text-sm leading-5 shadow-lg outline-none ring-2 ring-accent ring-inset"
     />
   );
 }

@@ -22,7 +22,7 @@ import type { useTableActions } from "@/lib/tables";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui";
 import { CellView, InlineEditor, Picker, PICKER_TYPES, TYPE_ICONS, type Directory } from "./cells";
-import { ColumnMenu } from "./column-menu";
+import { ColumnMenu, WRAPPABLE } from "./column-menu";
 import { FilesPanel } from "./files";
 import { useFeature } from "@/lib/company";
 import { Chip, Floating } from "./floating";
@@ -90,7 +90,9 @@ export function Grid({
   }, [rows, groups, collapsed]);
   const visibleRows = useMemo(() => items.flatMap((i) => (i.kind === "row" ? [i.row] : [])), [items]);
 
+  // Rows with wrapped columns grow to fit their text: each row is measured as it's drawn.
   const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => scroller.current, estimateSize: () => ROW_H, overscan: 12 });
+  const wrapping = columns.some((c) => c.options.wrap && WRAPPABLE.includes(c.type));
 
   // Forget selections of rows that are gone (deleted here or by someone else).
   useEffect(() => {
@@ -397,13 +399,16 @@ export function Grid({
                 <div
                   key={row.id}
                   role="row"
-                  style={style}
+                  ref={virtualizer.measureElement}
+                  data-index={v.index}
+                  // The row being edited sits above the rows below, so a growing text editor isn't hidden.
+                  style={{ ...style, height: undefined, minHeight: ROW_H, zIndex: editing?.rowId === row.id ? 15 : undefined }}
                   onDragOver={(e) => dragging && e.preventDefault()}
                   onDrop={() => dropOn(row)}
                   className={cn("group/r flex border-b border-border text-sm", isSelected ? "bg-accent/5" : "hover:bg-foreground/[0.02]", dragging === row.id && "opacity-40")}
                 >
                   <div
-                    className={cn("sticky left-0 z-10 flex shrink-0 items-center gap-0.5 border-r border-border px-1", isSelected ? "bg-accent/5" : "bg-surface")}
+                    className={cn("sticky left-0 z-10 flex shrink-0 gap-0.5 border-r border-border px-1", wrapping ? "items-start pt-[11px]" : "items-center", isSelected ? "bg-accent/5" : "bg-surface")}
                     style={{ width: GUTTER }}
                   >
                     {canReorder ? (
@@ -466,7 +471,10 @@ export function Grid({
                           setEditing({ ...p, files: Array.from(e.dataTransfer.files) });
                         }}
                         className={cn(
-                          "relative flex shrink-0 items-center border-r border-border",
+                          "relative flex shrink-0 border-r border-border",
+                          // Tall rows: everything lines up at the top, like the first line of the wrapped text.
+                          wrapping ? "items-start" : "items-center",
+                          wrapping && !isEditing && "min-h-[35px] py-[7px]",
                           !isEditing && "px-2",
                           i === 0 && cn("sticky z-[5] font-medium", isSelected ? "bg-accent/5" : "bg-surface"),
                           isActive && !isEditing && "ring-2 ring-accent ring-inset",
@@ -483,7 +491,7 @@ export function Grid({
                             onCancel={() => (setEditing(null), focusGrid())}
                           />
                         ) : (
-                          <CellView col={col} row={row} people={people} />
+                          <CellView col={col} row={row} people={people} wrap={!!col.options.wrap && WRAPPABLE.includes(col.type)} />
                         )}
                       </div>
                     );

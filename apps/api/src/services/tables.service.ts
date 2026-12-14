@@ -305,7 +305,10 @@ export async function updateColumn(auth: AccessClaims, id: string, input: Update
   const words = [
     ...(input.name !== undefined && input.name !== before.name ? [`renamed from “${before.name}”`] : []),
     ...(typeChanged ? [`${COLUMN_TYPES[from.type].label} → ${COLUMN_TYPES[to.type].label}`] : []),
-    ...(input.options && JSON.stringify(input.options) !== JSON.stringify(from.options) ? [from.type === "number" ? "number format changed" : "options changed"] : []),
+    ...(input.options && !!input.options.wrap !== !!from.options.wrap ? [input.options.wrap ? "wrap text on" : "wrap text off"] : []),
+    ...(input.options && JSON.stringify({ ...input.options, wrap: undefined }) !== JSON.stringify({ ...from.options, wrap: undefined })
+      ? [from.type === "number" ? "number format changed" : "options changed"]
+      : []),
   ];
   if (words.length) {
     await history.record(prisma, before.tableId, auth.sub, "column:update", {

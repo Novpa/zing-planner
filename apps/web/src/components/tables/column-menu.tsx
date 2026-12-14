@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpNarrowWide, EyeOff, Plus, Trash2, X } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpNarrowWide, EyeOff, Plus, Trash2, WrapText, X } from "lucide-react";
 import { AUTO_COLUMN_TYPES, CHOICE_COLORS, COLUMN_TYPE_KEYS, COLUMN_TYPES, type Choice, type ColumnDTO, type ColumnOptions, type ColumnType } from "@orbit/shared";
 import { cn } from "@/lib/cn";
 import { confirmDialog } from "@/lib/confirm";
@@ -19,6 +19,9 @@ export interface ColumnMenuActions {
   move: (dir: "left" | "right") => void;
   remove: () => void;
 }
+
+/** Columns whose cells can show long content on several lines. */
+export const WRAPPABLE: ColumnType[] = ["text", "url", "email", "phone", "multi"];
 
 const row = "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5 disabled:opacity-40 disabled:hover:bg-transparent";
 
@@ -78,6 +81,17 @@ export function ColumnMenu({
         </div>
       )}
 
+      {WRAPPABLE.includes(col.type) && (
+        <label className={cn(row, "cursor-pointer")}>
+          <WrapText className="size-4 text-muted" /> Wrap text
+          <input
+            type="checkbox"
+            className="ml-auto size-4 accent-[var(--accent)]"
+            checked={!!col.options.wrap}
+            onChange={(e) => actions.setOptions({ ...col.options, wrap: e.target.checked || undefined })}
+          />
+        </label>
+      )}
       {col.type === "number" && <NumberFormat options={col.options} onChange={actions.setOptions} />}
       {(col.type === "select" || col.type === "multi") && (
         <ChoicesEditor choices={col.options.choices ?? []} onChange={(choices) => actions.setOptions({ ...col.options, choices })} />

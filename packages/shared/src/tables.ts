@@ -59,6 +59,8 @@ export const columnOptionsSchema = z
       .regex(/^[A-Z]{3}$/)
       .optional(),
     decimals: z.number().int().min(0).max(6).optional(),
+    /** Show the whole text on several lines (the row grows), like Excel's "Wrap text". */
+    wrap: z.boolean().optional(),
   })
   .strict();
 export type ColumnOptions = z.infer<typeof columnOptionsSchema>;
