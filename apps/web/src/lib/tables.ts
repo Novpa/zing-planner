@@ -13,6 +13,7 @@ import {
   type CreateTableInput,
   type HistoryEntryDTO,
   type MeDTO,
+  type MergeDTO,
   type RowDTO,
   type SpaceDTO,
   type TableChange,
@@ -51,7 +52,8 @@ export function useTable(id: string) {
     queryKey: tableKeys.table(id),
     queryFn: async () => {
       await creating.get(id)?.catch(() => {});
-      return api<{ table: TableDTO }>(`/tables/${id}`).then((r) => r.table);
+      // `?? []`: the website can deploy before the API that adds merges; don't crash in between.
+      return api<{ table: TableDTO }>(`/tables/${id}`).then((r) => ({ ...r.table, merges: r.table.merges ?? [] }));
     },
   });
 }
@@ -156,6 +158,8 @@ export function applyChange(t: TableDTO, change: TableChange): TableDTO {
       return { ...t, views: t.views.filter((v) => v.id !== change.id) };
     case "table":
       return { ...t, ...change.table };
+    case "merges":
+      return { ...t, merges: change.merges };
   }
 }
 
@@ -209,6 +213,50 @@ export function useTableActions(tableId: string, onError: (message: string) => v
         return save(
           () => api<{ row: RowDTO }>(`/tables/rows/${rowId}`, { method: "PATCH", json: { values } }).then((r) => r.row),
           (row) => (t) => upsertRows(t, [row]),
+        );
+      },
+      /** Merge a block (Excel-style). The top-left value fills the first column; the rest is cleared. */
+      mergeCells: (rowIds: string[], columnIds: string[]) => {
+        const t = get();
+        if (!t) return;
+        const [first, ...rest] = columnIds;
+        const top = t.rows.find((r) => r.id === rowIds[0])?.values[first] ?? null;
+        const inBlock = new Set(rowIds);
+        set((t) => ({
+          ...t,
+          merges: [...t.merges, { id: `temp-${Date.now()}`, rowIds, columnIds }],
+          rows: t.rows.map((r) => {
+            if (!inBlock.has(r.id)) return r;
+            const values: CellValues = { ...r.values, [first]: top };
+            for (const c of rest) delete values[c];
+            return { ...r, values };
+          }),
+        }));
+        return save(
+          () => api<{ merges: MergeDTO[]; rows: RowDTO[] }>(`/tables/${tableId}/merges`, { method: "POST", json: { rowIds, columnIds } }),
+          ({ merges, rows }) =>
+            (t) =>
+              upsertRows({ ...t, merges }, rows),
+        );
+      },
+      unmergeCells: (mergeId: string) => {
+        set((t) => ({ ...t, merges: t.merges.filter((m) => m.id !== mergeId) }));
+        return save(
+          () => api<{ merges: MergeDTO[] }>(`/tables/${tableId}/merges/${mergeId}`, { method: "DELETE" }),
+          ({ merges }) =>
+            (t) => ({ ...t, merges }),
+        );
+      },
+      /** A merged cell's value goes into every row of the block's first column. */
+      setMergeValue: (mergeId: string, value: CellValue) => {
+        const merge = get()?.merges.find((m) => m.id === mergeId);
+        if (!merge) return;
+        const inBlock = new Set(merge.rowIds);
+        const columnId = merge.columnIds[0];
+        set((t) => ({ ...t, rows: t.rows.map((r) => (inBlock.has(r.id) ? { ...r, values: { ...r.values, [columnId]: value } } : r)) }));
+        return save(
+          () => api<{ rows: RowDTO[] }>(`/tables/${tableId}/merges/${mergeId}`, { method: "PATCH", json: { value } }).then((r) => r.rows),
+          (rows) => (t) => upsertRows(t, rows),
         );
       },
       moveRow: (rowId: string, position: number) => {

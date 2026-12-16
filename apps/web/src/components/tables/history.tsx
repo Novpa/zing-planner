@@ -93,10 +93,36 @@ function describe(e: HistoryEntryDTO, withRow: boolean): { action: React.ReactNo
           </span>
         ),
       };
+    case "merge":
+      return {
+        action: (
+          <>
+            merged {m.rows} × {m.columns} cells from {col}
+          </>
+        ),
+        detail: (m.cleared ?? 0) > 0 && (
+          <span className="text-muted">
+            Cleared {m.cleared} value{m.cleared === 1 ? "" : "s"}
+          </span>
+        ),
+      };
+    case "unmerge":
+      return {
+        action: (
+          <>
+            {m.restored ? "undid the merge of" : "unmerged"} {m.rows} × {m.columns} cells from {col}
+          </>
+        ),
+      };
   }
 }
 
-const RESTORE_LABEL: Partial<Record<HistoryEntryDTO["kind"], string>> = { cell: "Undo", "rows:delete": "Restore rows", "column:delete": "Restore column" };
+const RESTORE_LABEL: Partial<Record<HistoryEntryDTO["kind"], string>> = {
+  cell: "Undo",
+  "rows:delete": "Restore rows",
+  "column:delete": "Restore column",
+  merge: "Undo merge",
+};
 
 /** A list of changes with Undo/Restore; the newest first, more on demand. */
 export function HistoryList({ tableId, people, rowId, userId, row }: { tableId: string; people: Directory; rowId?: string; userId?: string; row?: RowDTO }) {

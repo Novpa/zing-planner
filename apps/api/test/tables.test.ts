@@ -267,6 +267,96 @@ describe("tables", () => {
     await admin.agent.delete(`/api/v1/spaces/${spaceId}`).expect(204);
   });
 
+  describe("merged cells", () => {
+    type Merge = { id: string; rowIds: string[]; columnIds: string[] };
+    const setup = async () => {
+      const ada = await signedIn("ada@x.io");
+      const table = await newTable(ada.agent, { spaceId: await newSpace(ada.agent), name: "Vendors" });
+      const [name, tags, notes] = table.columns as Column[];
+      const rows = (table.rows as Row[]).map((r) => r.id);
+      // Rows: [Jakarta, "a"], [Bandung, "b"], [-, "c"]
+      const fill = (row: string, values: object) => ada.agent.patch(`/api/v1/tables/rows/${row}`).send({ values }).expect(200);
+      await fill(rows[0], { [name.id]: "Jakarta", [notes.id]: "a" });
+      await fill(rows[1], { [name.id]: "Bandung", [notes.id]: "b" });
+      await fill(rows[2], { [notes.id]: "c" });
+      const values = async () => ((await ada.agent.get(`/api/v1/tables/${table.id}`).expect(200)).body.table.rows as Row[]).map((r) => [r.values[name.id] ?? null, r.values[notes.id] ?? null]);
+      const merges = async () => (await ada.agent.get(`/api/v1/tables/${table.id}`).expect(200)).body.table.merges as Merge[];
+      return { ada, table, name, tags, notes, rows, values, merges };
+    };
+
+    it("copy the top-left value down the first column, clear the rest, and undo from history", async () => {
+      const { ada, table, name, tags, notes, rows, values, merges } = await setup();
+      testEmits.length = 0;
+      const columnIds = [name.id, tags.id, notes.id];
+      const res = (await ada.agent.post(`/api/v1/tables/${table.id}/merges`).send({ rowIds: rows, columnIds }).expect(201)).body;
+      expect(res.merges).toEqual([{ id: expect.any(String), rowIds: rows, columnIds }]);
+      expect(await values()).toEqual([
+        ["Jakarta", null],
+        ["Jakarta", null],
+        ["Jakarta", null],
+      ]);
+      expect(testEmits.some((e) => e.room === `table:${table.id}` && (e.data as { change: { type: string } }).change.type === "merges")).toBe(true);
+
+      // Editing the merged cell sets every row.
+      await ada.agent.patch(`/api/v1/tables/${table.id}/merges/${res.merges[0].id}`).send({ value: "Surabaya" }).expect(200);
+      expect((await values()).map((v) => v[0])).toEqual(["Surabaya", "Surabaya", "Surabaya"]);
+      await ada.agent.patch(`/api/v1/tables/${table.id}/merges/${res.merges[0].id}`).send({ value: 12 }).expect(400); // a number in a text column
+
+      // History: the merge says what it cleared, and undoing it brings the cells back.
+      const entries = (await ada.agent.get(`/api/v1/tables/${table.id}/history`).expect(200)).body.entries;
+      const merged = entries.find((e: { kind: string }) => e.kind === "merge");
+      expect(merged).toMatchObject({ meta: { columnName: "Name", rows: 3, columns: 3, cleared: 4 }, canRestore: true }); // a, b, c and "Bandung"
+      await ada.agent.post(`/api/v1/tables/history/${merged.id}/restore`).expect(200);
+      expect(await merges()).toEqual([]);
+      expect((await values()).map((v) => v[1])).toEqual(["a", "b", "c"]);
+      expect((await values())[1][0]).toBe("Bandung");
+      await ada.agent.post(`/api/v1/tables/history/${merged.id}/restore`).expect(409);
+    });
+
+    it("refuse cells that aren't side by side, file and automatic columns, overlaps and single cells", async () => {
+      const { ada, table, name, tags, notes, rows } = await setup();
+      const merge = (body: object) => ada.agent.post(`/api/v1/tables/${table.id}/merges`).send(body);
+      expect((await merge({ rowIds: [rows[0], rows[2]], columnIds: [name.id] }).expect(400)).body.error.code).toBe("not_adjacent");
+      expect((await merge({ rowIds: [rows[0]], columnIds: [name.id, notes.id] }).expect(400)).body.error.code).toBe("not_adjacent"); // Tags sits between them
+      await merge({ rowIds: [rows[0]], columnIds: [name.id] }).expect(400);
+      const auto = (await ada.agent.post(`/api/v1/tables/${table.id}/columns`).send({ name: "By", type: "created_by" }).expect(201)).body.column;
+      expect((await merge({ rowIds: rows, columnIds: [auto.id] }).expect(400)).body.error.code).toBe("not_mergeable");
+      await merge({ rowIds: rows.slice(0, 2), columnIds: [name.id, tags.id] }).expect(201);
+      expect((await merge({ rowIds: rows.slice(1), columnIds: [name.id] }).expect(409)).body.error.code).toBe("overlaps_merge");
+    });
+
+    it("shrink when an edge row is deleted, and go when a column is deleted or a row moves out", async () => {
+      const { ada, table, name, tags, notes, rows, merges } = await setup();
+      await ada.agent.post(`/api/v1/tables/${table.id}/merges`).send({ rowIds: rows, columnIds: [name.id] }).expect(201);
+      await ada.agent.post(`/api/v1/tables/${table.id}/merges`).send({ rowIds: rows.slice(0, 2), columnIds: [tags.id, notes.id] }).expect(201);
+
+      await ada.agent.post(`/api/v1/tables/${table.id}/rows/delete`).send({ ids: [rows[0]] }).expect(200);
+      let now = await merges();
+      expect(now.map((m) => m.rowIds)).toEqual([rows.slice(1), [rows[1]]]);
+
+      await ada.agent.delete(`/api/v1/tables/columns/${notes.id}`).expect(204);
+      expect((await merges()).map((m) => m.columnIds)).toEqual([[name.id]]); // [Tags] alone on one row: one cell, gone
+
+      // A row moved in between the block's rows splits it: the merge goes.
+      const [extra] = (await ada.agent.post(`/api/v1/tables/${table.id}/rows`).send({ rows: [{}] }).expect(201)).body.rows;
+      const positions = ((await ada.agent.get(`/api/v1/tables/${table.id}`).expect(200)).body.table.rows as (Row & { position: number })[]).map((r) => r.position);
+      await ada.agent.patch(`/api/v1/tables/rows/${extra.id}`).send({ position: (positions[0] + positions[1]) / 2 }).expect(200);
+      now = await merges();
+      expect(now).toEqual([]);
+    });
+
+    it("are another company's business only", async () => {
+      const { ada, table, name, rows, merges } = await setup();
+      const { merges: [m] } = (await ada.agent.post(`/api/v1/tables/${table.id}/merges`).send({ rowIds: rows, columnIds: [name.id] }).expect(201)).body;
+      await createCompany("other");
+      const carol = await signedIn("carol@y.io", "ADMIN", "other");
+      await carol.agent.post(`/api/v1/tables/${table.id}/merges`).send({ rowIds: rows, columnIds: [name.id] }).expect(404);
+      await carol.agent.delete(`/api/v1/tables/${table.id}/merges/${m.id}`).expect(404);
+      await ada.agent.delete(`/api/v1/tables/${table.id}/merges/${m.id}`).expect(200);
+      expect(await merges()).toEqual([]);
+    });
+  });
+
   describe("history", () => {
     type Entry = { id: string; kind: string; userId: string; rowId: string | null; meta: Record<string, unknown>; canRestore: boolean };
     const historyOf = async (agent: Agent, tableId: string, q = "") => (await agent.get(`/api/v1/tables/${tableId}/history${q}`).expect(200)).body.entries as Entry[];

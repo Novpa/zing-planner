@@ -166,6 +166,7 @@ export default function TablePage() {
         tableId={table.id}
         columns={columns}
         rows={rows}
+        merges={table.merges}
         groups={groups}
         people={people}
         actions={actions}

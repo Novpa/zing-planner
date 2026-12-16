@@ -2,12 +2,14 @@ import type { RequestHandler } from "express";
 import { z } from "zod";
 import {
   createColumnSchema,
+  createMergeSchema,
   createRowsSchema,
   createTableSchema,
   createViewSchema,
   deleteRowsSchema,
   historyQuerySchema,
   searchTablesQuerySchema,
+  setMergeValueSchema,
   startUploadSchema,
   updateColumnSchema,
   updateRowSchema,
@@ -119,4 +121,22 @@ export const openFile: RequestHandler = async (req, res) => {
   // The browser may reuse the redirect while the link is still valid (thumbnails don't re-ask every render).
   res.set("Cache-Control", `private, max-age=${Math.floor(DOWNLOAD_LINK_SECONDS / 2)}`);
   res.redirect(302, url);
+};
+
+// ---------- Merged cells
+
+const mergeParams = z.object({ id: z.string().min(1), mergeId: z.string().min(1) });
+
+export const merge: RequestHandler = async (req, res) => {
+  res.status(201).json(await tables.mergeCells(getAuth(req), id(req), parse(createMergeSchema, req.body)));
+};
+
+export const unmerge: RequestHandler = async (req, res) => {
+  const p = parse(mergeParams, req.params);
+  res.json({ merges: await tables.unmergeCells(getAuth(req), p.id, p.mergeId) });
+};
+
+export const setMergeValue: RequestHandler = async (req, res) => {
+  const p = parse(mergeParams, req.params);
+  res.json({ rows: await tables.setMergeValue(getAuth(req), p.id, p.mergeId, parse(setMergeValueSchema, req.body).value) });
 };

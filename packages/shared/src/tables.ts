@@ -96,7 +96,8 @@ export const cellValueSchemas: Record<ColumnType, z.ZodType<CellValue>> = {
 };
 
 export type CellValues = Record<string, CellValue>;
-const cellValues = z.record(z.string().min(1).max(40), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.array(fileRefSchema), z.null()]));
+const cellValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.array(fileRefSchema), z.null()]);
+const cellValues = z.record(z.string().min(1).max(40), cellValue);
 
 // ---------- Tables
 
@@ -144,6 +145,34 @@ export const createRowsSchema = z.object({
     .max(TABLE_BATCH_MAX),
 });
 export type CreateRowsInput = z.input<typeof createRowsSchema>;
+
+// ---------- Merged cells
+
+/** Merges can't hold files, and automatic columns fill themselves in. */
+export const NOT_MERGEABLE: readonly ColumnType[] = ["files", "created_by", "last_edited"];
+export const TABLE_MERGE_MAX_ROWS = 1000;
+
+/**
+ * A block of cells shown as one, like Excel's "Merge cells". Its rows and columns are listed (in
+ * order); it's shown only while they sit side by side in the table's own order. The block's value is
+ * in every row of its first column, so sorting, filtering, CSV and Zing still see it on each row.
+ */
+export interface MergeDTO {
+  id: string;
+  rowIds: string[];
+  columnIds: string[];
+}
+
+export const createMergeSchema = z
+  .object({
+    rowIds: z.array(id).min(1).max(TABLE_MERGE_MAX_ROWS, `Merge up to ${TABLE_MERGE_MAX_ROWS.toLocaleString("en")} rows at a time`),
+    columnIds: z.array(id).min(1).max(TABLE_MAX_COLUMNS),
+  })
+  .refine((m) => m.rowIds.length * m.columnIds.length > 1, "Pick more than one cell to merge")
+  .refine((m) => new Set(m.rowIds).size === m.rowIds.length && new Set(m.columnIds).size === m.columnIds.length, "Each row and column only once");
+export type CreateMergeInput = z.input<typeof createMergeSchema>;
+
+export const setMergeValueSchema = z.object({ value: cellValue });
 
 /** Only the cells sent change; the rest of the row is left alone (two people can edit one row). */
 export const updateRowSchema = z.object({ values: cellValues.optional(), position: z.number().finite().optional() });
@@ -246,6 +275,7 @@ export interface TableDTO extends TableSummaryDTO {
   columns: ColumnDTO[];
   rows: RowDTO[];
   views: ViewDTO[];
+  merges: MergeDTO[];
   createdAt: string;
   archivedAt: string | null;
 }
@@ -264,13 +294,14 @@ export type TableChange =
   | { type: "column:deleted"; id: string }
   | { type: "view"; view: ViewDTO }
   | { type: "view:deleted"; id: string }
-  | { type: "table"; table: TableSummaryDTO };
+  | { type: "table"; table: TableSummaryDTO }
+  | { type: "merges"; merges: MergeDTO[] };
 
 export const tableName = (t: Pick<TableSummaryDTO, "name">) => t.name.trim() || "Untitled table";
 
 // ---------- History
 
-export type HistoryKind = "cell" | "rows:create" | "rows:delete" | "column:create" | "column:update" | "column:delete";
+export type HistoryKind = "cell" | "rows:create" | "rows:delete" | "column:create" | "column:update" | "column:delete" | "merge" | "unmerge";
 
 /** Labels saved with each change, so history still reads right after renames or deletions. */
 export interface HistoryMeta {
@@ -286,6 +317,10 @@ export interface HistoryMeta {
   changes?: string[];
   /** This change put back an earlier one. */
   restored?: boolean;
+  /** Merge: how many rows and columns, and how many filled cells it cleared. */
+  rows?: number;
+  columns?: number;
+  cleared?: number;
 }
 
 export interface HistoryEntryDTO {

@@ -1,5 +1,9 @@
+import { randomUUID } from "node:crypto";
 import type { DataColumn, DataRow, Prisma } from "@prisma/client";
 import {
+  mergesOverlap,
+  NOT_MERGEABLE,
+  pruneMerges,
   emptyViewConfig,
   COLUMN_TYPES,
   POSITION_STEP,
@@ -9,10 +13,12 @@ import {
   type CellValues,
   type ColumnType,
   type CreateColumnInput,
+  type CreateMergeInput,
   type CreateRowsInput,
   type CreateTableInput,
   type CreateViewInput,
   type FileRef,
+  type MergeDTO,
   type TableChange,
   type TableSearchHitDTO,
   type UpdateColumnInput,
@@ -257,6 +263,7 @@ export async function restoreColumn(
   const dto = toColumnDTO(column);
   const rowDtos = rewritten.map(toRowDTO);
   changed(auth, tableId, { type: "column", column: dto, rows: rowDtos });
+  await tidyMerges(auth, tableId);
   return { column: dto, rows: rowDtos };
 }
 
@@ -319,6 +326,7 @@ export async function updateColumn(auth: AccessClaims, id: string, input: Update
   const dto = toColumnDTO(column);
   const rows = rewritten.map(toRowDTO);
   changed(auth, before.tableId, { type: "column", column: dto, ...(rows.length && { rows }) });
+  if (typeChanged || input.position !== undefined) await tidyMerges(auth, before.tableId);
   return { column: dto, rows };
 }
 
@@ -344,6 +352,7 @@ export async function deleteColumn(auth: AccessClaims, id: string) {
   ]);
   await touch(auth, column.tableId);
   changed(auth, column.tableId, { type: "column:deleted", id });
+  await tidyMerges(auth, column.tableId);
 }
 
 // ---------- Rows
@@ -366,15 +375,15 @@ async function checkValues(tableId: string, rows: CellValues[]) {
 }
 
 /** Saves whole rows at once (one statement), e.g. after a column changed type. */
-async function writeRows(rows: { id: string; values: CellValues; text: string }[], by: string): Promise<DataRow[]> {
+async function writeRows(rows: { id: string; values: CellValues; text: string }[], by: string, db: Pick<typeof prisma, "$executeRaw" | "dataRow"> = prisma): Promise<DataRow[]> {
   if (!rows.length) return [];
   const companyId = currentCompanyId();
   const ids = rows.map((r) => r.id);
-  await prisma.$executeRaw`
+  await db.$executeRaw`
     UPDATE "DataRow" r SET "values" = v.vals::jsonb, "text" = v.txt, "updatedById" = ${by}, "updatedAt" = NOW()
     FROM unnest(${ids}::text[], ${rows.map((r) => JSON.stringify(r.values))}::text[], ${rows.map((r) => r.text)}::text[]) AS v(id, vals, txt)
     WHERE r.id = v.id AND r."companyId" = ${companyId}`;
-  return prisma.dataRow.findMany({ where: { id: { in: ids } }, orderBy: { position: "asc" } });
+  return db.dataRow.findMany({ where: { id: { in: ids } }, orderBy: { position: "asc" } });
 }
 
 export async function createRows(auth: AccessClaims, tableId: string, input: CreateRowsInput, opts: { restored?: boolean } = {}) {
@@ -419,6 +428,8 @@ export async function createRows(auth: AccessClaims, tableId: string, input: Cre
   });
   const rows = created.sort((a, b) => a.position - b.position).map(toRowDTO);
   changed(auth, tableId, { type: "rows", rows });
+  // Rows put back between merged rows split that block.
+  if (input.rows.some((r) => r.position !== undefined)) await tidyMerges(auth, tableId);
   return rows;
 }
 
@@ -457,6 +468,7 @@ export async function updateRow(auth: AccessClaims, id: string, input: UpdateRow
   });
   const dto = toRowDTO(row);
   changed(auth, existing.tableId, { type: "rows", rows: [dto] });
+  if (input.position !== undefined) await tidyMerges(auth, existing.tableId);
   return dto;
 }
 
@@ -481,8 +493,183 @@ export async function deleteRows(auth: AccessClaims, tableId: string, ids: strin
       },
     });
     changed(auth, tableId, { type: "rows:deleted", ids });
+    await tidyMerges(auth, tableId);
   }
   return count;
+}
+
+// ---------- Merged cells
+
+const mergesOf = (t: { merges: Prisma.JsonValue } | null) => ((t?.merges ?? []) as unknown as MergeDTO[]) ?? [];
+
+/** Rows and columns in the table's own order (what merges are measured against). */
+async function tableOrder(tableId: string, db: Pick<typeof prisma, "dataRow" | "dataColumn"> = prisma) {
+  const [rows, columns] = await Promise.all([
+    db.dataRow.findMany({ where: { tableId }, select: { id: true }, orderBy: [{ position: "asc" }, { id: "asc" }] }),
+    db.dataColumn.findMany({ where: { tableId }, orderBy: { position: "asc" } }),
+  ]);
+  return { rowIds: rows.map((r) => r.id), columns: columns.map(asCol) };
+}
+
+/** One change to a table's merges at a time (two people merging at once can't drop each other's). */
+async function lockMerges(tx: Pick<typeof prisma, "$queryRaw">, tableId: string) {
+  const companyId = currentCompanyId();
+  const [row] = await tx.$queryRaw<{ merges: MergeDTO[] }[]>`SELECT "merges" FROM "DataTable" WHERE id = ${tableId} AND "companyId" = ${companyId} FOR UPDATE`;
+  if (!row) throw notFound("Table");
+  return row.merges ?? [];
+}
+
+async function saveMerges(tx: Pick<typeof prisma, "dataTable">, tableId: string, merges: MergeDTO[]) {
+  await tx.dataTable.update({ where: { id: tableId }, data: { merges: merges as unknown as Prisma.InputJsonValue } });
+}
+
+/** After rows or columns were deleted, moved or changed type: merges shrink or go (values stay). */
+async function tidyMerges(auth: AccessClaims, tableId: string) {
+  const current = mergesOf(await prisma.dataTable.findUnique({ where: { id: tableId }, select: { merges: true } }));
+  if (!current.length) return;
+  const next = await prisma.$transaction(async (tx) => {
+    const merges = await lockMerges(tx, tableId);
+    const { rowIds, columns } = await tableOrder(tableId, tx);
+    const pruned = pruneMerges(merges, rowIds, columns);
+    if (JSON.stringify(pruned) === JSON.stringify(merges)) return null;
+    await saveMerges(tx, tableId, pruned);
+    return pruned;
+  });
+  if (next) changed(auth, tableId, { type: "merges", merges: next });
+}
+
+/**
+ * Merge a block of cells. Its value is the top-left cell's, copied into every row of its first
+ * column (so each record keeps it); the block's other cells are cleared, as in Excel. History keeps
+ * what was there, so undoing the merge brings it back.
+ */
+export async function mergeCells(auth: AccessClaims, tableId: string, input: CreateMergeInput) {
+  await findVisibleTable(auth, tableId);
+  const directory = await people();
+  const result = await prisma.$transaction(async (tx) => {
+    const merges = await lockMerges(tx, tableId);
+    const { rowIds, columns } = await tableOrder(tableId, tx);
+    const byId = new Map(columns.map((c) => [c.id, c]));
+    if (input.columnIds.some((id) => !byId.has(id)) || input.rowIds.some((id) => !rowIds.includes(id))) {
+      throw new HttpError(400, "Some of those rows or columns are gone. Try again.", "unknown_cells");
+    }
+    if (input.columnIds.some((id) => NOT_MERGEABLE.includes(byId.get(id)!.type))) {
+      throw new HttpError(400, "File columns and automatic columns (Created by, Last edited) can't be merged", "not_mergeable");
+    }
+    const [block] = pruneMerges([{ id: randomUUID().replace(/-/g, ""), rowIds: input.rowIds, columnIds: input.columnIds }], rowIds, columns);
+    if (!block) throw new HttpError(400, "Pick cells next to each other, with the table in its own order (no sort, filter or group)", "not_adjacent");
+    if (merges.some((m) => mergesOverlap(m, block))) throw new HttpError(409, "Those cells overlap a merged block. Unmerge it first.", "overlaps_merge");
+
+    const [first, ...rest] = block.columnIds;
+    const rows = await tx.dataRow.findMany({ where: { tableId, id: { in: block.rowIds } } });
+    const valuesOf = new Map(rows.map((r) => [r.id, (r.values ?? {}) as CellValues]));
+    const top = valuesOf.get(block.rowIds[0])![first] ?? null;
+    const before: Record<string, CellValues> = {};
+    let cleared = 0;
+    const updates = block.rowIds.flatMap((rowId) => {
+      const values = valuesOf.get(rowId)!;
+      const was: CellValues = {};
+      if (JSON.stringify(values[first] ?? null) !== JSON.stringify(top)) was[first] = values[first] ?? null;
+      for (const c of rest) if (values[c] !== undefined && values[c] !== null) was[c] = values[c];
+      if (!Object.keys(was).length) return [];
+      before[rowId] = was;
+      cleared += Object.entries(was).filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && !v.length)).length;
+      const next = compact({ ...values, [first]: top, ...Object.fromEntries(rest.map((c) => [c, null])) });
+      return [{ id: rowId, values: next, text: rowText(columns, next, directory) }];
+    });
+    const rewritten = await writeRows(updates, auth.sub, tx);
+    const all = [...merges, block];
+    await saveMerges(tx, tableId, all);
+    await history.record(tx, tableId, auth.sub, "merge", {
+      columnId: first,
+      before: { mergeId: block.id, cells: before },
+      meta: { columnName: byId.get(first)!.name, rows: block.rowIds.length, columns: block.columnIds.length, cleared },
+    });
+    return { merges: all, rows: rewritten.map(toRowDTO) };
+  });
+  await touch(auth, tableId);
+  if (result.rows.length) changed(auth, tableId, { type: "rows", rows: result.rows });
+  changed(auth, tableId, { type: "merges", merges: result.merges });
+  return result;
+}
+
+/** Unmerge: the cells become separate again, each row keeping the value it shows. */
+export async function unmergeCells(auth: AccessClaims, tableId: string, mergeId: string) {
+  await findVisibleTable(auth, tableId);
+  const merges = await prisma.$transaction(async (tx) => {
+    const current = await lockMerges(tx, tableId);
+    const merge = current.find((m) => m.id === mergeId);
+    if (!merge) throw notFound("Merged block");
+    const next = current.filter((m) => m.id !== mergeId);
+    await saveMerges(tx, tableId, next);
+    const column = await tx.dataColumn.findUnique({ where: { id: merge.columnIds[0] }, select: { name: true } });
+    await history.record(tx, tableId, auth.sub, "unmerge", {
+      columnId: merge.columnIds[0],
+      meta: { columnName: column?.name, rows: merge.rowIds.length, columns: merge.columnIds.length },
+    });
+    return next;
+  });
+  await touch(auth, tableId);
+  changed(auth, tableId, { type: "merges", merges });
+  return merges;
+}
+
+/** Editing a merged cell: the value goes into every row of the block's first column. */
+export async function setMergeValue(auth: AccessClaims, tableId: string, mergeId: string, value: CellValue) {
+  await findVisibleTable(auth, tableId);
+  const merge = mergesOf(await prisma.dataTable.findUnique({ where: { id: tableId }, select: { merges: true } })).find((m) => m.id === mergeId);
+  if (!merge) throw notFound("Merged block");
+  const columnId = merge.columnIds[0];
+  const { columns, directory } = await checkValues(tableId, [{ [columnId]: value }]);
+  const companyId = currentCompanyId();
+  const rows = await prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string; values: CellValues }[]>`
+      SELECT id, "values" FROM "DataRow" WHERE id = ANY(${merge.rowIds}::text[]) AND "tableId" = ${tableId} AND "companyId" = ${companyId} FOR UPDATE`;
+    const updates = [];
+    for (const row of locked) {
+      const was = row.values[columnId] ?? null;
+      if (JSON.stringify(was) === JSON.stringify(value ?? null)) continue;
+      const next = compact({ ...row.values, [columnId]: value });
+      await history.recordCells(tx, { userId: auth.sub, tableId, rowId: row.id, columns, people: directory, before: { [columnId]: was }, after: { [columnId]: value ?? null } });
+      updates.push({ id: row.id, values: next, text: rowText(columns, next, directory) });
+    }
+    return (await writeRows(updates, auth.sub, tx)).map(toRowDTO);
+  });
+  if (rows.length) {
+    await touch(auth, tableId);
+    changed(auth, tableId, { type: "rows", rows });
+  }
+  return rows;
+}
+
+/** Undoing a merge (from history): the block goes and the cells get back what they had. */
+export async function undoMerge(auth: AccessClaims, tableId: string, mergeId: string, cells: Record<string, CellValues>) {
+  await findVisibleTable(auth, tableId);
+  const directory = await people();
+  const result = await prisma.$transaction(async (tx) => {
+    const current = await lockMerges(tx, tableId);
+    const merge = current.find((m) => m.id === mergeId);
+    if (!merge) throw new HttpError(409, "That block isn't merged any more", "cant_restore");
+    const next = current.filter((m) => m.id !== mergeId);
+    await saveMerges(tx, tableId, next);
+    const { columns } = await tableOrder(tableId, tx);
+    const rows = await tx.dataRow.findMany({ where: { tableId, id: { in: Object.keys(cells) } } });
+    const updates = rows.map((r) => {
+      const values = compact({ ...((r.values ?? {}) as CellValues), ...cells[r.id] });
+      return { id: r.id, values, text: rowText(columns, values, directory) };
+    });
+    const rewritten = await writeRows(updates, auth.sub, tx);
+    const column = columns.find((c) => c.id === merge.columnIds[0]);
+    await history.record(tx, tableId, auth.sub, "unmerge", {
+      columnId: merge.columnIds[0],
+      meta: { columnName: column?.name, rows: merge.rowIds.length, columns: merge.columnIds.length, restored: true },
+    });
+    return { merges: next, rows: rewritten.map(toRowDTO) };
+  });
+  await touch(auth, tableId);
+  if (result.rows.length) changed(auth, tableId, { type: "rows", rows: result.rows });
+  changed(auth, tableId, { type: "merges", merges: result.merges });
+  return result;
 }
 
 // ---------- Views

@@ -23,6 +23,10 @@ tablesRoutes.post("/:id/rows/delete", tables.deleteRows);
 tablesRoutes.post("/:id/views", tables.createView);
 tablesRoutes.patch("/views/:id", tables.updateView);
 tablesRoutes.delete("/views/:id", tables.deleteView);
+// Merged cells, like Excel's (shown when the table is in its own order).
+tablesRoutes.post("/:id/merges", tables.merge);
+tablesRoutes.patch("/:id/merges/:mergeId", tables.setMergeValue);
+tablesRoutes.delete("/:id/merges/:mergeId", tables.unmerge);
 // Who changed what (kept forever); anyone who can edit the table can undo a change.
 tablesRoutes.get("/:id/history", tables.listHistory);
 tablesRoutes.post("/history/:id/restore", tables.restoreChange);

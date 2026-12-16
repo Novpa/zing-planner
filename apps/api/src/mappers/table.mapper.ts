@@ -5,6 +5,7 @@ import {
   type CellValues,
   type ColumnDTO,
   type ColumnType,
+  type MergeDTO,
   type RowDTO,
   type TableDTO,
   type TableSummaryDTO,
@@ -64,6 +65,7 @@ export function toTableDTO(t: DataTable & { columns: DataColumn[]; rows: DataRow
     columns: t.columns.map(toColumnDTO),
     rows: t.rows.map(toRowDTO),
     views: t.views.map(toViewDTO),
+    merges: (t.merges ?? []) as unknown as MergeDTO[],
     createdAt: t.createdAt.toISOString(),
     archivedAt: t.archivedAt?.toISOString() ?? null,
   };

@@ -222,7 +222,7 @@ function TextEditor({
         }
       }}
       aria-label="Cell text"
-      className="absolute left-0 top-0 z-30 block max-h-[60vh] min-h-full w-full min-w-[260px] resize-none overflow-auto whitespace-pre-wrap break-words bg-surface px-2 py-[7px] text-sm leading-5 shadow-lg outline-none ring-2 ring-accent ring-inset"
+      className="absolute left-0 top-0 z-[15] block max-h-[60vh] min-h-full w-full min-w-[260px] resize-none overflow-auto whitespace-pre-wrap break-words bg-surface px-2 py-[7px] text-sm leading-5 shadow-lg outline-none ring-2 ring-accent ring-inset"
     />
   );
 }

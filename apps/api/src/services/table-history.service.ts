@@ -1,5 +1,16 @@
 import type { DataChange, Prisma } from "@prisma/client";
-import { REMOVED_FILES_KEPT_DAYS, type CellValue, type CellValues, type ColumnOptions, type ColumnType, type FileRef, type HistoryEntryDTO, type HistoryKind, type HistoryMeta } from "@orbit/shared";
+import {
+  REMOVED_FILES_KEPT_DAYS,
+  type CellValue,
+  type CellValues,
+  type ColumnOptions,
+  type ColumnType,
+  type FileRef,
+  type HistoryEntryDTO,
+  type HistoryKind,
+  type HistoryMeta,
+  type MergeDTO,
+} from "@orbit/shared";
 import { HttpError, notFound } from "../lib/http";
 import { prisma } from "../lib/prisma";
 import type { AccessClaims } from "../lib/tokens";
@@ -80,16 +91,19 @@ export async function list(
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     take: q.limit + 1,
   });
-  const [rows, columns] = await Promise.all([
+  const [rows, columns, table] = await Promise.all([
     prisma.dataRow.findMany({ where: { tableId }, select: { id: true } }),
     prisma.dataColumn.findMany({ where: { tableId }, select: { id: true } }),
+    prisma.dataTable.findUnique({ where: { id: tableId }, select: { merges: true } }),
   ]);
   const rowIds = new Set(rows.map((r) => r.id));
   const columnIds = new Set(columns.map((c) => c.id));
+  const mergeIds = new Set(((table?.merges ?? []) as unknown as MergeDTO[]).map((m) => m.id));
   const canRestore = (c: DataChange) => {
     if (c.kind === "cell") return !!c.rowId && rowIds.has(c.rowId) && !!c.columnId && columnIds.has(c.columnId);
     if (c.kind === "rows:delete") return ((c.before as { rows?: RowSnapshot[] } | null)?.rows ?? []).some((r) => !rowIds.has(r.id));
     if (c.kind === "column:delete") return !!c.columnId && !columnIds.has(c.columnId);
+    if (c.kind === "merge") return mergeIds.has((c.before as { mergeId?: string } | null)?.mergeId ?? "");
     return false;
   };
   return {
@@ -173,6 +187,13 @@ export async function restore(auth: AccessClaims, changeId: string) {
       held = Object.fromEntries(Object.entries(held).map(([rowId, v]) => [rowId, withoutDeletedFiles(v, files)]));
     }
     return tables.restoreColumn(auth, change.tableId, snap.column, held);
+  }
+
+  if (change.kind === "merge") {
+    const { mergeId, cells } = change.before as unknown as { mergeId: string; cells: Record<string, CellValues> };
+    const valid: Record<string, CellValues> = {};
+    for (const [rowId, values] of Object.entries(cells)) valid[rowId] = { ...Object.fromEntries(Object.keys(values).map((k) => [k, null])), ...(await stillValid(change.tableId, values)) };
+    return tables.undoMerge(auth, change.tableId, mergeId, valid);
   }
 
   throw new HttpError(400, "This change can't be undone", "cant_restore");

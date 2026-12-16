@@ -641,6 +641,8 @@ model DataTable {
   createdById String?
   updatedById String?
   archivedAt  DateTime?
+  /// Merged cells (MergeDTO[] in @orbit/shared): row and column ids of each block
+  merges      Json      @default("[]")
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
