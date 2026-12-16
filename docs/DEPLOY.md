@@ -10,13 +10,13 @@ Zing Planner has two halves that need different kinds of hosting:
 
 ```
                 ┌──────────────── Vercel ────────────────┐
- Browser ──────▶│  orbit.gaynav.com (website)            │
+ Browser ──────▶│  zingplanner.com (website)             │
    │            │  /api/*  ──forwards to──┐              │
    │            └─────────────────────────┼──────────────┘
    │                                      ▼
    │            ┌──────────── Railway project "orbit" ───────────┐
-   └─websocket─▶│  orbit-gaynav (API) ──▶ Postgres                │
-                │        │           └──▶ Redis                   │
+   └─websocket─▶│  @orbit/api (API) ──▶ Postgres                  │
+                │        │         └──▶ Redis                     │
                 │        └── Volume /data (call recordings)       │
                 └─────────────────────────────────────────────────┘
 ```
@@ -36,7 +36,7 @@ Zing Planner has two halves that need different kinds of hosting:
 
 ## Before you start: checklist
 
-- [ ] A GitHub account with access to `gaynav-features/orbit-gaynav`
+- [ ] A GitHub account with access to `Novpa/zing-planner`
 - [ ] The latest code committed and pushed. Run `git status` first and make sure `.env` and `secrets/` do **not** appear in it.
 - [ ] Your Hostinger mailbox address + password (for sending email)
 - [ ] Access to Google Cloud Console (the OAuth client you made for Calendar sync)
@@ -50,8 +50,8 @@ Zing Planner has two halves that need different kinds of hosting:
 ### Step 1. Create the project from GitHub
 1. Go to **railway.com** and sign in with GitHub.
 2. Pick the **Hobby** plan (Account → Plans). The trial has limits that will get in the way.
-3. Click **New Project → Deploy from GitHub repo**, authorize Railway for the `gaynav-features` organization, and pick **orbit-gaynav**.
-4. A box (service) named **orbit-gaynav** appears on the canvas and starts building.
+3. Click **New Project → Deploy from GitHub repo**, authorize Railway for your GitHub account, and pick **zing-planner**.
+4. A box (service) appears (rename it to **@orbit/api** under its Settings) on the canvas and starts building.
    **It will fail or crash at first. That's expected:** it has no settings yet. Continue.
 
 ### Step 2. Add PostgreSQL and Redis to the same project
@@ -60,14 +60,14 @@ Everything lives in **one project**, as separate boxes on the same canvas:
 1. In the project, click **+ Create** (or **+ New**, top right) → **Database** → **PostgreSQL**.
 2. Again: **+ Create** → **Database** → **Redis**.
 
-You should now see three boxes: **orbit-gaynav**, **Postgres** and **Redis**. Note their exact names, because you'll refer to them by name in Step 5.
+You should now see three boxes: **@orbit/api**, **Postgres** and **Redis**. Note their exact names, because you'll refer to them by name in Step 5.
 
 ### Step 3. Pick the region close to your team
 For each of the three boxes: click it → **Settings → Deploy → Region** → choose **Southeast Asia (Singapore)**,
 or whichever is closest to your team. Put all three in the same region so they talk to each other quickly.
 
 ### Step 4. Configure the API service
-Click the **orbit-gaynav** box → **Settings**:
+Click the **@orbit/api** box → **Settings**:
 
 | Setting | Value |
 |---|---|
@@ -76,14 +76,14 @@ Click the **orbit-gaynav** box → **Settings**:
 | **Deploy → Custom Start Command** | `npm run start:prod -w @orbit/api` |
 | **Deploy → Healthcheck Path** | `/health` |
 | **Deploy → Restart Policy** | On Failure |
-| **Networking → Public Networking → Generate Domain** | Click it. You get a URL like `orbit-gaynav-production.up.railway.app`. **Copy it**: this is your **API URL**. |
+| **Networking → Public Networking → Generate Domain** | Click it. You get a URL like `orbitapi-api.up.railway.app`. **Copy it**: this is your **API URL**. |
 
 > `start:prod` applies any new database migrations, then starts the API. Every future deploy
 > updates the database automatically.
 
 ### Step 5. Add a disk for call recordings
 1. On the canvas: **+ Create → Volume** (or right-click the canvas → *Volume*).
-2. Attach it to **orbit-gaynav**, **Mount path:** `/data`.
+2. Attach it to **@orbit/api**, **Mount path:** `/data`.
 3. Size: start with the default. Browser recordings are about 0.7 GB per hour of call. You can grow the volume later.
 
 ### Step 6. Prepare the secrets (on your Mac)
@@ -102,7 +102,7 @@ awk '{ sub(/\r$/, ""); printf "%s\\n", $0 }' apps/api/secrets/jaas.pk | pbcopy
 ```
 
 ### Step 7. Add the API's settings (variables)
-Click **orbit-gaynav** → **Variables** → **Raw Editor**, paste the block below, fill in every `<...>`, then click **Update Variables**.
+Click **@orbit/api** → **Variables** → **Raw Editor**, paste the block below, fill in every `<...>`, then click **Update Variables**.
 
 ```env
 NODE_ENV=production
@@ -174,7 +174,7 @@ Zing Planner API listening on http://localhost:<port>
 Check it from your Mac (use your own API URL). It should print `{"ok":true}`:
 
 ```bash
-curl https://orbit-gaynav-production.up.railway.app/health
+curl https://orbitapi-api.up.railway.app/health
 ```
 
 ---
@@ -183,7 +183,7 @@ curl https://orbit-gaynav-production.up.railway.app/health
 
 ### Step 8. Import the project
 1. Go to **vercel.com**, sign in with GitHub, and click **Add New… → Project**.
-2. Import **gaynav-features/orbit-gaynav**. If it isn't listed, use *Adjust GitHub App Permissions* to give Vercel access to the organization.
+2. Import **Novpa/zing-planner**. If it isn't listed, use *Adjust GitHub App Permissions* to give Vercel access to the repository.
 
 ### Step 9. Configure the build
 On the "Configure Project" screen:
@@ -201,13 +201,13 @@ Still on that screen, open **Environment Variables** and add both, using your **
 
 | Name | Value |
 |---|---|
-| `API_URL` | `https://orbit-gaynav-production.up.railway.app` |
-| `NEXT_PUBLIC_SOCKET_URL` | `https://orbit-gaynav-production.up.railway.app` |
+| `API_URL` | `https://orbitapi-api.up.railway.app` |
+| `NEXT_PUBLIC_SOCKET_URL` | `https://orbitapi-api.up.railway.app` |
 
 No trailing slash. Click **Deploy**.
 
 ### Step 11. Get the website address
-When the build finishes, Vercel shows your site, e.g. **`https://orbit.gaynav.com`**.
+When the build finishes, Vercel shows your site, e.g. **`https://zingplanner.com`**.
 Copy it: this is your **Web URL**. (Use the main production domain, not the long preview URL with random letters.)
 
 ---
@@ -244,16 +244,20 @@ Notes:
   project settings; the workflow pulls them with `vercel pull`.
 - Pull requests run the checks only. To also get preview URLs for PRs, add a second deploy job
   without `--prod` guarded by `github.event_name == 'pull_request'`.
-- Railway keeps deploying the API from its own GitHub integration; it has no per-author rule.
+- The same workflow deploys the API to Railway (job "Deploy API to Railway") with the Railway CLI and
+  a **project token**, after the checks pass. Railway's own GitHub connection isn't used, so the repo
+  can belong to a different GitHub account than the one signed in to Railway. Setup: Railway →
+  project → **Project Settings → Tokens** → create a token for `production` → add it in GitHub as the
+  repository secret `RAILWAY_TOKEN`. In the service's **Settings → Source**, no repo is connected.
 
 ## Part 3: Connect everything
 
 ### Step 12. Tell the API where the website is
-Railway → **orbit-gaynav → Variables** → change `WEB_ORIGIN` to your **Web URL**, with no trailing slash:
+Railway → **@orbit/api → Variables** → change `WEB_ORIGIN` to your **Web URL**, with no trailing slash:
 
 ```env
-WEB_ORIGIN=https://orbit.gaynav.com
-GOOGLE_WEBHOOK_BASE_URL=https://orbit.gaynav.com
+WEB_ORIGIN=https://zingplanner.com
+GOOGLE_WEBHOOK_BASE_URL=https://zingplanner.com
 ```
 
 `GOOGLE_WEBHOOK_BASE_URL` makes Google send calendar changes instantly instead of every 2 minutes.
@@ -288,14 +292,14 @@ railway ssh -s "@orbit/api" -- npm run create-admin -w @orbit/api -- dev@gaynav.
 
 | Link starts with | Meaning |
 |---|---|
-| `https://orbit.gaynav.com/invite/…` | ✅ Production. Open it **within 48 hours**, set your password, done. |
+| `https://zingplanner.com/invite/…` | ✅ Production. Open it **within 48 hours**, set your password, done. |
 | `http://localhost:3100/invite/…` | ❌ It ran on your Mac (local database). Run the 13b command again, the whole line exactly as written. |
 
 > **Common mistake:** running `npm run create-admin …` on its own after `railway link`. `railway link` only selects
 > the project; it doesn't move your terminal to the server. Without `railway ssh … --` in front, the command uses
 > your local `.env` and local database, and prints a `localhost` link. That's harmless, but production is unchanged.
 
-**13d. Log in** at **https://orbit.gaynav.com/login** with that email and the password you set.
+**13d. Log in** at **https://zingplanner.com/login** with that email and the password you set.
 
 If something goes wrong:
 - *"already exists and has a password"*: the account is already set up. Just log in.
@@ -308,8 +312,8 @@ If something goes wrong:
 ### Step 14. Google Calendar sign-in
 Google Cloud Console → **APIs & Services → Credentials** → your OAuth client → add (keep the localhost entries for development):
 
-- **Authorized JavaScript origins:** `https://orbit.gaynav.com`
-- **Authorized redirect URIs:** `https://orbit.gaynav.com/api/v1/integrations/google/callback`
+- **Authorized JavaScript origins:** `https://zingplanner.com`
+- **Authorized redirect URIs:** `https://zingplanner.com/api/v1/integrations/google/callback`
 
 Save. Changes can take a few minutes to apply.
 
@@ -347,7 +351,7 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 **Shipping changes:** push to `main`. Railway redeploys the API (and applies database migrations), and Vercel redeploys the website. Both take about 1–3 minutes.
 
 **Logs:**
-- API: Railway → orbit-gaynav → **Deployments → View logs**
+- API: Railway → @orbit/api → **Deployments → View logs**
 - Website: Vercel → project → **Logs**
 
 **Backups** (do this; recordings are meant to be kept forever):
@@ -392,7 +396,7 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 | GitHub Actions deploy step fails but `vercel build` passed | The token's scope must be the **team** that owns the project, not your personal account. Create a new token with the team selected. |
 | Vercel: `npm error Tracker "idealTree" already exists` | Vercel ran its default monorepo install. `apps/web/vercel.json` sets the install to `cd ../.. && npm ci`; make sure it's pushed, and that no Install Command override in Vercel → Settings replaces it. |
 | Railway log: `node: .env: not found` | Railway is using an old start command. Set **Custom Start Command** to `npm run start:prod -w @orbit/api` (Step 4) and keep **Root Directory** empty. |
-| Railway log: `Missing env var JWT_ACCESS_SECRET` | Variables not saved, or saved on the wrong service. Add them to **orbit-gaynav** (Step 7). |
+| Railway log: `Missing env var JWT_ACCESS_SECRET` | Variables not saved, or saved on the wrong service. Add them to **@orbit/api** (Step 7). |
 | Railway log: `Can't reach database server` | `DATABASE_URL` reference name doesn't match the Postgres box name, or they're in different projects. Use `${{<exact box name>.DATABASE_URL}}`. |
 | Railway deploy fails the health check | Start command or health check path missing (Step 4). Read the log for the first error. |
 | Website loads but every page sends you to /login | `API_URL` on Vercel is wrong or has a trailing slash. Fix it, then **Redeploy** on Vercel (environment variables only apply to new builds). |
@@ -405,7 +409,7 @@ Do these with two people (or two browsers, e.g. Chrome + a private window):
 
 ## Settings reference
 
-**Railway (orbit-gaynav):**
+**Railway (@orbit/api):**
 - **Required:** `NODE_ENV`, `DATABASE_URL`, `REDIS_URL`, `WEB_ORIGIN`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`.
 - **Required for Google Calendar:** `TOKEN_ENCRYPTION_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
 - **Feature switches:** `OPENAI_API_KEY` turns on Ask Zing; `R2_*` turns on files in tables (the bucket's CORS rule must allow the Vercel address); `JAAS_*` turns on video calls.

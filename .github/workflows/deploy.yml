@@ -1,7 +1,6 @@
-# Checks every push, and deploys the website to Vercel from `main` using the Vercel CLI + a token.
-# CLI deploys don't check the commit author, so pushes from any GitHub account deploy without
-# that account needing a (paid) seat on the Vercel team. The API deploys itself from Railway's
-# own GitHub integration.
+# Checks every push, and once the checks pass on `main`, deploys the website to Vercel and the API
+# to Railway, each with its CLI and a token. CLI deploys don't depend on which GitHub account owns
+# the repo or pushed the commit, so nothing has to be linked between accounts.
 name: CI & deploy
 
 on:
@@ -52,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://orbit.gaynav.com
+      url: https://zingplanner.com
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -87,3 +86,20 @@ jobs:
           done
       - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
       - run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+  deploy-api:
+    name: Deploy API to Railway
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://orbitapi-api.up.railway.app/health
+    steps:
+      - uses: actions/checkout@v4
+      # Uploads the repo (minus .gitignore'd files) to the @orbit/api service. Railway builds it with
+      # the service's own settings (start command, variables, volume) and waits for the build; --ci
+      # fails this step if the build fails. RAILWAY_TOKEN is a project token for "production".
+      - run: npx -y @railway/cli@5.71.0 up --ci --service "@orbit/api"
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
