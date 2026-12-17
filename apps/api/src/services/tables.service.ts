@@ -32,6 +32,7 @@ import { broadcast, emitToTable } from "../lib/realtime";
 import { currentCompanyId } from "../lib/tenant";
 import type { AccessClaims } from "../lib/tokens";
 import { compact, convertValue, invalidValue, rowText, type Col, type Person } from "../lib/table-values";
+import { readSpreadsheet } from "../lib/spreadsheet";
 import { tableSummarySelect, toColumnDTO, toRowDTO, toTableDTO, toTableSummaryDTO, toViewDTO } from "../mappers/table.mapper";
 import { resolveListPlace, visibleSpaceWhere } from "./spaces.service";
 import * as history from "./table-history.service";
@@ -496,6 +497,18 @@ export async function deleteRows(auth: AccessClaims, tableId: string, ids: strin
     await tidyMerges(auth, tableId);
   }
   return count;
+}
+
+// ---------- Importing an Excel file
+
+/** Reads an .xlsx for the import dialog (which then creates the table, its rows and its merged cells). */
+export async function readImportFile(data: Buffer) {
+  if (!data.length) throw new HttpError(400, "The file is empty", "empty");
+  try {
+    return await readSpreadsheet(data);
+  } catch {
+    throw new HttpError(400, "That doesn't look like an Excel (.xlsx) file. Older .xls files need saving as .xlsx first.", "unreadable_file");
+  }
 }
 
 // ---------- Merged cells

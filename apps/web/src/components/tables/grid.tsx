@@ -474,9 +474,10 @@ export function Grid({
   const allSelected = visibleRows.length > 0 && visibleRows.every((r) => selected.has(r.id));
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // The selection bars float over the bottom of the grid, so selecting never pushes the table around.
+    <div className="relative flex min-h-0 flex-1 flex-col">
       {(rectCells > 1 || activeBlock || hiddenMerges) && selected.size === 0 && (
-        <div className="mb-2 flex min-h-9 flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1 text-sm">
+        <div className="absolute bottom-3 left-1/2 z-30 flex min-h-10 max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1 text-sm shadow-lg">
           {rectCells > 1 && (
             <span className="font-medium tabular-nums">
               {rect!.r1 - rect!.r0 + 1} × {rect!.c1 - rect!.c0 + 1} cells
@@ -499,14 +500,14 @@ export function Grid({
           )}
           {hiddenMerges && <span className="text-xs text-muted">Merged cells show when the view isn&apos;t sorted, filtered, grouped or searched.</span>}
           {rectCells > 1 && (
-            <button className="ml-auto text-xs text-muted hover:text-foreground" onClick={() => setRange(null)}>
+            <button className="text-xs text-muted hover:text-foreground" onClick={() => (setRange(null), focusGrid())}>
               Clear selection
             </button>
           )}
         </div>
       )}
       {selected.size > 0 && (
-        <div className="mb-2 flex items-center gap-3 rounded-lg bg-accent/10 px-3 py-1.5 text-sm">
+        <div className="absolute bottom-3 left-1/2 z-30 flex min-h-10 max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-accent/30 bg-surface px-3 py-1.5 text-sm shadow-lg">
           <span className="font-medium">{selected.size} selected</span>
           <Button variant="ghost" className="h-7 px-2 text-danger" onClick={() => actions.deleteRows([...selected])}>
             <Trash2 className="size-3.5" /> Delete

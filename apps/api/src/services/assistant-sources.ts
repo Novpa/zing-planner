@@ -7,6 +7,7 @@ import { notFound } from "../lib/http";
 import type { LlmAttachment } from "../lib/llm";
 import { prisma } from "../lib/prisma";
 import { getStorage } from "../lib/storage";
+import { excelCell } from "../lib/spreadsheet";
 import { cellText, type Col, type Person } from "../lib/table-values";
 import type { AccessClaims } from "../lib/tokens";
 import { toColumnDTO } from "../mappers/table.mapper";
@@ -261,18 +262,6 @@ const WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingm
 const EXCEL_MIME = /^application\/vnd\.(openxmlformats-officedocument\.spreadsheetml\.sheet|ms-excel\.sheet\.macroenabled\.12)$/i;
 
 const cut = (text: string, what: string) => (text.length > READ_BUDGET ? `${text.slice(0, READ_BUDGET)}\n…(cut here: the ${what} is longer)` : text);
-
-/** A cell as text: formulas give their result, dates a date. */
-function excelCell(value: ExcelJS.CellValue): string {
-  if (value === null || value === undefined) return "";
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  if (typeof value !== "object") return String(value);
-  if ("result" in value) return excelCell(value.result as ExcelJS.CellValue);
-  if ("richText" in value) return value.richText.map((t) => t.text).join("");
-  if ("text" in value) return String(value.text);
-  if ("error" in value) return String(value.error);
-  return "";
-}
 
 /** Every sheet as lines of tab-separated cells, with sizes, until the budget runs out. */
 async function excelText(data: Buffer) {

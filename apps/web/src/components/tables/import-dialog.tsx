@@ -10,10 +10,12 @@ import {
   TABLE_BATCH_MAX,
   TABLE_MAX_COLUMNS,
   TABLE_MAX_ROWS,
+  SPREADSHEET_MAX_BYTES,
   type CellValues,
   type Choice,
   type ColumnDTO,
   type ColumnType,
+  type SpreadsheetSheetDTO,
   type TableDTO,
 } from "@orbit/shared";
 import { api } from "@/lib/api";
@@ -26,8 +28,25 @@ import type { Directory } from "./cells";
 
 type Target = { kind: "append"; table: TableDTO; actions: ReturnType<typeof useTableActions> } | { kind: "new"; spaceId: string; folderId?: string | null };
 type Plan = { header: string; type: ColumnType; existing: ColumnDTO | null };
+type Block = SpreadsheetSheetDTO["merges"][number];
 
 const MAX_FILE = 10 * 1024 * 1024;
+const isExcel = (file: File) => /\.xlsx$/i.test(file.name);
+
+/**
+ * The merged blocks that can come across: in the data (the header row isn't data), and not the first
+ * column merged across others (it stays put when scrolling sideways, so it can only merge down).
+ */
+function usableBlocks(merges: Block[], width: number) {
+  const kept: Block[] = [];
+  let skipped = 0;
+  for (const m of merges) {
+    const block = { r0: m.r0 - 1, r1: m.r1 - 1, c0: m.c0, c1: Math.min(m.c1, width - 1) };
+    if (m.r0 === 0 || (block.c0 === 0 && block.c1 > 0) || block.c0 >= width || (block.r0 === block.r1 && block.c0 === block.c1)) skipped++;
+    else kept.push(block);
+  }
+  return { kept, skipped };
+}
 
 /**
  * A CSV (or TSV) file into a table: column types are guessed from the values and can be changed before
@@ -38,22 +57,49 @@ export function ImportDialog({ target, people, onClose }: { target: Target; peop
   const qc = useQueryClient();
   const [fileName, setFileName] = useState("");
   const [cells, setCells] = useState<string[][] | null>(null);
+  /** Excel files: every sheet (one is imported) and the merged blocks of the chosen one. */
+  const [sheets, setSheets] = useState<SpreadsheetSheetDTO[]>([]);
+  const [sheetIndex, setSheetIndex] = useState(0);
   const [plan, setPlan] = useState<Plan[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const body = useMemo(() => cells?.slice(1) ?? [], [cells]);
+  const blocks = useMemo(() => usableBlocks(sheets[sheetIndex]?.merges ?? [], plan.length), [sheets, sheetIndex, plan.length]);
 
   const read = async (file: File) => {
     setError(null);
-    if (file.size > MAX_FILE) return setError("That file is over 10 MB.");
-    const parsed = parseDelimited(await file.text());
+    if (file.size > (isExcel(file) ? SPREADSHEET_MAX_BYTES : MAX_FILE)) return setError("That file is over 10 MB.");
+    let found: SpreadsheetSheetDTO[] = [];
+    if (isExcel(file)) {
+      try {
+        found = (await api<{ sheets: SpreadsheetSheetDTO[] }>("/tables/import/xlsx", { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } })).sheets;
+      } catch (err) {
+        return setError(err instanceof Error ? err.message : "Couldn't read that file.");
+      }
+      const first = found.findIndex((s) => s.cells.length >= 2);
+      if (first < 0) return setError("None of the sheets has a header row and at least one row of data.");
+      setSheets(found);
+      setFileName(file.name);
+      return pickSheet(found, first, file.name);
+    }
+    setSheets([]);
+    load(parseDelimited(await file.text()), file.name);
+  };
+
+  const pickSheet = (all: SpreadsheetSheetDTO[], index: number, name = fileName) => {
+    setSheetIndex(index);
+    load(all[index].cells, name);
+  };
+
+  const load = (parsed: string[][], name: string) => {
+    setError(null);
     if (parsed.length < 2) return setError("The file needs a header row and at least one row of data.");
     if (parsed.length - 1 > TABLE_MAX_ROWS) return setError(`Tables hold up to ${TABLE_MAX_ROWS.toLocaleString()} rows; this file has ${(parsed.length - 1).toLocaleString()}.`);
     const width = Math.min(TABLE_MAX_COLUMNS, Math.max(...parsed.map((r) => r.length)));
     const header = Array.from({ length: width }, (_, i) => parsed[0][i]?.trim() || `Column ${i + 1}`);
     const existing = target.kind === "append" ? new Map(target.table.columns.map((c) => [c.name.toLowerCase(), c])) : new Map<string, ColumnDTO>();
-    setFileName(file.name);
+    setFileName(name);
     setCells(parsed);
     setPlan(header.map((h, i) => ({ header: h, existing: existing.get(h.toLowerCase()) ?? null, type: guessType(parsed.slice(1).map((r) => r[i] ?? "")) })));
   };
@@ -86,6 +132,23 @@ export function ImportDialog({ target, people, onClose }: { target: Target; peop
       });
       const withChoices = (c: ColumnDTO) => ({ ...c.options, choices: [...(c.options.choices ?? []), ...added.get(c.id)!] });
 
+      const rowIds = rows.map(() => newRowId());
+      /** Rows saved in batches, then the file's merged cells on top of them. */
+      const saveRows = async (tableId: string, start: number) => {
+        for (let i = 0; i < rows.length; i += TABLE_BATCH_MAX) {
+          await api(`/tables/${tableId}/rows`, {
+            method: "POST",
+            json: { rows: rows.slice(i, i + TABLE_BATCH_MAX).map((values, j) => ({ id: rowIds[i + j], position: start + (i + j + 1) * 1024, values })) },
+          });
+        }
+        for (const b of blocks.kept) {
+          await api(`/tables/${tableId}/merges`, {
+            method: "POST",
+            json: { rowIds: rowIds.slice(b.r0, b.r1 + 1), columnIds: columns.slice(b.c0, b.c1 + 1).map((c) => c.id) },
+          }).catch(() => {}); // one block that can't be merged (e.g. into a Files column) doesn't stop the rest
+        }
+      };
+
       if (target.kind === "new") {
         const id = newTableId();
         await api("/tables", {
@@ -94,16 +157,11 @@ export function ImportDialog({ target, people, onClose }: { target: Target; peop
             id,
             spaceId: target.spaceId,
             folderId: target.folderId ?? null,
-            name: fileName.replace(/\.(csv|tsv|txt)$/i, "").slice(0, 200),
+            name: fileName.replace(/\.(csv|tsv|txt|xlsx)$/i, "").slice(0, 200),
             columns: columns.map((c) => ({ id: c.id, name: c.name, type: c.type, options: c.type === "select" || c.type === "multi" ? withChoices(c) : c.options })),
           },
         });
-        for (let i = 0; i < rows.length; i += TABLE_BATCH_MAX) {
-          await api(`/tables/${id}/rows`, {
-            method: "POST",
-            json: { rows: rows.slice(i, i + TABLE_BATCH_MAX).map((values, j) => ({ id: newRowId(), position: (i + j + 1) * 1024, values })) },
-          });
-        }
+        await saveRows(id, 0);
         await qc.invalidateQueries({ queryKey: spaceKeys.tree });
         router.push(`/tables/${id}`);
         onClose();
@@ -119,8 +177,9 @@ export function ImportDialog({ target, people, onClose }: { target: Target; peop
           });
         } else if (added.get(c.id)!.length) await actions.updateColumn(c.id, { options: withChoices(c) });
       }
+      // After the rows already there, in the file's order (so its merged cells line up).
+      await saveRows(target.table.id, Math.max(0, ...target.table.rows.map((r) => r.position)));
       await qc.invalidateQueries({ queryKey: tableKeys.table(target.table.id) });
-      actions.addRows(rows.map((values) => ({ values })));
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Import failed");
@@ -130,13 +189,32 @@ export function ImportDialog({ target, people, onClose }: { target: Target; peop
   };
 
   return (
-    <Modal title={target.kind === "new" ? "New table from a CSV file" : "Import a CSV file into this table"} onClose={onClose}>
+    <Modal title={target.kind === "new" ? "New table from a file" : "Import a file into this table"} onClose={onClose}>
       <div className="space-y-4 px-5 pb-5 pt-2">
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted hover:border-accent hover:text-foreground">
           <FileUp className="size-6" />
-          {fileName ? <span className="font-medium text-foreground">{fileName}</span> : "Choose a .csv file (exported from Excel or Google Sheets)"}
-          <input type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" onChange={(e) => e.target.files?.[0] && void read(e.target.files[0])} />
+          {fileName ? <span className="font-medium text-foreground">{fileName}</span> : "Choose an Excel (.xlsx) or CSV file"}
+          <input
+            type="file"
+            accept=".xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            className="sr-only"
+            onChange={(e) => e.target.files?.[0] && void read(e.target.files[0])}
+          />
         </label>
+        {!fileName && <p className="-mt-2 text-xs text-muted">Merged cells come across from Excel files. CSV files can&apos;t hold them.</p>}
+
+        {sheets.length > 1 && (
+          <label className="flex items-center gap-2 text-sm">
+            Sheet
+            <select value={sheetIndex} onChange={(e) => pickSheet(sheets, Number(e.target.value))} className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-surface px-1.5 text-sm">
+              {sheets.map((sh, i) => (
+                <option key={i} value={i} disabled={sh.cells.length < 2}>
+                  {sh.name} ({Math.max(0, sh.cells.length - 1).toLocaleString()} rows)
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         {cells && (
           <>
@@ -144,6 +222,13 @@ export function ImportDialog({ target, people, onClose }: { target: Target; peop
               <b>{body.length.toLocaleString()}</b> rows, <b>{plan.length}</b> columns.{" "}
               {target.kind === "append" ? "Columns with the same name are filled in; others are added." : "Check the column types:"}
             </p>
+            {(blocks.kept.length > 0 || blocks.skipped > 0) && (
+              <p className="text-xs text-muted">
+                {blocks.kept.length > 0 && `${blocks.kept.length} merged block${blocks.kept.length === 1 ? "" : "s"} will be merged in the table too. `}
+                {blocks.skipped > 0 &&
+                  `${blocks.skipped} merged block${blocks.skipped === 1 ? "" : "s"} in the header row, or spanning the first column across others, will come in as plain cells.`}
+              </p>
+            )}
             <div className="max-h-64 space-y-1.5 overflow-y-auto">
               {plan.map((p, i) => (
                 <div key={i} className="flex items-center gap-2 text-sm">

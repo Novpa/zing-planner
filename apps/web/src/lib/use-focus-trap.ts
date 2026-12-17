@@ -55,7 +55,8 @@ export function useFocusTrap(container: RefObject<HTMLElement | null>, onClose: 
         document.body.style.overflow = savedOverflow;
         savedOverflow = null;
       }
-      opener?.focus?.();
+      // Back where it was, without scrolling (e.g. a table cell that was scrolled to stays where it is).
+      opener?.focus?.({ preventScroll: true });
     };
   }, [container, onClose]);
 }

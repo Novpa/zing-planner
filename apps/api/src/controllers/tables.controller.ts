@@ -140,3 +140,7 @@ export const setMergeValue: RequestHandler = async (req, res) => {
   const p = parse(mergeParams, req.params);
   res.json({ rows: await tables.setMergeValue(getAuth(req), p.id, p.mergeId, parse(setMergeValueSchema, req.body).value) });
 };
+
+export const readImport: RequestHandler = async (req, res) => {
+  res.json({ sheets: await tables.readImportFile(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)) });
+};

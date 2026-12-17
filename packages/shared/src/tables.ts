@@ -146,6 +146,17 @@ export const createRowsSchema = z.object({
 });
 export type CreateRowsInput = z.input<typeof createRowsSchema>;
 
+// ---------- Importing an Excel file
+
+export const SPREADSHEET_MAX_BYTES = 10 * 1024 * 1024;
+
+/** One sheet of an imported .xlsx, as text cells (row 0 is the header), with its merged blocks (inclusive). */
+export interface SpreadsheetSheetDTO {
+  name: string;
+  cells: string[][];
+  merges: { r0: number; r1: number; c0: number; c1: number }[];
+}
+
 // ---------- Merged cells
 
 /** Merges can't hold files, and automatic columns fill themselves in. */

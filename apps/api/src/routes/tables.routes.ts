@@ -1,4 +1,5 @@
-import { Router } from "express";
+import express, { Router } from "express";
+import { SPREADSHEET_MAX_BYTES } from "@orbit/shared";
 import * as tables from "../controllers/tables.controller";
 import { requireAuth, requireFeature } from "../middleware/auth";
 
@@ -8,6 +9,8 @@ tablesRoutes.use(requireAuth, requireFeature("tables"));
 // Visibility follows the table's space (enforced in the tables service). Live updates go over Socket.IO.
 tablesRoutes.get("/search", tables.search);
 tablesRoutes.get("/archived", tables.archived);
+// Import: the dialog sends an .xlsx here to read its sheets and merged cells.
+tablesRoutes.post("/import/xlsx", express.raw({ type: "*/*", limit: SPREADSHEET_MAX_BYTES }), tables.readImport);
 tablesRoutes.post("/", tables.create);
 tablesRoutes.get("/:id", tables.get);
 tablesRoutes.patch("/:id", tables.update);

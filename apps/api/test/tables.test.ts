@@ -357,6 +357,42 @@ describe("tables", () => {
     });
   });
 
+  it("reads an Excel file for import: text cells and merged blocks", async () => {
+    const { default: ExcelJS } = await import("exceljs");
+    const book = new ExcelJS.Workbook();
+    const sheet = book.addWorksheet("Vendors");
+    sheet.addRows([
+      ["City", "Vendor", "Price", "When"],
+      ["Jakarta", "Acme", 120, new Date("2026-03-04")],
+      [null, "Bolt", { formula: "C2/2", result: 60 }, null],
+      ["Bandung", "Cobra", 75, null],
+    ]);
+    sheet.mergeCells("A2:A3");
+    sheet.mergeCells("C4:D4");
+    const data = Buffer.from(await book.xlsx.writeBuffer());
+    const { agent } = await signedIn("u@x.io");
+
+    const res = await agent.post("/api/v1/tables/import/xlsx").set("Content-Type", "application/octet-stream").send(data).expect(200);
+    expect(res.body.sheets).toEqual([
+      {
+        name: "Vendors",
+        cells: [
+          ["City", "Vendor", "Price", "When"],
+          ["Jakarta", "Acme", "120", "2026-03-04"],
+          ["", "Bolt", "60", ""],
+          ["Bandung", "Cobra", "75", ""],
+        ],
+        merges: [
+          { r0: 1, r1: 2, c0: 0, c1: 0 },
+          { r0: 3, r1: 3, c0: 2, c1: 3 },
+        ],
+      },
+    ]);
+    expect((await agent.post("/api/v1/tables/import/xlsx").set("Content-Type", "application/octet-stream").send(Buffer.from("not,a,spreadsheet")).expect(400)).body.error.code).toBe(
+      "unreadable_file",
+    );
+  });
+
   describe("history", () => {
     type Entry = { id: string; kind: string; userId: string; rowId: string | null; meta: Record<string, unknown>; canRestore: boolean };
     const historyOf = async (agent: Agent, tableId: string, q = "") => (await agent.get(`/api/v1/tables/${tableId}/history${q}`).expect(200)).body.entries as Entry[];
