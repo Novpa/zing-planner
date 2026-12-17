@@ -84,6 +84,7 @@ model Company {
   aiUsage       AiUsage[]
   planners      Planner[]
   spaceEvents   SpaceEvent[]
+  eventSeries   EventSeries[]
 }
 
 model User {
@@ -129,6 +130,7 @@ model User {
   recordings         CallRecording[]
   createdSpaces      Space[]            @relation("SpaceCreator")
   planners           Planner[]          @relation("PlannerCreator")
+  eventSeries        EventSeries[]
   spaceEvents        SpaceEvent[]       @relation("SpaceEventCreator")
   spaceMemberships   SpaceMember[]
   pushSubscriptions  PushSubscription[]
@@ -349,17 +351,55 @@ model Event {
   externalUpdatedAt DateTime?
   /// Set when the owner dismisses the "log time for this event?" suggestion.
   logDismissedAt    DateTime?
+  /// A block of a repeating series, and the start the series planned for it (kept when this one block is moved)
+  seriesId          String?
+  seriesStartAt     DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  task        Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  task        Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  series      EventSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
   timeEntries TimeEntry[]
   calls       Call[]
 
   /// Two teammates invited to the same meeting each get their own copy.
   @@unique([ownerId, externalId])
   @@index([ownerId, startAt])
+  @@index([seriesId, seriesStartAt])
+}
+
+/**
+ * A repeating block. Its blocks are real Event rows (each syncs to Google on its own, has its own
+ * reminder and can be changed on its own), made ahead up to `generatedUntil` and topped up daily.
+ */
+model EventSeries {
+  id             String    @id @default(cuid())
+  /// Set from the request's company (lib/tenant.ts); the database refuses rows without one.
+  companyId      String    @default(dbgenerated("current_setting('orbit.company_id'::text)"))
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  ownerId        String
+  /// How it repeats (Repeat in @orbit/shared)
+  repeat         Json
+  /// The first block's start, and the timezone its wall-clock time follows (9:00 stays 9:00 across DST)
+  firstStartAt   DateTime
+  timezone       String
+  /// What new blocks look like
+  title          String
+  description    String?
+  color          String?
+  taskId         String?
+  durationMin    Int
+  allDay         Boolean   @default(false)
+  /// Blocks exist up to here; and none from `untilAt` on (set when "this and following" splits the series)
+  generatedUntil DateTime
+  untilAt        DateTime?
+  createdAt      DateTime  @default(now())
+
+  owner  User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  events Event[]
+
+  @@index([companyId, generatedUntil])
 }
 
 model TimeEntry {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { CreateEventInput, EventDTO, MeDTO, TaskDTO, UpdateEventInput } from "@orbit/shared";
+import type { CreateEventInput, EventDTO, MeDTO, SeriesScope, TaskDTO, UpdateEventInput } from "@orbit/shared";
 import { api } from "./api";
 
 export interface EventRange {
@@ -81,6 +81,8 @@ export function useUpdateEvent() {
     onMutate: async ({ id, patch }) => {
       await qc.cancelQueries({ queryKey: ["events"] });
       const snapshot = snapshotEvents(qc);
+      // Changes to several blocks of a series come back from the server (the list is refetched).
+      if ((patch.scope && patch.scope !== "this") || patch.repeat !== undefined) return { snapshot };
       qc.setQueriesData<EventDTO[]>({ queryKey: ["events"] }, (list) =>
         list?.map((e) =>
           e.id === id
@@ -102,14 +104,25 @@ export function useUpdateEvent() {
   });
 }
 
+/** Deletes a block; for a block of a series, `scope` says which ones (it, it and later ones, or all). */
 export function useDeleteEvent() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/events/${id}`, { method: "DELETE" }),
-    onMutate: async (id) => {
+    mutationFn: (target: string | { id: string; scope: SeriesScope }) => {
+      const { id, scope } = typeof target === "string" ? { id: target, scope: "this" as const } : target;
+      return api<void>(`/events/${id}${scope === "this" ? "" : `?scope=${scope}`}`, { method: "DELETE" });
+    },
+    onMutate: async (target) => {
       await qc.cancelQueries({ queryKey: ["events"] });
       const snapshot = snapshotEvents(qc);
-      qc.setQueriesData<EventDTO[]>({ queryKey: ["events"] }, (list) => list?.filter((e) => e.id !== id));
+      const { id, scope } = typeof target === "string" ? { id: target, scope: "this" } : target;
+      const series = scope === "this" ? null : qc.getQueriesData<EventDTO[]>({ queryKey: ["events"] }).flatMap(([, l]) => l ?? []).find((e) => e.id === id);
+      const start = series && new Date(series.startAt).getTime();
+      qc.setQueriesData<EventDTO[]>({ queryKey: ["events"] }, (list) =>
+        list?.filter((e) =>
+          series?.seriesId && e.seriesId === series.seriesId ? scope === "following" && new Date(e.startAt).getTime() < start! : e.id !== id,
+        ),
+      );
       return { snapshot };
     },
     onError: (_e, _v, ctx) => ctx?.snapshot.forEach(([key, data]) => qc.setQueryData(key, data)),

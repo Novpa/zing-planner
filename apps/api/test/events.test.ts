@@ -144,3 +144,99 @@ describe("events", () => {
     expect(await prisma.event.count({ where: { title: "Sneak" } })).toBe(0);
   });
 });
+
+describe("repeating blocks", () => {
+  /** Days from the next Monday (UTC), at an hour: near today, so the series is made ahead of it. */
+  const monday = (() => {
+    const d = new Date();
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7));
+    return d;
+  })();
+  const day = (n: number, hour = 9) => new Date(monday.getTime() + n * 86_400_000 + hour * 3_600_000).toISOString();
+  type Block = { id: string; title: string; startAt: string; endAt: string; seriesId: string | null; repeat: { freq: string } | null };
+  const list = async (agent: Awaited<ReturnType<typeof signedIn>>["agent"], from = -1, to = 60) =>
+    ((await agent.get(`/api/v1/events?from=${day(from, 0)}&to=${day(to, 0)}`).expect(200)).body.events as Block[]).filter((e) => e.seriesId);
+  const weekly = (count: number) => ({ freq: "weekly", ends: { type: "after", count } });
+
+  it("make every block ahead of time, each its own event", async () => {
+    const { agent } = await signedIn("u@x.io");
+    const { event } = (await agent.post("/api/v1/events").send({ title: "Standup", startAt: day(0), endAt: day(0, 10), repeat: weekly(4) }).expect(201)).body;
+    expect(event).toMatchObject({ title: "Standup", startAt: day(0), seriesId: expect.any(String), repeat: { freq: "weekly", interval: 1, ends: { type: "after", count: 4 } } });
+    const blocks = await list(agent);
+    expect(blocks.map((b) => b.startAt)).toEqual([day(0), day(7), day(14), day(21)]);
+    expect(new Set(blocks.map((b) => b.seriesId)).size).toBe(1);
+    // Each block has its own reminder.
+    expect(await prisma.reminder.count({ where: { kind: "EVENT_START" } })).toBe(4);
+
+    // A never-ending daily series is made about six months ahead, and further when someone looks further.
+    await agent.post("/api/v1/events").send({ title: "Walk", startAt: day(1, 7), endAt: day(1, 8), repeat: { freq: "daily" } }).expect(201);
+    const walks = await prisma.event.count({ where: { title: "Walk" } });
+    expect(walks).toBeGreaterThan(175);
+    expect(walks).toBeLessThan(190);
+    await agent.get(`/api/v1/events?from=${day(250, 0)}&to=${day(260, 0)}`).expect(200);
+    expect(await prisma.event.count({ where: { title: "Walk" } })).toBeGreaterThan(walks + 60);
+  });
+
+  it("change one block, the following ones, or all of them", async () => {
+    const { agent } = await signedIn("u@x.io");
+    const { event } = (await agent.post("/api/v1/events").send({ title: "Review", startAt: day(0), endAt: day(0, 10), repeat: weekly(4) }).expect(201)).body;
+    let blocks = await list(agent);
+
+    // Just this one: moved, still part of the series.
+    await agent.patch(`/api/v1/events/${blocks[1].id}`).send({ startAt: day(8), endAt: day(8, 10), scope: "this" }).expect(200);
+    blocks = await list(agent);
+    expect(blocks.map((b) => b.startAt)).toEqual([day(0), day(8), day(14), day(21)]);
+
+    // All: a new title everywhere.
+    await agent.patch(`/api/v1/events/${event.id}`).send({ title: "Weekly review", scope: "all" }).expect(200);
+    expect(new Set((await list(agent)).map((b) => b.title))).toEqual(new Set(["Weekly review"]));
+
+    // This and following, an hour later: earlier blocks stay, the rest move (and keep "4 times" in total).
+    blocks = await list(agent);
+    await agent.patch(`/api/v1/events/${blocks[2].id}`).send({ startAt: day(14, 11), endAt: day(14, 12), scope: "following" }).expect(200);
+    blocks = await list(agent);
+    expect(blocks.map((b) => b.startAt)).toEqual([day(0), day(8), day(14, 11), day(21, 11)]);
+    expect(new Set(blocks.map((b) => b.seriesId)).size).toBe(2);
+
+    // A new rule from here: every day, 3 times.
+    await agent.patch(`/api/v1/events/${blocks[3].id}`).send({ repeat: { freq: "daily", ends: { type: "after", count: 3 } } }).expect(200);
+    blocks = await list(agent);
+    expect(blocks.map((b) => b.startAt)).toEqual([day(0), day(8), day(14, 11), day(21, 11), day(22, 11), day(23, 11)]);
+
+    // Stop repeating from the last one: it stays as a plain block.
+    await agent.patch(`/api/v1/events/${blocks[5].id}`).send({ repeat: null }).expect(200);
+    const all = (await agent.get(`/api/v1/events?from=${day(-1, 0)}&to=${day(60, 0)}`).expect(200)).body.events as Block[];
+    expect(all.find((b) => b.startAt === day(23, 11))).toMatchObject({ seriesId: null, repeat: null });
+  });
+
+  it("delete one block, the following ones, or the whole series; a plain block can start repeating", async () => {
+    const { agent } = await signedIn("u@x.io");
+    await agent.post("/api/v1/events").send({ title: "Gym", startAt: day(0, 18), endAt: day(0, 19), repeat: weekly(5) }).expect(201);
+    let blocks = await list(agent);
+    await agent.delete(`/api/v1/events/${blocks[1].id}`).expect(204); // just this one
+    blocks = await list(agent);
+    expect(blocks.map((b) => b.startAt)).toEqual([day(0, 18), day(14, 18), day(21, 18), day(28, 18)]);
+    await agent.delete(`/api/v1/events/${blocks[2].id}?scope=following`).expect(204);
+    expect((await list(agent)).map((b) => b.startAt)).toEqual([day(0, 18), day(14, 18)]);
+    await agent.delete(`/api/v1/events/${blocks[0].id}?scope=all`).expect(204);
+    expect(await list(agent)).toEqual([]);
+    expect(await prisma.eventSeries.count()).toBe(0);
+    expect(await prisma.reminder.count({ where: { kind: "EVENT_START" } })).toBe(0);
+
+    const { event } = (await agent.post("/api/v1/events").send({ title: "1:1", startAt: day(2, 13), endAt: day(2, 14) }).expect(201)).body;
+    await agent.patch(`/api/v1/events/${event.id}`).send({ repeat: { freq: "weekly", interval: 2, ends: { type: "after", count: 3 } } }).expect(200);
+    expect((await list(agent)).map((b) => b.startAt)).toEqual([day(2, 13), day(16, 13), day(30, 13)]);
+  });
+
+  it("belong to their owner", async () => {
+    const { agent } = await signedIn("u@x.io");
+    const other = await signedIn("o@x.io");
+    await agent.post("/api/v1/events").send({ title: "Mine", startAt: day(0), endAt: day(0, 10), repeat: weekly(3) }).expect(201);
+    const [first] = await list(agent);
+    await other.agent.patch(`/api/v1/events/${first.id}`).send({ title: "Ours", scope: "all" }).expect(404);
+    await other.agent.delete(`/api/v1/events/${first.id}?scope=all`).expect(404);
+    await agent.post("/api/v1/events").send({ title: "Bad", startAt: day(0), endAt: day(0, 10), repeat: { freq: "hourly" } }).expect(400);
+    await agent.post("/api/v1/events").send({ title: "Bad", startAt: day(0), endAt: day(0, 10), repeat: { freq: "daily", ends: { type: "after", count: 0 } } }).expect(400);
+  });
+});

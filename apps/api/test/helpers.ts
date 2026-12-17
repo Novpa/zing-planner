@@ -53,6 +53,7 @@ async function wipe() {
   await prisma.reminder.deleteMany();
   await prisma.timeEntry.deleteMany();
   await prisma.event.deleteMany();
+  await prisma.eventSeries.deleteMany();
   await prisma.task.deleteMany({ where: { parentId: { not: null } } });
   await prisma.task.deleteMany();
   await prisma.project.deleteMany();

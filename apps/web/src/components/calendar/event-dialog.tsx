@@ -3,7 +3,7 @@
 import { useId, useMemo, useState } from "react";
 import { addDays, differenceInMinutes, format, isSameDay, startOfDay } from "date-fns";
 import { ArrowUpRight, CalendarDays, Check, Clock, ExternalLink, Trash2 } from "lucide-react";
-import { EVENT_COLORS, type EventColor, type EventDTO } from "@orbit/shared";
+import { EVENT_COLORS, type EventColor, type EventDTO, type Repeat, type SeriesScope } from "@orbit/shared";
 import { useCreateEvent, useDeleteEvent, useUpdateEvent } from "@/lib/events";
 import { useCallsStatus, useStartCall } from "@/lib/calls";
 import { useMe } from "@/lib/auth";
@@ -14,6 +14,8 @@ import { formatMinutes } from "@/lib/quick-add";
 import { cn } from "@/lib/cn";
 import { Avatar, Button, Input, Label } from "@/components/ui";
 import { Modal } from "@/components/modal";
+import { chooseDialog } from "@/lib/confirm";
+import { RepeatPicker } from "./repeat-picker";
 import { StatusCheckbox } from "@/components/tasks/status-checkbox";
 import { useOpenTask } from "@/components/tasks/use-open-task";
 
@@ -191,10 +193,10 @@ function BlockForm({
   extra,
   showList = false,
 }: {
-  initial: { title: string; description: string; when: When; color: string | null };
+  initial: { title: string; description: string; when: When; color: string | null; repeat?: Repeat | null };
   autoColor: string;
   submitLabel: string;
-  onSubmit: (v: { title: string; description: string | null; when: When; color: EventColor | null; listId: string | null }) => void;
+  onSubmit: (v: { title: string; description: string | null; when: When; color: EventColor | null; listId: string | null; repeat: Repeat | null }) => void;
   onCancel: () => void;
   extra?: React.ReactNode;
   /** Offer "Add to list" (blocks that aren't a task yet). */
@@ -205,7 +207,9 @@ function BlockForm({
   const [when, setWhen] = useState(initial.when);
   const [color, setColor] = useState(initial.color as EventColor | null);
   const [listId, setListId] = useState("");
-  const dirty = !!listId || title !== initial.title || description !== initial.description || color !== initial.color || +when.start !== +initial.when.start || +when.end !== +initial.when.end || when.allDay !== initial.when.allDay;
+  const [repeat, setRepeat] = useState<Repeat | null>(initial.repeat ?? null);
+  const repeatChanged = JSON.stringify(repeat) !== JSON.stringify(initial.repeat ?? null);
+  const dirty = !!listId || repeatChanged || title !== initial.title || description !== initial.description || color !== initial.color || +when.start !== +initial.when.start || +when.end !== +initial.when.end || when.allDay !== initial.when.allDay;
   const valid = !!title.trim() && when.end > when.start;
   const titleId = useId();
   const descriptionId = useId();
@@ -215,7 +219,7 @@ function BlockForm({
       className="space-y-5 px-5 pb-5 pt-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) onSubmit({ title: title.trim(), description: description.trim() || null, when, color, listId: listId || null });
+        if (valid) onSubmit({ title: title.trim(), description: description.trim() || null, when, color, listId: listId || null, repeat });
       }}
     >
       <div>
@@ -223,6 +227,7 @@ function BlockForm({
         <Input id={titleId} data-autofocus placeholder="e.g. Focus time" value={title} onChange={(e) => setTitle(e.target.value)} className="h-11 text-base" />
       </div>
       <WhenEditor value={when} onChange={setWhen} />
+      <RepeatPicker value={repeat} onChange={setRepeat} start={when.start} />
       <div>
         <Label htmlFor={descriptionId}>Description</Label>
         <textarea
@@ -375,13 +380,20 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
 
   return (
     <BlockForm
-      initial={{ title: event.title, description: event.description ?? "", when, color: event.color }}
+      initial={{ title: event.title, description: event.description ?? "", when, color: event.color, repeat: event.repeat ?? null }}
       autoColor={autoColor}
       submitLabel="Save"
       onCancel={onClose}
       showList={!event.task}
-      onSubmit={({ title, description, when: w, color, listId }) => {
-        update.mutate({ id: event.id, patch: { title, description, startAt: w.start, endAt: w.end, allDay: w.allDay, color, ...(listId && { listId }) } });
+      onSubmit={async ({ title, description, when: w, color, listId, repeat }) => {
+        const repeatChanged = JSON.stringify(repeat) !== JSON.stringify(event.repeat ?? null);
+        // A repeating block: which blocks the change is for (a new repeat rule is never just this one).
+        const scope = event.seriesId ? await askScope("Save changes to a repeating block", !repeatChanged) : "this";
+        if (!scope) return;
+        update.mutate({
+          id: event.id,
+          patch: { title, description, startAt: w.start, endAt: w.end, allDay: w.allDay, color, ...(listId && { listId }), ...(repeatChanged && { repeat }), ...(event.seriesId && { scope }) },
+        });
         onClose();
       }}
       extra={
@@ -393,8 +405,10 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
             type="button"
             variant="ghost"
             className="h-8 px-2 text-muted hover:text-danger"
-            onClick={() => {
-              remove.mutate(event.id);
+            onClick={async () => {
+              const scope = event.seriesId ? await askScope("Delete a repeating block", true) : "this";
+              if (!scope) return;
+              remove.mutate({ id: event.id, scope });
               onClose();
             }}
           >
@@ -404,6 +418,18 @@ function ViewEvent({ event, readOnly, onClose }: { event: EventDTO; readOnly: bo
       }
     />
   );
+}
+
+/** Google's question for a block in a series: this one, this and the following ones, or all. */
+export function askScope(title: string, allowThis: boolean) {
+  return chooseDialog<SeriesScope>({
+    title,
+    choices: [
+      ...(allowThis ? [{ value: "this" as const, label: "This event" }] : []),
+      { value: "following", label: "This and following events" },
+      { value: "all", label: "All events" },
+    ],
+  });
 }
 
 export function EventDialog({ state, onClose }: { state: EventDialogState | null; onClose: () => void }) {
@@ -418,8 +444,8 @@ export function EventDialog({ state, onClose }: { state: EventDialogState | null
           submitLabel="Create"
           onCancel={onClose}
           showList
-          onSubmit={({ title, description, when, color, listId }) => {
-            create.mutate({ title, description, startAt: when.start, endAt: when.end, allDay: when.allDay, color, listId });
+          onSubmit={({ title, description, when, color, listId, repeat }) => {
+            create.mutate({ title, description, startAt: when.start, endAt: when.end, allDay: when.allDay, color, listId, repeat });
             onClose();
           }}
         />

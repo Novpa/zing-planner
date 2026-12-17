@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import FullCalendar from "@fullcalendar/react";
+import { Repeat } from "lucide-react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -68,11 +69,16 @@ function renderEvent(arg: EventContentArg) {
   const minutes = event.end && event.start ? (event.end.getTime() - event.start.getTime()) / 60_000 : 60;
   const time = event.start ? `${timeLabel(event.start)}${event.end ? ` – ${timeLabel(event.end)}` : ""}` : "";
   const who = event.extendedProps.who as string | null;
+  const repeats = !!(event.extendedProps.dto as EventDTO | undefined)?.seriesId;
+  const loop = repeats ? <Repeat className="mb-px mr-1 inline size-[0.85em] shrink-0 opacity-70" aria-label="Repeats" /> : null;
   if (minutes <= 30) {
     return (
       <div className="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
         {who && <span className="shrink-0 text-[0.85em] font-medium opacity-80">{who}:</span>}
-        <span className="truncate font-semibold">{event.title}</span>
+        <span className="truncate font-semibold">
+          {loop}
+          {event.title}
+        </span>
         <span className="shrink-0 text-[0.85em] opacity-75">{event.start && timeLabel(event.start)}</span>
       </div>
     );
@@ -80,7 +86,10 @@ function renderEvent(arg: EventContentArg) {
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
       {who && <span className="truncate text-[0.85em] font-medium opacity-80">{who}</span>}
-      <span className="line-clamp-3 font-semibold leading-snug">{event.title}</span>
+      <span className="line-clamp-3 font-semibold leading-snug">
+        {loop}
+        {event.title}
+      </span>
       <span className="mt-0.5 truncate text-[0.85em] opacity-75">{time}</span>
     </div>
   );
@@ -99,7 +108,7 @@ export interface ZingCalendarProps {
   /** Visible range changed (navigation or view switch). */
   onRangeChange?: (range: { from: Date; to: Date; title: string }) => void;
   onSelectRange?: (range: { start: Date; end: Date; allDay: boolean }) => void;
-  onEventMove?: (id: string, range: { start: Date; end: Date; allDay: boolean }, revert: () => void) => void;
+  onEventMove?: (id: string, range: { start: Date; end: Date; allDay: boolean }, revert: () => void, event?: EventDTO) => void;
   onEventClick?: (event: EventDTO) => void;
   /** A task was dropped from an external list (see useTaskDraggable). */
   onTaskDrop?: (taskId: string, range: { start: Date; end: Date; allDay: boolean }) => void;
@@ -141,7 +150,7 @@ export function ZingCalendar({
     const { event } = info;
     const start = event.start!;
     const end = event.end ?? new Date(start.getTime() + (event.allDay ? DAY_MS : 60 * 60_000));
-    onEventMove?.(event.id, { start, end, allDay: event.allDay }, info.revert);
+    onEventMove?.(event.id, { start, end, allDay: event.allDay }, info.revert, event.extendedProps.dto as EventDTO);
   }
 
   function handleDrop(info: DropArg) {

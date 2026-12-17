@@ -7,6 +7,7 @@ import { sendDueDigests } from "../services/digest.service";
 import { sweepCalls } from "../services/calls.service";
 import { queueDriveAll, queueSyncAll, runGoogleJob, type GoogleJob } from "../services/google-calendar.service";
 import { sweepRemovedFiles } from "../services/table-files.service";
+import { topUpAll as topUpSeries } from "../services/event-series.service";
 
 const REMINDER_EVERY_MS = 30_000;
 const DIGEST_EVERY_MS = 5 * 60_000;
@@ -17,6 +18,8 @@ const CALL_SWEEP_EVERY_MS = 30_000;
 const DRIVE_NOTES_EVERY_MS = 60 * 60_000;
 /** Files taken out of every table cell: noted, then deleted from storage 30 days later. */
 const FILE_SWEEP_EVERY_MS = 6 * 60 * 60_000;
+/** Repeating calendar blocks are made about six months ahead; this keeps them ahead. */
+const SERIES_TOP_UP_EVERY_MS = 24 * 60 * 60_000;
 
 // They work across every company; each one then handles its items inside their own company (lib/tenant.ts).
 const scheduled: Record<string, () => Promise<unknown>> = {
@@ -26,6 +29,7 @@ const scheduled: Record<string, () => Promise<unknown>> = {
   "sweep-calls": () => asSystem(() => sweepCalls()),
   "drive-notes": () => asSystem(() => queueDriveAll()),
   "sweep-files": () => asSystem(() => sweepRemovedFiles()),
+  "top-up-series": () => topUpSeries(),
 };
 
 /**
@@ -45,6 +49,7 @@ export async function startBackgroundJobs(): Promise<() => Promise<void>> {
       setInterval(() => scheduled["sweep-calls"]().catch(console.error), CALL_SWEEP_EVERY_MS),
       setInterval(() => scheduled["drive-notes"]().catch(console.error), DRIVE_NOTES_EVERY_MS),
       setInterval(() => scheduled["sweep-files"]().catch(console.error), FILE_SWEEP_EVERY_MS),
+      setInterval(() => scheduled["top-up-series"]().catch(console.error), SERIES_TOP_UP_EVERY_MS),
     ];
     return async () => timers.forEach(clearInterval);
   }
@@ -56,6 +61,7 @@ export async function startBackgroundJobs(): Promise<() => Promise<void>> {
   await scheduler.upsertJobScheduler("sweep-calls", { every: CALL_SWEEP_EVERY_MS }, { name: "sweep-calls" });
   await scheduler.upsertJobScheduler("drive-notes", { every: DRIVE_NOTES_EVERY_MS }, { name: "drive-notes" });
   await scheduler.upsertJobScheduler("sweep-files", { every: FILE_SWEEP_EVERY_MS }, { name: "sweep-files" });
+  await scheduler.upsertJobScheduler("top-up-series", { every: SERIES_TOP_UP_EVERY_MS }, { name: "top-up-series" });
 
   const workers = [
     new Worker(

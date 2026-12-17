@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { createEventSchema, listEventsQuerySchema, updateEventSchema } from "@orbit/shared";
+import { createEventSchema, deleteEventQuerySchema, listEventsQuerySchema, updateEventSchema } from "@orbit/shared";
 import { idParams, parse } from "../lib/http";
 import { getAuth } from "../middleware/auth";
 import * as eventsService from "../services/events.service";
@@ -22,6 +22,6 @@ export const update: RequestHandler = async (req, res) => {
 
 export const remove: RequestHandler = async (req, res) => {
   const { id } = parse(idParams, req.params);
-  await eventsService.remove(getAuth(req), id);
+  await eventsService.remove(getAuth(req), id, parse(deleteEventQuerySchema, req.query).scope);
   res.status(204).end();
 };

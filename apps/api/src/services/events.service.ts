@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { CreateEventInput, EventDTO, listEventsQuerySchema, UpdateEventInput } from "@orbit/shared";
+import type { CreateEventInput, EventDTO, listEventsQuerySchema, Repeat, SeriesScope, UpdateEventInput } from "@orbit/shared";
 import { prisma } from "../lib/prisma";
 import { HttpError, notFound } from "../lib/http";
 import type { AccessClaims } from "../lib/tokens";
@@ -9,6 +9,7 @@ import * as remindersService from "./reminders.service";
 import { queueGoogleJob } from "./google-calendar.service";
 import { activeCompany, hasFeature } from "./companies.service";
 import * as plannersService from "./planners.service";
+import * as seriesService from "./event-series.service";
 
 type ListQuery = z.output<typeof listEventsQuerySchema>;
 
@@ -18,6 +19,8 @@ export async function list(auth: AccessClaims, { from, to, userId, team }: ListQ
   if ((team || ownerId !== auth.sub) && auth.role === "MEMBER") {
     throw new HttpError(403, "You can only view your own calendar", "forbidden");
   }
+  // Repeating blocks are made ahead; looking further ahead makes the rest of them.
+  if (!team) await seriesService.ensureUntil(ownerId, to);
   const events = await prisma.event.findMany({
     // Overlap, not containment: catches events that start before or end after the window.
     where: {
@@ -75,13 +78,28 @@ async function taskFromBlock(auth: AccessClaims, listId: string, block: { title:
   return task.id;
 }
 
-export async function create(auth: AccessClaims, { listId, ...input }: CreateEventInput & { startAt: Date; endAt: Date }) {
+export async function create(auth: AccessClaims, { listId, repeat, ...input }: CreateEventInput & { startAt: Date; endAt: Date; repeat?: Repeat | null }) {
   let title = input.title;
   if (input.taskId) {
     const task = await tasksService.findVisible(auth, input.taskId);
     title ??= task.title;
   } else if (listId) {
     input.taskId = await taskFromBlock(auth, listId, { title: title!, description: input.description, startAt: input.startAt, endAt: input.endAt, allDay: input.allDay ?? false });
+  }
+  if (repeat) {
+    return seriesService.createSeries(
+      auth,
+      {
+        title: title!,
+        description: input.description?.trim() || null,
+        color: input.color ?? null,
+        taskId: input.taskId ?? null,
+        startAt: input.startAt,
+        endAt: input.endAt,
+        allDay: input.allDay ?? false,
+      },
+      repeat,
+    );
   }
   const event = await prisma.event.create({
     data: {
@@ -101,9 +119,43 @@ export async function create(auth: AccessClaims, { listId, ...input }: CreateEve
   return toEventDTO(event);
 }
 
-export async function update(auth: AccessClaims, id: string, { listId, ...input }: UpdateEventInput & { startAt?: Date; endAt?: Date }) {
+export async function update(
+  auth: AccessClaims,
+  id: string,
+  { listId, repeat, scope = "this", ...input }: UpdateEventInput & { startAt?: Date; endAt?: Date; repeat?: Repeat | null; scope?: SeriesScope },
+) {
   const existing = await findOwned(auth, id);
   assertEditable(existing);
+  // A block of a series, changed beyond itself (or its repeat rule changed: that's never just one block).
+  if (existing.seriesId && (scope !== "this" || repeat !== undefined)) {
+    if (input.endAt ?? input.startAt) {
+      if ((input.endAt ?? existing.endAt) <= (input.startAt ?? existing.startAt)) throw new HttpError(400, "End must be after start", "invalid_range");
+    }
+    if (input.taskId) await tasksService.findVisible(auth, input.taskId);
+    const changes = { ...input, ...(input.description !== undefined && { description: input.description?.trim() || null }), repeat };
+    return seriesService.updateSeries(auth, existing, changes, scope === "this" ? "following" : scope);
+  }
+  // A plain block that starts repeating: it becomes the first block of a new series.
+  if (!existing.seriesId && repeat) {
+    const startAt = input.startAt ?? existing.startAt;
+    const endAt = input.endAt ?? existing.endAt;
+    if (endAt <= startAt) throw new HttpError(400, "End must be after start", "invalid_range");
+    const dto = await seriesService.createSeries(
+      auth,
+      {
+        title: input.title ?? existing.title,
+        description: input.description !== undefined ? input.description?.trim() || null : existing.description,
+        color: input.color !== undefined ? input.color : existing.color,
+        taskId: input.taskId !== undefined ? input.taskId : existing.taskId,
+        startAt,
+        endAt,
+        allDay: input.allDay ?? existing.allDay,
+      },
+      repeat,
+    );
+    await remove(auth, id);
+    return dto;
+  }
   // Validate the merged range: a PATCH may move only one end.
   const startAt = input.startAt ?? existing.startAt;
   const endAt = input.endAt ?? existing.endAt;
@@ -121,9 +173,10 @@ export async function update(auth: AccessClaims, id: string, { listId, ...input 
   return toEventDTO(event);
 }
 
-export async function remove(auth: AccessClaims, id: string) {
+export async function remove(auth: AccessClaims, id: string, scope: SeriesScope = "this") {
   const event = await findOwned(auth, id);
   assertEditable(event);
+  if (event.seriesId && scope !== "this") return seriesService.deleteFromSeries(auth, event, scope);
   await prisma.event.delete({ where: { id } });
   await remindersService.clearReminders("EVENT_START", id);
   if (event.externalId) await queueGoogleJob({ type: "delete", ownerId: event.ownerId, externalId: event.externalId });

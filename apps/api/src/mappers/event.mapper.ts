@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import type { EventDTO } from "@orbit/shared";
+import { repeatSchema, type EventDTO } from "@orbit/shared";
 
 export const eventInclude = {
   owner: { select: { id: true, name: true, avatarColor: true } },
@@ -12,6 +12,7 @@ export const eventInclude = {
       project: { select: { id: true, name: true, color: true } },
     },
   },
+  series: { select: { id: true, repeat: true } },
 } satisfies Prisma.EventInclude;
 
 export type EventWithRelations = Prisma.EventGetPayload<{ include: typeof eventInclude }>;
@@ -32,10 +33,12 @@ export function toEventDTO(event: EventWithRelations): EventDTO {
     task: event.task,
     owner: event.owner,
     busy: false,
+    seriesId: event.seriesId,
+    repeat: event.series ? (repeatSchema.safeParse(event.series.repeat).data ?? null) : null,
   };
 }
 
 /** Viewing someone else's calendar: keep the time, hide what it is. */
 export function toBusyDTO(event: EventWithRelations): EventDTO {
-  return { ...toEventDTO(event), title: "Busy", description: null, color: null, externalUrl: null, taskId: null, task: null, busy: true };
+  return { ...toEventDTO(event), title: "Busy", description: null, color: null, externalUrl: null, taskId: null, task: null, busy: true, seriesId: null, repeat: null };
 }

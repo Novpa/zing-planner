@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { addDays, addMonths, addWeeks } from "date-fns";
-import { ChevronLeft, ChevronRight, GripVertical, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, GripVertical, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useMe } from "@/lib/auth";
 import { useEvents, type EventRange } from "@/lib/events";
 import { useTasks } from "@/lib/tasks";
@@ -17,6 +17,7 @@ import { ViewOptions } from "@/components/calendar/view-options";
 import { ZoomControl } from "@/components/calendar/zoom-control";
 import { useGoogleSyncOnView } from "@/lib/integrations";
 import { PriorityFlag } from "@/components/tasks/meta";
+import { UnscheduledSheet } from "@/components/calendar/unscheduled-sheet";
 
 const VIEWS: { value: CalendarView; label: string }[] = [
   { value: "timeGridDay", label: "Day" },
@@ -77,6 +78,9 @@ export default function CalendarPage() {
   const [date, setDate] = useState(() => new Date());
   const [range, setRange] = useState<{ from: Date; to: Date; title: string } | null>(null);
   const [trayOpen, setTrayOpen] = useState(true);
+  // Phones and tablets have no room for the tray (and can't drag from it): a button opens the list instead.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const { data: unscheduled = [] } = useTasks({ assigneeId: "me", status: "TODO,IN_PROGRESS", unscheduled: "true" });
 
   const canViewTeam = me?.role === "ADMIN" || me?.role === "MANAGER";
   const team = canViewTeam && userId === "all";
@@ -155,6 +159,12 @@ export default function CalendarPage() {
           {view !== "dayGridMonth" && <ZoomControl />}
           <ViewOptions />
           {!viewingOther && (
+            <Button variant="outline" className="h-8 shrink-0 px-2 lg:hidden" aria-label={`Unscheduled tasks (${unscheduled.length})`} onClick={() => setSheetOpen(true)}>
+              <CalendarPlus className="size-4" />
+              <span className="tabular-nums">{unscheduled.length}</span>
+            </Button>
+          )}
+          {!viewingOther && (
             <Button variant="ghost" className="h-8 px-2 max-lg:hidden" aria-label="Toggle unscheduled tasks" onClick={() => setTrayOpen((o) => !o)}>
               {trayOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
             </Button>
@@ -199,6 +209,7 @@ export default function CalendarPage() {
         {trayOpen && !viewingOther && <UnscheduledTray />}
       </div>
       {dialog}
+      {sheetOpen && <UnscheduledSheet tasks={unscheduled} day={date} onClose={() => setSheetOpen(false)} />}
     </div>
   );
 }
