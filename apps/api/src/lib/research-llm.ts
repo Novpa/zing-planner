@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import OpenAI, { APIError } from "openai";
 import type { Response } from "openai/resources/responses/responses";
 import { env } from "./env";
 import type { LlmUsage } from "./llm";
@@ -10,6 +10,8 @@ export interface ResearchRequest {
   /** JSON Schema for the answer (strict: every property listed in `required`, no extra properties). */
   schema: { name: string; schema: Record<string, unknown> };
   webSearch?: boolean;
+  /** How hard the model thinks: the weekly research uses the configured effort, quicker jobs less. */
+  effort?: "low" | "medium" | "high" | "xhigh" | "max";
 }
 
 export interface ResearchResult {
@@ -26,7 +28,7 @@ export interface Researcher {
 }
 
 /** Research reads many pages and thinks for a while. */
-const RESEARCH_TIMEOUT_MS = 15 * 60_000;
+const RESEARCH_TIMEOUT_MS = 20 * 60_000;
 
 /** The pages behind a response: search results, opened pages and citations. */
 export function responseSources(response: Pick<Response, "output">): string[] {
@@ -52,15 +54,29 @@ class OpenAiResearcher implements Researcher {
     this.ai = new OpenAI({ apiKey, maxRetries: 1, timeout: RESEARCH_TIMEOUT_MS });
   }
 
-  async research({ instructions, input, schema, webSearch }: ResearchRequest): Promise<ResearchResult> {
-    const model = env.openaiDeepModel;
-    const response = await this.ai.responses.create({
-      model,
-      instructions,
-      input,
-      ...(webSearch && { tools: [{ type: "web_search" as const, search_context_size: "medium" as const }], include: ["web_search_call.action.sources" as const] }),
-      text: { format: { type: "json_schema", name: schema.name, schema: schema.schema, strict: true } },
-    });
+  async research({ instructions, input, schema, webSearch, effort = env.openaiResearchEffort }: ResearchRequest): Promise<ResearchResult> {
+    // The flagship first; if this key can't use it (or it fails), the usual strong model.
+    const models = [env.openaiResearchModel, env.openaiDeepModel].filter((m, i, all) => all.indexOf(m) === i);
+    let response: Response | undefined;
+    let model = models[0];
+    for (const [i, m] of models.entries()) {
+      model = m;
+      try {
+        response = await this.ai.responses.create({
+          model,
+          instructions,
+          input,
+          reasoning: { effort },
+          ...(webSearch && { tools: [{ type: "web_search" as const, search_context_size: "high" as const }], include: ["web_search_call.action.sources" as const] }),
+          text: { format: { type: "json_schema", name: schema.name, schema: schema.schema, strict: true } },
+        });
+        break;
+      } catch (err) {
+        if (i === models.length - 1 || !(err instanceof APIError) || (err.status !== undefined && err.status < 400)) throw err;
+        console.warn(`[research] ${model} failed (${err.status ?? "network"}), trying ${models[i + 1]}`);
+      }
+    }
+    if (!response) throw new Error("No research model answered");
     if (response.status === "incomplete") throw new Error(`The research stopped early (${response.incomplete_details?.reason ?? "unknown reason"})`);
     const usage = response.usage;
     const searches =

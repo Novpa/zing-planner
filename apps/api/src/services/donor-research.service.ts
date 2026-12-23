@@ -546,6 +546,7 @@ async function proposeStrategy({ auth, settings }: RunContext, noteId: string, p
     instructions: STRATEGY_INSTRUCTIONS,
     input: `# Organisation profile\n${cut(profileText, PROFILE_BUDGET)}\n\n# Current strategy document: ${note.title || "Untitled"}\n${note.text || "(empty)"}\n\n# Funders this week (from the Donor prospects table)\n${funders}`,
     schema: STRATEGY_SCHEMA,
+    effort: "medium",
   });
   await recordCost(settings.companyId, result);
   const data = result.data as { worth_changing: boolean; summary: string; document: string } | null;
@@ -613,6 +614,7 @@ export async function draftProfile(auth: AccessClaims, noteIds: string[]) {
     instructions: PROFILE_INSTRUCTIONS,
     input: notes.map((n) => `# Document: ${n.title || "Untitled"}\n${cut(n.text, PROFILE_BUDGET)}`).join("\n\n"),
     schema: { name: "profile", schema: { type: "object", properties: { markdown: { type: "string" } }, required: ["markdown"], additionalProperties: false } },
+    effort: "medium",
   });
   await recordCost(auth.companyId, result);
   return { markdown: String((result.data as { markdown?: string } | null)?.markdown ?? "").trim() };

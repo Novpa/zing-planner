@@ -52,7 +52,7 @@ describe("AI prices", () => {
     expect(chatCostUsd("gpt-5.4-mini", { input: 10_000, cached: 4_000, output: 2_000 })).toBeCloseTo(0.0138, 6);
     expect(chatCostUsd("gpt-5.4-mini-2026-03-17", { input: 1_000_000, cached: 0, output: 0 })).toBeCloseTo(0.75);
     expect(chatCostUsd("gpt-5.4-2026-03-05", { input: 1_000_000, cached: 0, output: 0 })).toBeCloseTo(2.5);
-    expect(chatCostUsd("some-new-model", { input: 1_000_000, cached: 0, output: 0 })).toBeCloseTo(5); // dearest known
+    expect(chatCostUsd("some-new-model", { input: 1_000_000, cached: 0, output: 0 })).toBeCloseTo(8); // dearest known (gpt-6.3-astra)
     expect(transcribeCostUsd("gpt-transcribe", 120)).toBeCloseTo(0.009);
   });
 });

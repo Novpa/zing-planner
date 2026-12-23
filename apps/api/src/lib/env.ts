@@ -58,6 +58,9 @@ export const env = {
   ].filter((m, i, all) => m && all.indexOf(m) === i),
   /** For reviews, strategy documents and "Think harder" (several times the price; the usual models are the fallback). */
   openaiDeepModel: process.env.OPENAI_DEEP_MODEL?.trim() || "gpt-5.4",
+  /** Weekly donor research (web search): OpenAI's flagship, thinking hard; the deep model is the fallback. */
+  openaiResearchModel: process.env.OPENAI_RESEARCH_MODEL?.trim() || "gpt-6.3-astra",
+  openaiResearchEffort: (["low", "medium", "high", "xhigh", "max"] as const).find((e) => e === process.env.OPENAI_RESEARCH_EFFORT?.trim()) ?? "high",
   /** Speech to text for the mic button, tried in order (gpt-4o-mini-transcribe shuts down 2027-02-26). */
   openaiTranscribeModels: [process.env.OPENAI_TRANSCRIBE_MODEL || "gpt-transcribe", "gpt-4o-mini-transcribe"].filter((m, i, all) => all.indexOf(m) === i),
   /** Files in table cells (Cloudflare R2, S3-compatible); the Files column is hidden until all four are set. */

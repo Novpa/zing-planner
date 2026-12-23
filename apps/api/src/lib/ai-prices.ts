@@ -4,6 +4,12 @@
  * stop a little early, but never late. Update this table when prices or models change.
  */
 const CHAT_PER_1M: Record<string, { input: number; cached: number; output: number }> = {
+  // Checked 2026-12-23 (short-context standard rates).
+  "gpt-6.3-astra": { input: 8, cached: 0.4, output: 40 },
+  "gpt-6.2-astra": { input: 8, cached: 0.4, output: 40 },
+  "gpt-6.2-sol": { input: 2, cached: 0.1, output: 10 },
+  "gpt-6.1-terra": { input: 1, cached: 0.05, output: 5 },
+  "gpt-6-luna": { input: 0.1, cached: 0.01, output: 0.5 },
   "gpt-5.5": { input: 5, cached: 0.5, output: 30 },
   "gpt-5.4": { input: 2.5, cached: 0.25, output: 15 },
   "gpt-5.4-mini": { input: 0.75, cached: 0.075, output: 4.5 },
@@ -29,7 +35,7 @@ function lookup<T>(table: Record<string, T>, model: string, dearest: T): T {
 }
 
 export function chatCostUsd(model: string, usage: { input: number; cached: number; output: number }) {
-  const p = lookup(CHAT_PER_1M, model, CHAT_PER_1M["gpt-5.5"]);
+  const p = lookup(CHAT_PER_1M, model, CHAT_PER_1M["gpt-6.3-astra"]);
   return ((usage.input - usage.cached) * p.input + usage.cached * p.cached + usage.output * p.output) / 1_000_000;
 }
 
