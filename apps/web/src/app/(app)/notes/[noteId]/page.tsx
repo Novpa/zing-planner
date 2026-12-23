@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArchiveRestore, CloudOff, Download, FileText, FolderInput, ImagePlus, Loader2, MoreHorizontal, Palette, Plus, SmilePlus, Trash2, X } from "lucide-react";
+import { ArchiveRestore, CloudOff, Download, FileText, FolderInput, History, ImagePlus, Loader2, MoreHorizontal, Palette, Plus, SmilePlus, Trash2, X } from "lucide-react";
 import { noteTitle } from "@orbit/shared";
 import { useMe } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
@@ -18,6 +18,7 @@ import { Avatar, Button } from "@/components/ui";
 import { ColorPicker, EmojiPicker } from "@/components/spaces/ui";
 import { MenuItem, Popover } from "@/components/notes/popover";
 import { MoveNoteDialog } from "@/components/notes/move-note-dialog";
+import { HistoryDialog } from "@/components/notes/history-dialog";
 import type { NoteEditorInstance } from "@/components/notes/note-editor";
 import { NotePageSkeleton } from "@/components/skeletons";
 
@@ -98,6 +99,7 @@ export default function NotePage() {
   const [status, setStatus] = useState<NoteSyncStatus>("connecting");
   const [others, setOthers] = useState<{ name: string; color: string }[]>([]);
   const [moving, setMoving] = useState(false);
+  const [history, setHistory] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
 
   // Title: typed locally, saved shortly after you stop typing (and kept in sync when someone else renames it).
@@ -200,6 +202,14 @@ export default function NotePage() {
           </span>
         )}
         {!archived && <SyncBadge status={status} />}
+        <button
+          onClick={() => setHistory(true)}
+          aria-label="History"
+          title="History: every saved version"
+          className="grid size-8 place-items-center rounded-lg text-muted hover:bg-foreground/5 hover:text-foreground"
+        >
+          <History className="size-4" />
+        </button>
         <Popover
           align="right"
           panelClassName="w-56"
@@ -387,6 +397,7 @@ export default function NotePage() {
       </div>
 
       {moving && <MoveNoteDialog note={note} onClose={() => setMoving(false)} />}
+      {history && <HistoryDialog noteId={noteId} onClose={() => setHistory(false)} />}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { createNoteSchema, listNotesQuerySchema, noteMentionSchema, updateNoteSc
 import { idParams, parse } from "../lib/http";
 import { getAuth } from "../middleware/auth";
 import * as notesService from "../services/notes.service";
+import * as versionsService from "../services/note-versions.service";
 
 export const list: RequestHandler = async (req, res) => {
   res.json({
@@ -64,4 +65,22 @@ export const mention: RequestHandler = async (req, res) => {
   const { id } = parse(idParams, req.params);
   await notesService.mention(getAuth(req), id, parse(noteMentionSchema, req.body).userId);
   res.status(204).end();
+};
+
+const versionParams = z.object({ id: z.string().min(1), versionId: z.string().min(1) });
+
+export const versions: RequestHandler = async (req, res) => {
+  const { id } = parse(idParams, req.params);
+  res.json({ versions: await versionsService.listVersions(getAuth(req), id) });
+};
+
+export const version: RequestHandler = async (req, res) => {
+  const { id, versionId } = parse(versionParams, req.params);
+  res.json({ version: await versionsService.getVersion(getAuth(req), id, versionId) });
+};
+
+export const restoreVersion: RequestHandler = async (req, res) => {
+  const { id, versionId } = parse(versionParams, req.params);
+  await versionsService.restoreVersion(getAuth(req), id, versionId);
+  res.json({ note: await notesService.getNote(getAuth(req), id) });
 };

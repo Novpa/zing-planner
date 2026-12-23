@@ -15,6 +15,7 @@ import { prisma } from "../lib/prisma";
 import { broadcast } from "../lib/realtime";
 import { queueGoogleJob } from "./google-calendar.service";
 import { markdownToNote } from "../lib/note-markdown";
+import { saveVersion } from "../lib/note-versions";
 import { MIME_BY_EXT, noteFilePath, saveNoteFile } from "../lib/note-files";
 import { notify } from "./notifications.service";
 import type { AccessClaims } from "../lib/tokens";
@@ -139,6 +140,8 @@ export async function createNote(auth: AccessClaims, input: CreateNoteInput) {
     },
     include: people,
   });
+  // Written with content (e.g. a strategy document from Zing): that's its first version.
+  if (note.ydoc) await saveVersion(prisma, note, "edit", auth.sub);
   changed(note.id);
   return toNoteDTO(note);
 }

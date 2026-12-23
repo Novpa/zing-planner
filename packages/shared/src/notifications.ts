@@ -5,6 +5,8 @@ export type NotificationPayloads = {
   digest: { dueToday: number; overdue: number; events: number };
   "chat.mention": { channelId: string; channelName: string; messageId: string; byName: string; preview: string };
   "note.mention": { noteId: string; title: string; byName: string };
+  /** The weekly donor research finished (or couldn't run). */
+  "donors.ready": { runId: string; status: "done" | "failed" | "skipped"; added: number; updated: number; proposal: boolean; message?: string };
 };
 export type NotificationType = keyof NotificationPayloads;
 

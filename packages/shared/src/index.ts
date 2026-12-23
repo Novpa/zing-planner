@@ -17,3 +17,4 @@ export * from "./company";
 export * from "./tables";
 export * from "./planners";
 export * from "./table-merges";
+export * from "./donors";

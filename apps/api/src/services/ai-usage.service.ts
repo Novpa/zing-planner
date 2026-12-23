@@ -1,5 +1,5 @@
 import type { AiBudgetDTO, AiUsageMonthDTO } from "@orbit/shared";
-import { chatCostUsd, transcribeCostUsd } from "../lib/ai-prices";
+import { chatCostUsd, transcribeCostUsd, WEB_SEARCH_PER_CALL } from "../lib/ai-prices";
 import { HttpError } from "../lib/http";
 import { prisma } from "../lib/prisma";
 import { asSystem } from "../lib/tenant";
@@ -12,23 +12,35 @@ export const BUDGET_WARNING = 0.8;
 
 type Entry =
   | { kind: "chat"; model: string; input: number; cached: number; output: number }
-  | { kind: "transcribe"; model: string; seconds: number };
+  | { kind: "transcribe"; model: string; seconds: number }
+  /** Donor research: its model tokens, and its web searches (kept apart from Zing's questions). */
+  | { kind: "research"; model: string; input: number; cached: number; output: number }
+  | { kind: "search"; calls: number };
 
-/** Adds one question's (or recording's) cost to the company's month. Never fails the user's request. */
+/** Adds one question's (or recording's, or research run's) cost to the company's month. Never fails the user's request. */
 export async function recordUsage(companyId: string, entry: Entry) {
-  const costUsd = entry.kind === "chat" ? chatCostUsd(entry.model, entry) : transcribeCostUsd(entry.model, entry.seconds);
+  const costUsd =
+    entry.kind === "chat" || entry.kind === "research"
+      ? chatCostUsd(entry.model, entry)
+      : entry.kind === "search"
+        ? entry.calls * WEB_SEARCH_PER_CALL
+        : transcribeCostUsd(entry.model, entry.seconds);
   const counts =
-    entry.kind === "chat"
+    entry.kind === "chat" || entry.kind === "research"
       ? { inputTokens: BigInt(entry.input), cachedTokens: BigInt(entry.cached), outputTokens: BigInt(entry.output) }
-      : { audioSeconds: Math.round(entry.seconds) };
+      : entry.kind === "transcribe"
+        ? { audioSeconds: Math.round(entry.seconds) }
+        : {};
+  const model = entry.kind === "search" ? "web-search" : entry.kind === "research" ? `research:${entry.model}` : entry.model;
+  const requests = entry.kind === "search" ? entry.calls : 1;
   const month = monthKey();
   try {
     await asSystem(() =>
       prisma.aiUsage.upsert({
-        where: { companyId_month_model: { companyId, month, model: entry.model } },
-        create: { companyId, month, model: entry.model, kind: entry.kind, requests: 1, costUsd, ...counts },
+        where: { companyId_month_model: { companyId, month, model } },
+        create: { companyId, month, model, kind: entry.kind, requests, costUsd, ...counts },
         update: {
-          requests: { increment: 1 },
+          requests: { increment: requests },
           costUsd: { increment: costUsd },
           ...Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, { increment: v }])),
         },

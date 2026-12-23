@@ -1,4 +1,4 @@
-import type { NotificationPayloads, NotificationType, PushMessage, PushStatusDTO, PushSubscriptionInput } from "@orbit/shared";
+import { donorSummary, type NotificationPayloads, type NotificationType, type PushMessage, type PushStatusDTO, type PushSubscriptionInput } from "@orbit/shared";
 import type { ReminderKind } from "@prisma/client";
 import { env } from "../lib/env";
 import { notFound, HttpError } from "../lib/http";
@@ -89,6 +89,10 @@ export function messageFor<T extends NotificationType>(type: T, p: NotificationP
     case "note.mention": {
       const m = p as NotificationPayloads["note.mention"];
       return { title: `${m.byName} mentioned you`, body: `in “${m.title}”`, url: `/notes/${m.noteId}`, tag: `note-mention-${m.noteId}` };
+    }
+    case "donors.ready": {
+      const r = p as NotificationPayloads["donors.ready"];
+      return { title: r.status === "done" ? "Donor research is ready" : "Donor research didn't run", body: donorSummary(r), url: `/donors/runs/${r.runId}`, tag: `donors-${r.runId}` };
     }
     default: {
       const d = p as NotificationPayloads["digest"];

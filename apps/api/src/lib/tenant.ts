@@ -22,6 +22,7 @@ export const SCOPED_MODELS = new Set([
   "Space",
   "Folder",
   "Note",
+  "NoteVersion",
   "Project",
   "Task",
   "Event",
@@ -41,6 +42,8 @@ export const SCOPED_MODELS = new Set([
   "Planner",
   "SpaceEvent",
   "EventSeries",
+  "DonorResearch",
+  "DonorResearchRun",
 ]);
 
 export function tenantContext(): TenantContext | undefined {

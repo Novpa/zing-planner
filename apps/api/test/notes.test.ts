@@ -7,7 +7,9 @@ import { NOTE_FRAGMENT } from "@orbit/shared";
 import { prisma } from "../src/lib/prisma";
 import { testEmits } from "../src/lib/realtime";
 import { isNoteOpen, joinNote, leaveNote, receiveSync, type Peer } from "../src/lib/notes-collab";
-import { resetDb, signedIn } from "./helpers";
+import { versionAfterEdit } from "../src/lib/note-versions";
+import { asSystem } from "../src/lib/tenant";
+import { createCompany, resetDb, signedIn } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -214,6 +216,70 @@ describe("live note editing", () => {
     await c.join();
     expect(c.text()).toBe(a.text());
     await leaveNote(note.id, "c");
+  });
+});
+
+describe("note history", () => {
+  it("keeps a version when the last editor leaves, about every 10 minutes while editing, and only when the text changed", async () => {
+    const { agent, user } = await signedIn("u@x.io");
+    const note = await newNote(agent, { spaceId: await newSpace(agent), title: "Plan" });
+    const versions = async () => (await agent.get(`/api/v1/notes/${note.id}/versions`).expect(200)).body.versions;
+    expect(await versions()).toEqual([]); // nothing written yet
+
+    const a = client("a", user.id, note.id);
+    await a.join();
+    addParagraph(a.doc, "First draft");
+    await leaveNote(note.id, "a");
+    const [first] = await versions();
+    expect(first).toMatchObject({ reason: "edit", title: "Plan", createdBy: { id: user.id }, preview: "First draft" });
+
+    // Opened and closed without changes: no new version.
+    await a.join();
+    await leaveNote(note.id, "a");
+    expect(await versions()).toHaveLength(1);
+
+    // While editing: one version per 10 minutes at most.
+    const saved = await asSystem(() => prisma.note.update({ where: { id: note.id }, data: { text: "First draft, longer" } }));
+    expect(await asSystem(() => versionAfterEdit(saved, user.id))).toBeNull();
+    expect(await asSystem(() => versionAfterEdit(saved, user.id, { now: new Date(Date.now() + 11 * 60_000) }))).not.toBeNull();
+    expect(await versions()).toHaveLength(2);
+  });
+
+  it("restores an old version, live for people editing, and keeps what was there as a version first", async () => {
+    const { agent, user } = await signedIn("u@x.io");
+    const note = await newNote(agent, { spaceId: await newSpace(agent), title: "Strategy", markdown: "# Goals\n\nRaise 100k" });
+    const [created] = (await agent.get(`/api/v1/notes/${note.id}/versions`).expect(200)).body.versions;
+    expect(created.preview).toContain("Raise 100k");
+
+    const a = client("a", user.id, note.id);
+    await a.join();
+    addParagraph(a.doc, "Unsaved idea");
+    await agent.patch(`/api/v1/notes/${note.id}`).send({ title: "Strategy v2" }).expect(200);
+
+    const detail = (await agent.get(`/api/v1/notes/${note.id}/versions/${created.id}`).expect(200)).body.version;
+    expect(detail.text).toContain("Raise 100k");
+    expect(detail.ydoc.length).toBeGreaterThan(0);
+
+    const restored = (await agent.post(`/api/v1/notes/${note.id}/versions/${created.id}/restore`).expect(200)).body.note;
+    expect(restored.title).toBe("Strategy");
+    expect(a.text()).toContain("Raise 100k");
+    expect(a.text()).not.toContain("Unsaved idea"); // the editor sees the restore straight away
+
+    const after = (await agent.get(`/api/v1/notes/${note.id}/versions`).expect(200)).body.versions;
+    expect(after[0]).toMatchObject({ reason: "before-restore", title: "Strategy v2", preview: expect.stringContaining("Unsaved idea") });
+    await leaveNote(note.id, "a");
+    expect((await prisma.note.findUniqueOrThrow({ where: { id: note.id } })).text).not.toContain("Unsaved idea");
+  });
+
+  it("is only for people who can see the note", async () => {
+    const { agent } = await signedIn("u@x.io");
+    const note = await newNote(agent, { spaceId: await newSpace(agent), markdown: "Secret plan" });
+    const [v] = (await agent.get(`/api/v1/notes/${note.id}/versions`).expect(200)).body.versions;
+    await createCompany("other");
+    const other = await signedIn("o@y.io", "ADMIN", "other");
+    await other.agent.get(`/api/v1/notes/${note.id}/versions`).expect(404);
+    await other.agent.get(`/api/v1/notes/${note.id}/versions/${v.id}`).expect(404);
+    await other.agent.post(`/api/v1/notes/${note.id}/versions/${v.id}/restore`).expect(404);
   });
 });
 

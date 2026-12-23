@@ -71,6 +71,15 @@ export function taskAssignedEmail({ title, byName, taskId }: { title: string; by
   };
 }
 
+export function donorResearchEmail({ heading, summary, runId }: { heading: string; summary: string; runId: string }): EmailContent {
+  const url = `${env.webOrigin}/donors/runs/${runId}`;
+  return {
+    subject: `${heading}: ${summary}`,
+    text: `${heading}: ${summary}\n\nOpen it in Zing Planner: ${url}\n`,
+    html: layout({ heading, body: `<p>${escape(summary)}.</p>`, cta: { label: "Review in Zing Planner", url } }),
+  };
+}
+
 export interface DigestItem {
   label: string;
   meta?: string;

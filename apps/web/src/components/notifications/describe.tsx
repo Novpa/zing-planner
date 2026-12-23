@@ -1,5 +1,5 @@
-import { AlarmClock, AtSign, CalendarClock, FileText, Sun, UserPlus } from "lucide-react";
-import type { NotificationDTO } from "@orbit/shared";
+import { AlarmClock, AtSign, CalendarClock, FileText, HandCoins, Sun, UserPlus } from "lucide-react";
+import { donorSummary, type NotificationDTO } from "@orbit/shared";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
@@ -56,6 +56,16 @@ export function describeNotification(n: NotificationDTO): { icon: typeof Sun; te
           </>
         ),
         href: `/notes/${n.payload.noteId}`,
+      };
+    case "donors.ready":
+      return {
+        icon: HandCoins,
+        text: (
+          <>
+            <b className="font-medium">{n.payload.status === "done" ? "Donor research is ready" : "Donor research didn't run"}</b>: {donorSummary(n.payload)}
+          </>
+        ),
+        href: `/donors/runs/${n.payload.runId}`,
       };
     case "digest": {
       const { dueToday, overdue, events } = n.payload;

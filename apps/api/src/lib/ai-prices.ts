@@ -16,6 +16,9 @@ const TRANSCRIBE_PER_MINUTE: Record<string, number> = {
   "whisper-1": 0.006,
 };
 
+/** The Responses API's built-in web search: $10 per 1,000 searches; the pages it reads are billed as input tokens. */
+export const WEB_SEARCH_PER_CALL = 0.01;
+
 /** Responses name dated snapshots ("gpt-5.4-mini-2026-03-17"): the longest matching name wins. */
 function lookup<T>(table: Record<string, T>, model: string, dearest: T): T {
   const key = Object.keys(table)

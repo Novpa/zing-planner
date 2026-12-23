@@ -73,3 +73,26 @@ export const NOTE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 /** Untitled notes still need something to show. */
 export const noteTitle = (n: Pick<NoteSummaryDTO, "title">) => n.title.trim() || "Untitled";
+
+/** Why a version was saved: while editing, before a restore, or around an approved Zing update. */
+export const NOTE_VERSION_REASONS = ["edit", "before-restore", "before-zing", "zing"] as const;
+export type NoteVersionReason = (typeof NOTE_VERSION_REASONS)[number];
+
+/** A saved copy of a note, in its History list. */
+export interface NoteVersionDTO {
+  id: string;
+  noteId: string;
+  title: string;
+  reason: NoteVersionReason;
+  createdBy: { id: string; name: string } | null;
+  createdAt: string;
+  /** The start of its text, to tell versions apart. */
+  preview: string;
+}
+
+/** One version opened: its document (a Yjs update, base64) and text, plus the note's text now, to compare. */
+export interface NoteVersionDetailDTO extends NoteVersionDTO {
+  ydoc: string;
+  text: string;
+  currentText: string;
+}

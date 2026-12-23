@@ -38,7 +38,15 @@ space, and proposes the action items as tasks to confirm.
 Replies in threads, emoji reactions, sending files and images, private channels, group DMs, message search.
 
 ### 5. Tables
-Board view and calendar view, formulas (e.g. Price × Quantity), links between tables and from rows to tasks or notes.
+Board view and calendar view, links between tables and from rows to tasks or notes.
+
+Excel-like work, planned 2026-12-16 (merge cells is done; these phases are next):
+- **Cell formatting**: bold, italic, text and fill colour (the `CHOICE_COLORS` palette), alignment, per cell
+  (`DataRow.styles`) or per column; ⌘B / ⌘I on a selected range.
+- **Formulas + totals row**: a `formula` column type, one formula per column (`{Price} * {Qty}`, `IF`, `SUM`…),
+  our own parser (no `eval`), used for display, sort, filter, CSV and Zing; a totals footer per view (sum, average,
+  min, max, count, filled, empty), also per group.
+- **Freeze & row height**: freeze 0–3 columns and short / medium / tall rows, saved per view.
 
 ### 6. Calls
 Copy recordings to R2 or Backblaze for long-term safety (today they live on one Railway disk at `/data`).
@@ -62,5 +70,7 @@ Copy recordings to R2 or Backblaze for long-term safety (today they live on one 
   keep the old database 2–3 weeks.
 
 ## Done
+- 2026-12-23 — Donor research (weekly, organisations only, web search with checked sources) into a Donor prospects
+  table, strategy updates that admins approve, and version history on every note.
 - 2026-12-07 — Zing: monthly AI budget per company (Companies console), stronger model for reviews/strategy and
   "Think harder", read answers aloud (device voices), mic moved to `gpt-transcribe`.

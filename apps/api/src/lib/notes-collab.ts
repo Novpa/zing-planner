@@ -6,6 +6,7 @@ import * as encoding from "lib0/encoding";
 import { NOTE_FRAGMENT } from "@orbit/shared";
 import { prisma } from "./prisma";
 import { asSystem } from "./tenant";
+import { versionAfterEdit } from "./note-versions";
 import { queueGoogleJob } from "../services/google-calendar.service";
 
 /**
@@ -59,22 +60,25 @@ export function docText(doc: Y.Doc) {
     .slice(0, 200_000);
 }
 
-async function save(room: Room) {
+/** Saves the document; `final` (the last editor left, or shutdown) also keeps a version without waiting. */
+async function save(room: Room, { final = false } = {}) {
   if (room.saveTimer) clearTimeout(room.saveTimer);
   room.saveTimer = null;
   if (!room.dirty) return;
   room.dirty = false;
   // Saves also run from timers and at shutdown; the room was only opened after checking the note is visible.
-  await asSystem(() =>
-    prisma.note.update({
+  await asSystem(async () => {
+    const note = await prisma.note.update({
       where: { id: room.noteId },
       data: {
         ydoc: Buffer.from(Y.encodeStateAsUpdate(room.doc)),
         text: docText(room.doc),
         updatedById: room.lastEditor ?? undefined,
       },
-    }),
-  )
+      select: { id: true, companyId: true, title: true, ydoc: true, text: true },
+    });
+    await versionAfterEdit(note, room.lastEditor, { final }).catch((err) => console.error(`[notes] version of ${room.noteId} failed`, err));
+  })
     .then(() => queueGoogleJob({ type: "drive-note", noteId: room.noteId })) // refresh Drive copies (collapsed to one a minute)
     .catch((err) => {
       // Deleted meanwhile: nothing to save. Anything else: try again with the next change.
@@ -191,7 +195,7 @@ export async function leaveNote(noteId: string, peerId: string) {
   if (owned.length) awarenessProtocol.removeAwarenessStates(room.awareness, owned, "server");
   if (room.peers.size === 0) {
     rooms.delete(noteId);
-    await save(room);
+    await save(room, { final: true });
     room.awareness.destroy();
     room.doc.destroy();
   }
@@ -202,9 +206,59 @@ export async function leaveAllNotes(peerId: string) {
   await Promise.all([...rooms.values()].filter((r) => r.peers.has(peerId)).map((r) => leaveNote(r.noteId, peerId)));
 }
 
+/** Save this note's pending live edits now, if it's open. */
+export async function flushNote(noteId: string) {
+  const room = rooms.get(noteId);
+  if (room) await save(room);
+}
+
 /** Save everything now (shutdown). */
 export async function flushNotes() {
-  await Promise.all([...rooms.values()].map(save));
+  await Promise.all([...rooms.values()].map((room) => save(room, { final: true })));
+}
+
+/** Swaps a document's content for `source`'s, in one change (so it syncs to editors as a normal edit). */
+function replaceContent(doc: Y.Doc, source: Y.Doc) {
+  const target = doc.getXmlFragment(NOTE_FRAGMENT);
+  const from = source.getXmlFragment(NOTE_FRAGMENT);
+  doc.transact(() => {
+    target.delete(0, target.length);
+    target.insert(
+      0,
+      from.toArray().map((node) => node.clone() as Y.XmlElement | Y.XmlText),
+    );
+  }, "server");
+}
+
+/**
+ * Replaces a note's content (a restore, or an approved Zing update). If people have it open, they see
+ * the new content straight away; either way it's saved before this returns. The caller checks access
+ * and keeps versions around it.
+ */
+export async function replaceNoteContent(noteId: string, ydoc: Uint8Array, userId: string) {
+  const source = new Y.Doc();
+  if (ydoc.length) Y.applyUpdate(source, ydoc); // a version of a note that was still empty
+  try {
+    const room = rooms.get(noteId) ?? (await loading.get(noteId)?.catch(() => undefined));
+    if (room && rooms.get(noteId) === room) {
+      room.lastEditor = userId;
+      replaceContent(room.doc, source);
+      await save(room);
+      return;
+    }
+    const note = await prisma.note.findUniqueOrThrow({ where: { id: noteId }, select: { ydoc: true } });
+    const doc = new Y.Doc();
+    if (note.ydoc) Y.applyUpdate(doc, new Uint8Array(note.ydoc));
+    replaceContent(doc, source);
+    await prisma.note.update({
+      where: { id: noteId },
+      data: { ydoc: Buffer.from(Y.encodeStateAsUpdate(doc)), text: docText(doc), updatedById: userId },
+    });
+    doc.destroy();
+    void queueGoogleJob({ type: "drive-note", noteId });
+  } finally {
+    source.destroy();
+  }
 }
 
 /** For tests: whether a note currently has an open room. */
